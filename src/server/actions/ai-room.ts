@@ -3,7 +3,7 @@
 import { requireAuth } from "@/server/auth/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { cancelDebate, startDebate, MAX_DEBATE_MATCHES } from "@/server/agents/orchestrator";
+import { cancelDebate, startDailyAnalysis, startDebate, MAX_DEBATE_MATCHES, type DailyScope } from "@/server/agents/orchestrator";
 
 export interface StartDebateState {
   ok: boolean;
@@ -29,4 +29,15 @@ export async function cancelDebateAction(form: FormData) {
   const id = String(form.get("debateId") ?? "");
   if (id) await cancelDebate(id);
   revalidatePath("/", "layout");
+}
+
+/** Analyse du jour : les matchs sont choisis par l'application (période choisie par l'utilisateur). */
+export async function startDailyAction(_: StartDebateState, form: FormData): Promise<StartDebateState> {
+  await requireAuth();
+  const raw = String(form.get("scope") ?? "today");
+  const scope: DailyScope = raw === "tomorrow" || raw === "48h" ? raw : "today";
+  const res = await startDailyAnalysis(scope);
+  if (!res.ok) return { ok: false, message: res.error };
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Analyse lancée.", debateId: res.id };
 }

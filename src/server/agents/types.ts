@@ -11,7 +11,7 @@ const SpokenMessage = z
 export const STANCES = ["OPENING", "SUPPORT", "OBJECTION", "REVISION", "PROPOSAL", "MODERATION", "SYNTHESIS"] as const;
 export type Stance = (typeof STANCES)[number];
 
-export const VerdictSchema = z.enum(["OPPORTUNITY", "NO_OPPORTUNITY", "INCONCLUSIVE", "SUSPENDED"]);
+export const VerdictSchema = z.enum(["OPPORTUNITY", "OPTIONS", "NO_OPPORTUNITY", "INCONCLUSIVE", "SUSPENDED"]);
 export type Verdict = z.infer<typeof VerdictSchema>;
 
 /* ------------------------------------------------------------------
@@ -56,6 +56,90 @@ export const ChairOutSchema = z.object({
   retained: z.array(z.string()).optional().default([]),
 });
 export type ChairOut = z.infer<typeof ChairOutSchema>;
+
+/* ------------------------------------------------------------------
+ * Format court (analyse du jour) : un titre + 1 à 3 points concrets par intervention,
+ * puis un « ticket » final du Chairman avec plusieurs options de pari à niveaux de risque différents.
+ * ------------------------------------------------------------------ */
+
+const Short = (max: number) => z.string().trim().min(3).transform((s) => (s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s));
+
+export const ShortTurnSchema = z.object({
+  headline: Short(140).refine((m) => !/^[\s{"]*[a-zA-Z_]+\s*[=:]\s*\S+[\s}"]*$/.test(m), "titre invalide"),
+  points: z.array(Short(140)).max(4).default([]),
+  confidence: Confidence,
+  propose: z.boolean().optional().default(false),
+  legs: z.array(LegOutSchema).optional().default([]),
+});
+export type ShortTurn = z.infer<typeof ShortTurnSchema>;
+
+export const RISKS = ["PRUDENT", "EQUILIBRE", "AUDACIEUX"] as const;
+export type Risk = (typeof RISKS)[number];
+
+export const TicketSchema = z.object({
+  headline: Short(200),
+  options: z
+    .array(
+      z.object({
+        risk: z.enum(RISKS).catch("EQUILIBRE"),
+        title: Short(80),
+        legs: z.array(LegOutSchema).min(1).max(5),
+        reason: Short(220),
+      }),
+    )
+    .min(1)
+    .max(4),
+});
+export type Ticket = z.infer<typeof TicketSchema>;
+
+const legJson = {
+  type: "object",
+  properties: {
+    match: { type: "string", description: "Référence du match : M1, M2…" },
+    market: { type: "string", maxLength: 80 },
+    selection: { type: "string", maxLength: 80 },
+    estimatedProbability: { type: "number", minimum: 0, maximum: 1 },
+  },
+  required: ["match", "market", "selection", "estimatedProbability"],
+};
+
+export function shortTurnJsonSchema(canPropose: boolean) {
+  const properties: Record<string, unknown> = {
+    headline: { type: "string", maxLength: 140, description: "Ton idée principale en une phrase courte (15 mots max)." },
+    points: { type: "array", maxItems: 3, items: { type: "string", maxLength: 140 }, description: "1 à 3 points concrets et chiffrés (15 mots max chacun)." },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+  };
+  const required = ["headline", "points", "confidence"];
+  if (canPropose) {
+    properties.propose = { type: "boolean" };
+    properties.legs = { type: "array", maxItems: 5, items: legJson };
+    required.push("propose", "legs");
+  }
+  return { type: "object", properties, required };
+}
+
+export const ticketJsonSchema = {
+  type: "object",
+  properties: {
+    headline: { type: "string", maxLength: 200, description: "Conclusion en une phrase." },
+    options: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {
+        type: "object",
+        properties: {
+          risk: { type: "string", enum: [...RISKS] },
+          title: { type: "string", maxLength: 80 },
+          legs: { type: "array", minItems: 1, maxItems: 5, items: legJson },
+          reason: { type: "string", maxLength: 220 },
+        },
+        required: ["risk", "title", "legs", "reason"],
+      },
+    },
+  },
+  required: ["headline", "options"],
+};
 
 const agentList = [...AGENT_IDS];
 
@@ -119,5 +203,6 @@ export interface EngineStatus {
 /** Contrat d'un moteur IA : une complétion JSON contrainte par un schéma. */
 export interface AgentEngine {
   status(): Promise<EngineStatus>;
-  completeJson(input: { system: string; prompt: string; schema: object; temperature?: number; attempt?: number }): Promise<unknown>;
+  /** `light` : tâche simple (résumé d'actualité) confiée au modèle léger quand le moteur en a un. */
+  completeJson(input: { system: string; prompt: string; schema: object; temperature?: number; attempt?: number; light?: boolean }): Promise<unknown>;
 }

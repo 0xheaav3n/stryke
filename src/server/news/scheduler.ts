@@ -3,6 +3,7 @@ import { db } from "@/server/db";
 import { collectSource, syncSourceConfig } from "./collect";
 import { detectImpacts, ensureCategories, loadTeamNames, processArticle, reassess } from "./process";
 import { enrichPending } from "./enrich";
+import { invalidateNews } from "@/server/cache";
 
 /**
  * Ordonnanceur en mémoire du serveur Next : un tick par minute, chaque source collectée selon sa fréquence
@@ -45,6 +46,8 @@ async function tick() {
   try {
     await runCycle();
     await enrichPending();
+    const { refreshDigest } = await import("./digest");
+    if (await refreshDigest().catch(() => false)) invalidateNews();
     s.lastError = null;
   } catch (e) {
     s.lastError = e instanceof Error ? e.message : String(e);

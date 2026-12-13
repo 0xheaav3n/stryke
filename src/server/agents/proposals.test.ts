@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkProposal, proposalEdge } from "./proposals";
+import { composeForTier, riskOf } from "./proposals";
 
 const now = new Date("2026-12-13T12:00:00Z");
 const table = [
@@ -39,5 +40,40 @@ describe("contrôle des propositions", () => {
     expect(r.ok && proposalEdge(r.legs)!.expectedValue).toBeCloseTo(0.0725, 4);
     const r2 = checkProposal([{ match: "M1", market: "1X2", selection: "1" }], table, now);
     expect(r2.ok && proposalEdge(r2.legs)).toBeNull();
+  });
+});
+
+describe("ticket par niveau de risque", () => {
+  const leg = (matchId: string, odds: number, p: number | null, selection = "home") => ({
+    matchId,
+    ref: matchId,
+    matchLabel: matchId,
+    competition: "L1",
+    market: "1X2",
+    selection,
+    odds,
+    bookmaker: "b",
+    estimatedProbability: p,
+  });
+
+  it("classe la cote totale dans la bonne fourchette", () => {
+    expect(riskOf(1.15)).toBeNull();
+    expect(riskOf(1.5)).toBe("PRUDENT");
+    expect(riskOf(2.6)).toBe("EQUILIBRE");
+    expect(riskOf(6)).toBe("AUDACIEUX");
+  });
+
+  it("compose le combiné le plus probable dans la fourchette, une sélection par match", () => {
+    const pool = [leg("A", 1.15, 0.9), leg("B", 1.4, 0.75), leg("C", 3.4, 0.33), leg("D", 3.44, 0.45), leg("B", 2.1, 0.4, "away")];
+    const prudent = composeForTier(pool, "PRUDENT", new Set())!;
+    expect(prudent.map((l) => l.matchId)).toEqual(["B"]); // 1,4 seul (75 %) bat 1,15 × 1,4 (67,5 %)
+    const bold = composeForTier(pool, "AUDACIEUX", new Set())!;
+    const odds = bold.reduce((a, l) => a * l.odds, 1);
+    expect(odds).toBeGreaterThanOrEqual(3.6);
+    expect(new Set(bold.map((l) => l.matchId)).size).toBe(bold.length);
+  });
+
+  it("n'invente rien quand aucune combinaison n'atteint la fourchette", () => {
+    expect(composeForTier([leg("A", 1.1, 0.9)], "EQUILIBRE", new Set())).toBeNull();
   });
 });

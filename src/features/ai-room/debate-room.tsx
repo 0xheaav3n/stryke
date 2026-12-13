@@ -406,7 +406,7 @@ export function DebateRoom({ title, subtitle, isStaticDemo, agents, messages, pr
                     </span>
                   )}
                 </div>
-                <p className="mt-1.5 text-[13px] leading-snug text-ink sm:text-sm">
+                <p className="mt-1.5 whitespace-pre-line text-[13px] leading-snug text-ink sm:text-sm">
                   {visibleText}
                   {typing && <span className="room-caret ml-0.5 inline-block h-3.5 w-[2px] translate-y-0.5 bg-ink-2" />}
                   <span className="invisible">{current.content.slice(visibleText.length)}</span>
@@ -483,7 +483,7 @@ export function DebateRoom({ title, subtitle, isStaticDemo, agents, messages, pr
         </div>
         <div className="mt-1 flex items-center justify-between">
           <p className="tabular text-[11px] text-ink-3">
-            {done ? `Débat terminé · ${lastRound} tours` : waiting ? `En direct · ${messages.length} intervention${messages.length > 1 ? "s" : ""} reçue${messages.length > 1 ? "s" : ""}` : index < 0 ? `${messages.length} interventions · ${lastRound} tours` : `${index + 1} / ${messages.length} · Tour ${round}`}
+            {done ? `Débat terminé${lastRound > 1 ? ` · ${lastRound} tours` : ""}` : waiting ? `En direct · ${messages.length} intervention${messages.length > 1 ? "s" : ""} reçue${messages.length > 1 ? "s" : ""}` : index < 0 ? `${messages.length} interventions${lastRound > 1 ? ` · ${lastRound} tours` : ""}` : `${index + 1} / ${messages.length} · Tour ${round}`}
           </p>
           <div className="flex items-center gap-1">
             <IconBtn label="Précédent" onClick={() => goTo(Math.max(0, index - 1))} disabled={index <= 0}>
@@ -539,7 +539,7 @@ export function DebateRoom({ title, subtitle, isStaticDemo, agents, messages, pr
                       {a?.name}
                     </span>
                     <span className="ml-1.5 text-[10px] text-ink-3">{stanceOf(m.stance).label}</span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-ink-2">{m.content}</span>
+                    <span className="mt-0.5 block whitespace-pre-line text-xs leading-relaxed text-ink-2">{m.content}</span>
                     {p && (
                       <span className="tabular mt-1 block text-[11px] text-ink-3">
                         ↳ {kindLabel(p)} @{formatOdds(p.odds)}

@@ -47,5 +47,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261213175202_auto_refresh_onboarding",
     "sql": "-- AlterTable\nALTER TABLE \"BankrollSettings\" ADD COLUMN \"configuredAt\" DATETIME;\n\n-- CreateTable\nCREATE TABLE \"AppState\" (\n    \"key\" TEXT NOT NULL PRIMARY KEY,\n    \"value\" TEXT NOT NULL,\n    \"updatedAt\" DATETIME NOT NULL\n);\n"
+  },
+  {
+    "name": "20261213190940_suggestion_risk",
+    "sql": "-- AlterTable\nALTER TABLE \"Suggestion\" ADD COLUMN \"risk\" TEXT;\n"
   }
 ];

@@ -10,7 +10,6 @@ import { ConfirmationBadge } from "./confirmation-badge";
 /** Carte d'actualité : titre original, source, dates, catégorie, entités, résumé court, niveau, lien vers l'original. */
 export function ArticleCard({ a, now }: { a: FeedArticle; now: Date }) {
   const clubs = [...new Map(a.entities.filter((e) => e.team).map((e) => [e.team!.id, e.team!.shortName || e.team!.name])).values()];
-  const people = [...new Set(a.entities.filter((e) => e.kind === "PLAYER" || e.kind === "COACH").map((e) => e.name))];
   const conflicts = [...a.conflictsA.map((c) => c.articleB), ...a.conflictsB.map((c) => c.articleA)];
   const MediaIcon = a.mediaType === "VIDEO" ? PlayCircle : a.mediaType === "SOCIAL" ? AtSign : null;
   return (
@@ -33,17 +32,13 @@ export function ArticleCard({ a, now }: { a: FeedArticle; now: Date }) {
           {a.title}
         </a>
       </h3>
-      {a.summary && a.summary !== a.title && <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-ink-2">{a.summary}</p>}
-      {a.summaryBy === "OLLAMA" && <p className="mt-1 text-[10px] text-ink-3">Résumé IA locale, tiré du titre et de l&apos;extrait du flux uniquement.</p>}
+      {a.summary && a.summary !== a.title && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-ink-2">{a.summary}</p>}
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5">
         <ConfirmationBadge level={a.confirmation} />
         <Badge>{categoryLabel(a.categoryId)}</Badge>
         {clubs.map((c) => (
           <Badge key={c} tone="accent">{c}</Badge>
-        ))}
-        {people.slice(0, 4).map((p) => (
-          <Badge key={p}>{p}</Badge>
         ))}
         {a.matches.slice(0, 2).map((m) => (
           <a key={m.id} href={`/matches/${encodeURIComponent(m.matchId)}`} className="rounded-md border border-line-strong px-1.5 py-0.5 text-[11px] text-ink-2 hover:text-ink">
@@ -69,10 +64,7 @@ export function ArticleCard({ a, now }: { a: FeedArticle; now: Date }) {
       )}
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-ink-3">
-        <span>
-          Collecté {formatDateTime(a.fetchedAt)}
-          {a.source.notes ? ` · ${a.source.notes}` : ""}
-        </span>
+        <span />
         <div className="flex shrink-0 items-center gap-1">
           <form action={toggleSaveArticleAction}>
             <input type="hidden" name="articleId" value={a.id} />

@@ -17,13 +17,16 @@ import { DebateNews, DebateVersion, ImpactAlerts } from "@/features/news/debate-
 import { LiveDebate } from "@/features/ai-room/live-debate";
 import { isServerless } from "@/server/runtime";
 import { NewDebateForm } from "@/features/ai-room/new-debate-form";
+import { DailyLauncher } from "@/features/ai-room/daily-launcher";
+import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { formatDay, formatTime } from "@/lib/format";
 
 export const metadata = { title: "Lab" };
 
 const VERDICT: Record<string, { label: string; className: string; tone: string }> = {
   NO_OPPORTUNITY: { label: "Aucune opportunité fiable", className: "border-line-strong bg-surface-3 text-ink", tone: "#a4a7ae" },
-  OPPORTUNITY: { label: "Opportunité identifiée", className: "border-pos/40 bg-pos/10 text-pos", tone: "#3DD68C" },
+  OPPORTUNITY: { label: "Pari avec valeur identifié", className: "border-pos/40 bg-pos/10 text-pos", tone: "#3DD68C" },
+  OPTIONS: { label: "Options de pari proposées", className: "border-accent/40 bg-accent/10 text-ink", tone: "#C5F368" },
   INCONCLUSIVE: { label: "Non concluant", className: "border-warn/40 bg-warn/10 text-warn", tone: "#e0a72e" },
   SUSPENDED: { label: "Analyse suspendue · information attendue", className: "border-warn/40 bg-warn/10 text-warn", tone: "#e8b13a" },
 };
@@ -48,7 +51,7 @@ export default function AiRoomPage() {
           <p className="mb-1 text-xs font-medium uppercase tracking-[0.14em] text-accent/80">Stryke Lab · multi-agents</p>
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            Cinq agents débattent, se contredisent et révisent avant que le Chairman ne tranche.
+            Les agents étudient les matchs et sortent 3 paris : prudent, équilibré, audacieux.
           </p>
         </div>
         <Suspense
@@ -71,24 +74,28 @@ async function AiRoomContent() {
   await connection();
   const [{ agents, debates, engine }, debatable] = await Promise.all([getAiRoom(), getDebatableMatches()]);
   const running = debates.some((d) => d.status === "RUNNING");
+  const launchBlocked = !engine.ready
+    ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
+    : running ? "Une analyse est déjà en cours : elle s'affiche ci-dessous." : null;
   const byId = new Map(agents.map((a) => [a.id, a]));
 
   return (
     <div className="space-y-5">
       {/* Statut du moteur */}
       <FadeIn>
-        <div className={cn("flex items-start gap-3 rounded-2xl border p-4", engine.ready ? "border-line-strong bg-surface" : "border-warn/30 bg-warn/[0.06]")}>
-          {engine.ready ? <Wifi className="mt-0.5 size-4 shrink-0 text-pos" /> : <WifiOff className="mt-0.5 size-4 shrink-0 text-warn" />}
-          <div className="min-w-0 text-sm">
-            <p className="font-medium">{engine.mode === "GROQ"
-                ? engine.ready ? `IA en ligne (Groq) · ${engine.model}` : "IA en ligne non configurée"
-                : engine.ready ? `IA locale connectée · ${engine.model}` : engine.connected ? "Ollama connecté · modèle manquant" : "IA locale non connectée"}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-ink-2">
-              {engine.detail}{" "}
-              {"Données réelles uniquement (calendrier, résultats, classements, cotes, actualités sourcées). Chaque pari proposé est contrôlé contre les cotes réelles stockées ; un match sans cotes ne peut donner lieu qu'à une analyse, jamais à une proposition."}
-            </p>
+        {engine.ready ? (
+          <p className="flex items-center gap-2 text-xs text-ink-3">
+            <Wifi className="size-3.5 text-pos" /> IA connectée · cotes réelles contrôlées
+          </p>
+        ) : (
+          <div className="flex items-start gap-3 rounded-2xl border border-warn/30 bg-warn/[0.06] p-4">
+            <WifiOff className="mt-0.5 size-4 shrink-0 text-warn" />
+            <div className="min-w-0 text-sm">
+              <p className="font-medium">{engine.mode === "GROQ" ? "IA en ligne non configurée" : engine.connected ? "Ollama connecté · modèle manquant" : "IA locale non connectée"}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink-2">{engine.detail}</p>
+            </div>
           </div>
-        </div>
+        )}
       </FadeIn>
 
       {/* Nouveau débat */}
@@ -96,11 +103,15 @@ async function AiRoomContent() {
         <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <Sparkles className="size-4 text-accent" />
-            <h2 className="text-sm font-medium">Nouveau débat</h2>
+            <h2 className="text-sm font-medium">Analyse du jour</h2>
           </div>
           <p className="mb-3 text-xs leading-relaxed text-ink-3">
-            Choisissez un ou plusieurs matchs à venir. Les agents débattent sans limite de tours jusqu&apos;à la décision du Chairman ; ils peuvent proposer des simples ou des combinés, ou conclure qu&apos;il n&apos;y a rien à jouer.
+            Un clic : les agents passent en revue les prochains matchs cotés et proposent 3 paris. Rien n&apos;est joué sans vous.
           </p>
+          <DailyLauncher disabledReason={launchBlocked} />
+          <details className="group mt-4 border-t border-line pt-3">
+            <summary className="cursor-pointer list-none text-xs text-ink-2 hover:text-ink">Ou choisir les matchs moi-même ›</summary>
+            <div className="mt-3">
           <NewDebateForm
             matches={debatable.map((m) => ({
               id: m.id,
@@ -110,8 +121,10 @@ async function AiRoomContent() {
               dayLabel: formatDay(m.kickoff),
               quotes: m._count.odds,
             }))}
-            disabledReason={!engine.ready ? (engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer un débat." : "Connectez Ollama et installez le modèle pour lancer un débat.") : running ? "Un débat est déjà en cours." : null}
+            disabledReason={launchBlocked}
           />
+            </div>
+          </details>
         </section>
       </FadeIn>
 
@@ -205,7 +218,9 @@ async function AiRoomContent() {
 
                 <DebateNews used={d.newsUsed} />
 
-                {d.suggestions.length > 0 && (
+                {d.suggestions.some((x) => x.risk) && <TicketOptions suggestions={d.suggestions.filter((x) => x.risk)} studied={d.suggestions.filter((x) => !x.risk).length} />}
+
+                {d.suggestions.length > 0 && !d.suggestions.some((x) => x.risk) && (
                   <div className="rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5">
                     <p className="mb-2 text-xs text-ink-3">Suggestions — jamais enregistrées sans votre validation</p>
                     <ul className="space-y-2">

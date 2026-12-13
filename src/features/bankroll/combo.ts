@@ -40,6 +40,8 @@ export function impliedProbability(legs: { odds: number }[]) {
 
 /** Libellé lisible d'une sélection : « 1 » sur « A – B » devient « A », « X » devient « Nul ». */
 export function legPick(matchLabel: string, market: string, selection: string) {
+  // « Plus/Moins 3,5 » + « Plus de 3,5 » → « Plus de 3,5 buts »
+  if (/^(plus|moins) de [\d.,]+$/i.test(selection.trim())) return `${selection.trim()} buts`;
   if (market !== "1X2") return `${market} ${selection}`;
   const [home, away] = matchLabel.split(" – ");
   if (selection === "1") return home ?? selection;

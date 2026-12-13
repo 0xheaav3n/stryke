@@ -233,6 +233,11 @@ async function newsStep(st: RefreshState, deadline: number): Promise<string | nu
     st.newsReassessAt = now.toISOString();
     return "reassess";
   }
+  // « L'essentiel » : points courts réécrits à partir des derniers articles (au plus une fois par heure)
+  if (Date.now() < deadline - 12_000) {
+    const { refreshDigest } = await import("@/server/news/digest");
+    if (await refreshDigest().catch(() => false)) return "digest";
+  }
   const due = await db.newsSource.findFirst({
     where: { enabled: true, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] },
     orderBy: { nextAttemptAt: "asc" },

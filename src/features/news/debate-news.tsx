@@ -75,11 +75,11 @@ export function ImpactAlerts({ debateId, closed, impacts }: { debateId: string; 
 export function DebateNews({ used }: { used: { id: number; ref: string; cited: boolean; article: ArticleLite }[] }) {
   if (!used.length) return null;
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5">
-      <p className="mb-2 flex items-center gap-1.5 text-xs text-ink-3">
-        <Newspaper className="size-3.5" /> Actualités transmises aux agents ({used.filter((u) => u.cited).length} citée{used.filter((u) => u.cited).length > 1 ? "s" : ""})
-      </p>
-      <ul className="space-y-2">
+    <details className="rounded-2xl border border-line bg-surface px-4 py-3 sm:px-5">
+      <summary className="flex cursor-pointer items-center gap-1.5 text-xs text-ink-3">
+        <Newspaper className="size-3.5" /> Articles lus par les agents ({used.length}) ›
+      </summary>
+      <ul className="mt-3 space-y-2">
         {used.map((u) => (
           <li key={u.id} className="flex items-start gap-2 text-xs">
             <span className={u.cited ? "data shrink-0 font-semibold text-accent" : "data shrink-0 text-ink-3"}>{u.ref}</span>
@@ -89,14 +89,13 @@ export function DebateNews({ used }: { used: { id: number; ref: string; cited: b
                 <ExternalLink className="mt-0.5 size-3 shrink-0 text-ink-3" />
               </a>
               <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-ink-3">
-                {u.article.source.name} · {u.article.publishedAt ? formatDateTime(u.article.publishedAt) : "non daté"} · {categoryLabel(u.article.categoryId)}
-                <ConfirmationBadge level={u.article.confirmation} />
+                {u.article.source.name} · {u.article.publishedAt ? formatDateTime(u.article.publishedAt) : "non daté"}
                 {u.cited && <span className="text-accent">citée</span>}
               </p>
             </div>
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 }

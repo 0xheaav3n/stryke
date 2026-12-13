@@ -101,7 +101,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
 
       <FadeIn index={1}>
         <Suspense fallback={<Skeleton className="h-40" />}>
-          <MatchNews matchId={m.id} />
+          <MatchNews matchId={m.id} homeId={m.homeTeamId} awayId={m.awayTeamId} />
         </Suspense>
       </FadeIn>
 

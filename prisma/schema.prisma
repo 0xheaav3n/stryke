@@ -279,6 +279,8 @@ model Suggestion {
   rationale  String
   confidence Float?
   status     String // PROPOSED | ACCEPTED | REJECTED
+  /// Analyse du jour : PRUDENT | EQUILIBRE | AUDACIEUX (d'après la cote totale réelle)
+  risk       String?
   createdAt  DateTime @default(now())
   bet        Bet?
   legs       SuggestionLeg[]

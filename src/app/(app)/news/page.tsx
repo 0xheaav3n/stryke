@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { Newspaper, Search, SlidersHorizontal } from "lucide-react";
+import { Newspaper, Search, SlidersHorizontal, Zap } from "lucide-react";
+import { Card, CardHeader } from "@/components/ui/card";
+import { DigestList } from "@/features/news/digest-list";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,7 +13,7 @@ import { CollectButton } from "@/features/news/collect-button";
 import { isServerless } from "@/server/runtime";
 import { SourcesHealth } from "@/features/news/sources-health";
 import { NEWS_CATEGORIES } from "@/server/news/categories";
-import { getNewsFeed, getNewsFilterOptions, getSourcesHealth, type NewsFilters } from "@/server/services/news";
+import { getNewsDigest, getNewsFeed, getNewsFilterOptions, getSourcesHealth, type NewsFilters } from "@/server/services/news";
 import { startNewsScheduler } from "@/server/news/scheduler";
 
 export const metadata = { title: "Actualité" };
@@ -33,7 +35,7 @@ export default function NewsPage({ searchParams }: { searchParams: Promise<SP> }
       <PageHeader
         eyebrow="Intelligence feed"
         title="Actualité"
-        description="Flux publics et API officielles uniquement. Chaque élément garde sa source, sa date et son niveau de confirmation ; une rumeur n'est jamais présentée comme un fait."
+        description="L'essentiel des dernières 48 h en quelques points, chacun relié à son article."
         action={isServerless() ? undefined : <CollectButton />}
       />
       <Suspense
@@ -110,10 +112,13 @@ async function NewsContent({ searchParams }: { searchParams: Promise<SP> }) {
         ))}
       </nav>
 
+      {tab.id === "fil" && !activeFilters.length && <Essentials />}
+
       {tab.id === "sources" ? (
         <SourcesHealth data={health} now={now} />
       ) : (
         <>
+          {tab.id === "fil" && <h2 className="pt-1 text-sm font-semibold text-ink-2">Tous les articles</h2>}
           <form action="/news" className="space-y-2">
             {tab.id !== "fil" && <input type="hidden" name="tab" value={tab.id} />}
             <div className="relative">
@@ -152,6 +157,19 @@ async function NewsContent({ searchParams }: { searchParams: Promise<SP> }) {
         </>
       )}
     </div>
+  );
+}
+
+async function Essentials() {
+  const digest = await getNewsDigest();
+  if (!digest?.items.length) return null;
+  return (
+    <Card>
+      <CardHeader title="L'essentiel" icon={<Zap className="size-4" />} hint={`Résumé automatique · ${new Date(digest.generatedAt).toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`} />
+      <div className="p-4 sm:p-5">
+        <DigestList items={digest.items} />
+      </div>
+    </Card>
   );
 }
 

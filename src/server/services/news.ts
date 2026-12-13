@@ -113,3 +113,34 @@ export async function getMatchNews(matchId: string, now = new Date()) {
   const impacts = await db.newsDecisionImpact.findMany({ where: { matchId, status: "PENDING" }, select: { id: true, previousDebateId: true } });
   return { articles, impact, collectionWorks: reachable > 0, pendingImpacts: impacts };
 }
+
+/** « L'essentiel » (points courts, chacun relié à son article), mis en cache avec le fil. */
+export async function getNewsDigest() {
+  "use cache";
+  cacheTag(NEWS_TAG);
+  cacheLife({ stale: 30, revalidate: 600, expire: 3600 });
+  const { getDigest } = await import("@/server/news/digest");
+  return getDigest();
+}
+
+/** Points « À savoir » d'un match : faits de L'essentiel qui concernent l'une des deux équipes, sinon les titres rattachés. */
+export async function getMatchBrief(matchId: string, homeId: string, awayId: string) {
+  "use cache";
+  cacheTag(NEWS_TAG);
+  cacheLife({ stale: 30, revalidate: 600, expire: 3600 });
+  const { getDigest } = await import("@/server/news/digest");
+  const digest = await getDigest();
+  const facts = (digest?.items ?? []).filter((i) => i.teamIds.includes(homeId) || i.teamIds.includes(awayId)).slice(0, 6);
+  const used = new Set(facts.map((f) => f.articleId));
+  const links = await db.newsMatch.findMany({
+    where: { matchId, confidence: { gte: 0.6 }, article: { mediaType: "ARTICLE" } },
+    orderBy: { article: { publishedAt: { sort: "desc", nulls: "last" } } },
+    take: 8,
+    select: { article: { select: { id: true, title: true, canonicalUrl: true, publishedAt: true, categoryId: true, source: { select: { name: true } } } } },
+  });
+  const headlines = links
+    .map((l) => l.article)
+    .filter((a) => !used.has(a.id))
+    .slice(0, Math.max(0, 4 - facts.length));
+  return { facts, headlines };
+}
