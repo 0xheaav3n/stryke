@@ -2,6 +2,7 @@ import "server-only";
 import type { AgentEngine, EngineStatus } from "../types";
 import { EngineError, EngineParseError, EngineQuotaExhaustedError, EngineRateLimitError } from "./errors";
 import { describeNetworkError } from "@/server/net/describe-error";
+import { GeminiDailyQuotaError, geminiKey, geminiRequest } from "./gemini";
 
 /**
  * Moteur Groq (API compatible OpenAI) : modèles ouverts hébergés, réponse JSON contrainte par un schéma.
@@ -21,11 +22,21 @@ export const GROQ_LIGHT_MODEL =
  */
 export const GROQ_CHAIN = [
   ...new Set(
-    (process.env.GROQ_MODELS?.split(",") ?? [GROQ_MODEL, "qwen/qwen3.8-27b", GROQ_LIGHT_MODEL])
+    (
+      process.env.GROQ_MODELS?.split(",") ?? [
+        GROQ_MODEL,
+        "qwen/qwen3.8-27b",
+        // relais Google Gemini (quota gratuit distinct) si GEMINI_API_KEY est défini : rapide d'abord, puis plus lent
+        ...(geminiKey() ? ["gemini/gemini-3.1-flash-lite"] : []),
+        GROQ_LIGHT_MODEL,
+        ...(geminiKey() ? ["gemini/gemini-flash-latest"] : []),
+      ]
+    )
       .map((m) => m.trim())
       .filter(Boolean),
   ),
 ];
+const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_SECONDS || 18) * 1000;
 const TIMEOUT_MS = Number(process.env.GROQ_TIMEOUT_SECONDS || 25) * 1000;
 
 const key = () => process.env.GROQ_API_KEY?.trim() || "";
@@ -82,7 +93,7 @@ export async function groqStatus(): Promise<EngineStatus> {
     model: GROQ_MODEL,
     models: GROQ_CHAIN,
     detail: ready
-      ? `Groq connecté · modèles ${GROQ_CHAIN.join(", ")} (hébergés, quotas séparés : relais automatique quand l'un est épuisé).`
+      ? `IA connectée · modèles ${GROQ_CHAIN.join(", ")} (hébergés, quotas séparés : relais automatique quand l'un est épuisé).`
       : "Clé Groq absente : ajoutez GROQ_API_KEY dans les variables d'environnement.",
   };
 }
@@ -94,6 +105,7 @@ export const groqEngine: AgentEngine = {
     const order = light ? [GROQ_LIGHT_MODEL, ...GROQ_CHAIN.filter((m) => m !== GROQ_LIGHT_MODEL)] : GROQ_CHAIN;
     let wait = Infinity;
     let allDaily = true;
+    let lastError: EngineError | null = null;
     for (const model of order) {
       const until = blocked.get(model);
       if (until && until.at > Date.now()) {
@@ -102,18 +114,28 @@ export const groqEngine: AgentEngine = {
         continue;
       }
       try {
-        return await request(model, { system, prompt, schema, temperature });
+        return model.startsWith("gemini/")
+          ? await geminiRequest(model.slice(7), { system, prompt, schema: strictSchema(schema), temperature, timeoutMs: GEMINI_TIMEOUT_MS })
+          : await request(model, { system, prompt, schema, temperature });
       } catch (e) {
-        if (!(e instanceof EngineRateLimitError)) throw e;
-        const daily = e instanceof DailyQuotaError;
+        // modèle injoignable, trop lent ou en erreur : on passe au suivant (une réponse mal formée, elle, est redemandée)
+        if (!(e instanceof EngineRateLimitError)) {
+          if (e instanceof EngineParseError || !(e instanceof EngineError)) throw e;
+          blocked.set(model, { at: Date.now() + 5 * 60_000, daily: false });
+          lastError = e;
+          allDaily = false;
+          continue;
+        }
+        const daily = e instanceof DailyQuotaError || e instanceof GeminiDailyQuotaError;
         blocked.set(model, { at: Date.now() + e.waitSeconds * 1000, daily });
         wait = Math.min(wait, e.waitSeconds);
         if (!daily) allDaily = false;
       }
     }
+    if (lastError && !Number.isFinite(wait)) throw lastError;
     const secs = Math.max(1, Math.ceil(Number.isFinite(wait) ? wait : 60));
-    if (allDaily) throw new EngineQuotaExhaustedError(secs, `Quota Groq du jour atteint sur tous les modèles (${order.length}).`);
-    throw new EngineRateLimitError(secs, "Quota Groq atteint pour la minute en cours sur tous les modèles.");
+    if (allDaily) throw new EngineQuotaExhaustedError(secs, `Quota du jour de l'IA gratuite atteint sur tous les modèles (${order.length}).`);
+    throw new EngineRateLimitError(secs, "Quota de l'IA gratuite atteint pour la minute sur tous les modèles.");
   },
 };
 
