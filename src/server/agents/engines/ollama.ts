@@ -7,9 +7,8 @@ export const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "qwen2.5:7b";
 const NUM_CTX = Number(process.env.OLLAMA_NUM_CTX || 8192);
 const TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_SECONDS || 600) * 1000;
 
-export class EngineError extends Error {}
-/** Réponse reçue mais inexploitable (JSON tronqué ou invalide) : l'appelant peut réessayer. */
-export class EngineParseError extends EngineError {}
+import { EngineError, EngineParseError } from "./errors";
+export { EngineError, EngineParseError };
 
 const NUM_PREDICT = Number(process.env.OLLAMA_NUM_PREDICT || 700);
 

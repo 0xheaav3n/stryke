@@ -214,6 +214,10 @@ model Debate {
   newsUsed    NewsAgentAnalysis[]
   impactsFrom NewsDecisionImpact[] @relation("impactPrevious")
   impactsTo   NewsDecisionImpact[] @relation("impactNew")
+  /// État du débat entre deux étapes (JSON) : permet de l'exécuter pas à pas (hébergement sans serveur)
+  state         String?
+  /// Verrou : une seule étape à la fois
+  lockedUntil   DateTime?
 }
 
 /// Matchs mis sur la table d'un débat (un débat peut couvrir plusieurs matchs pour les combinés)

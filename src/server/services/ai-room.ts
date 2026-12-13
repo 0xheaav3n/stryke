@@ -1,12 +1,12 @@
 import "server-only";
 import { db } from "@/server/db";
-import { ollamaStatus } from "@/server/agents/engines/ollama";
+import { activeEngineStatus } from "@/server/agents/engines";
 import { reapOrphanDebates } from "@/server/agents/orchestrator";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { breakdown } from "@/features/bankroll/calc";
 
 export async function getEngineStatus() {
-  return ollamaStatus();
+  return activeEngineStatus();
 }
 
 /** Matchs à venir de la source active, avec cotes, proposables à un débat. */

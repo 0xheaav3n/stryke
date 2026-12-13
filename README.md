@@ -36,12 +36,16 @@ Stryke peut tourner sur Netlify (offre gratuite) avec une base Turso (offre grat
 
 1. Turso : créer une base, copier son URL (`libsql://…`) et créer un jeton.
 2. Netlify : importer le dépôt GitHub, puis dans *Site configuration → Environment variables* ajouter
-   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `FOOTBALL_DATA_TOKEN`, `ODDS_API_KEY` (et éventuellement `APP_PASSWORD`).
+   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `FOOTBALL_DATA_TOKEN`, `ODDS_API_KEY`, `GROQ_API_KEY` (et éventuellement `APP_PASSWORD`).
 3. Déployer : le build crée et met à jour les tables Turso automatiquement (`scripts/db-prepare.mjs`).
 4. Ouvrir le site, se connecter, puis **Match Center → Synchroniser**.
 
 Netlify coupe les requêtes longues : la synchronisation avance donc par petites étapes (une requête externe chacune),
 avec une barre de progression et les pauses imposées par la limite de football-data.org (10 requêtes/min).
+Le Lab utilise alors **Groq** (offre gratuite, clé `GROQ_API_KEY`, modèle `openai/gpt-oss-120b` par défaut) au lieu d'Ollama.
+Un débat avance intervention par intervention tant que sa page est ouverte ; l'état est enregistré entre deux étapes,
+donc on peut fermer la page et la rouvrir pour reprendre. Le quota gratuit (environ 8 000 tokens/minute) impose des pauses :
+un débat prend 2 à 5 minutes. En local, `GROQ_API_KEY` fait aussi utiliser Groq ; `LLM_PROVIDER=ollama` force l'IA locale.
 Sans `TURSO_DATABASE_URL`, l'application utilise le fichier SQLite local comme avant.
 Diagnostic (connecté) : `/api/health` indique la base utilisée et les clés présentes, jamais leurs valeurs.
 

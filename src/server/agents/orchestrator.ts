@@ -4,12 +4,13 @@ import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
 import { checkProposal, proposalEdge, type CheckedLeg, type TableMatch } from "./proposals";
 import { ChairOutSchema, TurnOutSchema, chairJsonSchema, turnJsonSchema, type ChairOut, type Stance, type TurnOut, type Verdict } from "./types";
-import { EngineError, EngineParseError, OLLAMA_MODEL, ollamaEngine, ollamaStatus } from "./engines/ollama";
+import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/errors";
+import { activeEngine, activeEngineStatus } from "./engines";
+import { isServerless } from "@/server/runtime";
 import { legPick } from "@/features/bankroll/combo";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
 import { endAtSentence, isRepeat, repeatSource } from "./repetition";
-import type { BriefNews } from "@/server/news/brief-text";
 
 /**
  * Débat ouvert entre les cinq agents, exécuté en tâche de fond et enregistré intervention par intervention.
@@ -37,15 +38,22 @@ export const isDebateJobAlive = (id: string) => jobs.has(id);
 const HEARTBEAT_MS = 20_000;
 const STALE_MS = 2 * 60_000;
 
-/** Un débat « RUNNING » dont la tâche ne donne plus signe de vie (serveur redémarré) est marqué interrompu. */
-export async function reapOrphanDebates() {
+/**
+ * Un débat « RUNNING » dont plus personne ne fait avancer les étapes est marqué interrompu.
+ * En local : la tâche de fond a disparu (serveur redémarré). En ligne (serverless), les étapes sont avancées
+ * par la page du débat : un débat abandonné n'est clos que lorsqu'un nouveau débat est demandé (`force`),
+ * pour qu'on puisse le reprendre en rouvrant sa page.
+ */
+export async function reapOrphanDebates(force = false) {
+  if (isServerless() && !force) return;
   const limit = new Date(Date.now() - STALE_MS);
   const stale = await db.debate.findMany({
     where: { status: "RUNNING", OR: [{ heartbeatAt: { lt: limit } }, { heartbeatAt: null, createdAt: { lt: limit } }] },
     select: { id: true },
   });
   for (const d of stale) {
-    if (!jobs.has(d.id)) await failDebate(d.id, "Débat interrompu (le serveur a été arrêté pendant le débat).", "ERROR");
+    if (!jobs.has(d.id))
+      await failDebate(d.id, isServerless() ? "Débat interrompu : sa page a été fermée avant la conclusion." : "Débat interrompu (le serveur a été arrêté pendant le débat).", "ERROR");
   }
 }
 
@@ -107,6 +115,26 @@ async function loadTable(debateId: string, now: Date) {
   return { table, brief: buildBrief(brief, now) };
 }
 
+/** Table légère (matchs + cotes réelles) rechargée à chaque étape pour contrôler les propositions. */
+async function loadTableLight(debateId: string): Promise<TableMatch[]> {
+  const links = await db.debateMatch.findMany({
+    where: { debateId },
+    orderBy: { ref: "asc" },
+    include: { match: { include: { homeTeam: true, awayTeam: true, competition: true, odds: true } } },
+  });
+  return links.map(({ ref, match: m }) => ({
+    ref,
+    id: m.id,
+    label: `${m.homeTeam.name} – ${m.awayTeam.name}`,
+    home: m.homeTeam.name,
+    away: m.awayTeam.name,
+    competition: m.competition.name,
+    status: m.status,
+    kickoff: m.kickoff,
+    odds: m.odds,
+  }));
+}
+
 /* ------------------------------------------------------------------ démarrage */
 
 export async function startDebate(
@@ -115,9 +143,10 @@ export async function startDebate(
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const ids = [...new Set(matchIds)].slice(0, MAX_DEBATE_MATCHES);
   if (!ids.length) return { ok: false, error: "Choisissez au moins un match." };
-  const engine = await ollamaStatus();
-  if (!engine.ready) return { ok: false, error: engine.detail };
-  await reapOrphanDebates();
+  const status = await activeEngineStatus();
+  if (!status.ready) return { ok: false, error: status.detail };
+  const engine = activeEngine();
+  await reapOrphanDebates(true);
   if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { ok: false, error: "Un débat est déjà en cours : attendez sa conclusion ou arrêtez-le." };
 
   const now = new Date();
@@ -132,8 +161,8 @@ export async function startDebate(
     data: {
       title,
       matchId: usable.length === 1 ? usable[0]!.id : null,
-      mode: "OLLAMA",
-      model: OLLAMA_MODEL,
+      mode: engine.id,
+      model: engine.model,
       status: "RUNNING",
       heartbeatAt: new Date(),
       matchLinks: { create: usable.map((m, i) => ({ matchId: m!.id, ref: `M${i + 1}` })) },
@@ -141,8 +170,11 @@ export async function startDebate(
       changeNote: version?.changeNote ?? null,
     },
   });
-  jobs.add(debate.id);
-  void runDebateJob(debate.id).finally(() => jobs.delete(debate.id));
+  // En ligne (serverless), aucune tâche de fond ne survit à la requête : la page du débat fait avancer les étapes.
+  if (!isServerless()) {
+    jobs.add(debate.id);
+    void runDebateJob(debate.id).finally(() => jobs.delete(debate.id));
+  }
   return { ok: true, id: debate.id };
 }
 
@@ -156,12 +188,14 @@ export async function cancelDebate(id: string) {
 
 async function failDebate(id: string, error: string, status: "ERROR" | "CANCELLED") {
   await db.suggestion.updateMany({ where: { debateId: id, status: "DRAFT" }, data: { status: "REJECTED" } });
-  await db.debate.update({ where: { id }, data: { status, error, thinkingAgentId: null, finishedAt: new Date() } });
+  await db.debate.update({ where: { id }, data: { status, error, thinkingAgentId: null, finishedAt: new Date(), state: null, lockedUntil: null } });
 }
 
-/* ------------------------------------------------------------------ déroulé */
+/* ------------------------------------------------------------------ état sauvegardé entre deux étapes */
 
 class Cancelled extends Error {}
+/** Le budget de temps de l'étape est épuisé : l'étape est rejouée telle quelle à l'appel suivant. */
+class StepDeadline extends Error {}
 
 interface OnTable {
   ref: string;
@@ -179,6 +213,36 @@ interface Said {
   content: string;
 }
 
+type Task = { kind: "turn"; agentId: AgentId; stance: Stance; mission: string; defaultReply: AgentId | null } | { kind: "chair" };
+
+interface NewsRef {
+  ref: string;
+  source: string;
+  publishedAt: string | null;
+  level: string;
+}
+
+/**
+ * Tout ce qu'il faut pour reprendre le débat à l'étape suivante. Enregistré (JSON) dans Debate.state
+ * uniquement quand une étape réussit : une étape interrompue (quota, délai) est rejouée à l'identique.
+ */
+interface DebateState {
+  v: 1;
+  brief: string;
+  news: NewsRef[];
+  round: number;
+  queue: Task[];
+  proposals: OnTable[];
+  said: Said[];
+  lastChairQuestion: string;
+  chairSaid: string[];
+  decision: ChairOut | null;
+  skippedTurns: number;
+  roundRepeats: number;
+  stalledRounds: number;
+  failStreak: number;
+}
+
 const pct = (p: number) => `${(p * 100).toFixed(0)} %`;
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -191,30 +255,58 @@ function describeProposal(p: OnTable) {
   }.`;
 }
 
-async function runDebateJob(debateId: string) {
-  const beat = setInterval(() => {
-    db.debate.update({ where: { id: debateId }, data: { heartbeatAt: new Date() } }).catch(() => {});
-  }, HEARTBEAT_MS);
-  try {
-    await runDebateSteps(debateId);
-  } catch (e) {
-    await failDebate(debateId, e instanceof Error ? e.message : String(e), "ERROR").catch(() => {});
-  } finally {
-    clearInterval(beat);
-  }
-}
-
 /** Sources d'actualité réellement citées, ajoutées par l'application (source, date, niveau, lien). */
-async function citedSourcesNote(debateId: string, items: BriefNews[]) {
+async function citedSourcesNote(debateId: string, items: NewsRef[]) {
   const cited = new Set((await db.newsAgentAnalysis.findMany({ where: { debateId, cited: true }, select: { ref: true } })).map((r) => r.ref));
   const list = items.filter((n) => cited.has(n.ref));
   if (!items.length) return "";
   if (!list.length) return " (Aucune actualité citée par les agents.)";
-  const fmt = (d: Date | null) => (d ? d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit" }) : "non daté");
-  return `\nSources d'actualité citées : ${list.map((n) => `${n.ref} ${n.source}, ${fmt(n.publishedAt)}, niveau ${n.level}`).join(" ; ")}.`;
+  const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit" }) : "non daté");
+  return `\nSources d'actualité citées : ${list.map((n) => `${n.ref} ${n.source}, ${fmtDate(n.publishedAt)}, niveau ${n.level}`).join(" ; ")}.`;
 }
 
-async function runDebateSteps(debateId: string) {
+/** Premier tour : le Data Scientist, le Scout et le Quant ouvrent, puis le Chairman relance. */
+function openingRound(): Task[] {
+  return [
+    { kind: "turn", agentId: "DATA_SCIENTIST", stance: "OPENING", defaultReply: null, mission: "Ouvre le débat : donne ton estimation chiffrée des probabilités pour chaque match (classement, forme, modèle de Poisson du dossier) et ton incertitude. Si ton estimation dépasse nettement la probabilité sans marge d'une sélection cotée, tu peux proposer un pari (propose=true)." },
+    { kind: "turn", agentId: "SCOUT", stance: "OPENING", defaultReply: "DATA_SCIENTIST", mission: "Analyse le contexte : classement, forme, enjeu sportif, et les ACTUALITÉS du dossier (absences, compositions, déclarations, tactique) en citant N#, source, date et niveau. Si la section est vide ou la collecte indisponible, dis que tu ne sais rien des absences. Ne propose pas de pari." },
+    { kind: "turn", agentId: "QUANT", stance: "OPENING", defaultReply: "DATA_SCIENTIST", mission: "Compare les probabilités estimées aux probabilités sans marge. Si un écart positif net existe, propose un pari simple ou combiné (propose=true ; legs avec match M#, market et selection recopiés exactement du dossier ; estimatedProbability = ta probabilité). Pour un combiné, tiens compte de la marge cumulée. Sinon propose=false et explique pourquoi." },
+    { kind: "chair" },
+  ];
+}
+
+/** Tours suivants : le Contrarian objecte, les agents désignés par le Chairman répondent, le Chairman décide. */
+function nextRound(st: DebateState): Task[] {
+  const last = st.proposals.at(-1);
+  const tasks: Task[] = [
+    {
+      kind: "turn",
+      agentId: "CONTRARIAN",
+      stance: "OBJECTION",
+      defaultReply: last ? last.agentId : "DATA_SCIENTIST",
+      mission: last
+        ? `Attaque la proposition ${last.ref} : marge cumulée, corrélation, sélection la plus fragile, taille d'échantillon, données manquantes. Formule au moins une objection précise et chiffrée.`
+        : "Aucune proposition n'est sur la table : attaque l'analyse la plus fragile (estimation trop sûre d'elle, échantillon trop petit, données manquantes). Formule au moins une objection précise.",
+    },
+  ];
+  const chosen = [...new Set((st.decision?.nextSpeakers ?? []).filter((s): s is AgentId => s === "DATA_SCIENTIST" || s === "SCOUT" || s === "QUANT"))];
+  for (const s of chosen.length ? chosen : (["DATA_SCIENTIST", "QUANT"] as AgentId[])) {
+    tasks.push({
+      kind: "turn",
+      agentId: s,
+      stance: "REVISION",
+      defaultReply: "CONTRARIAN",
+      mission: `Réponds à l'objection du Contrarian et à la question du Chairman : « ${clip(st.lastChairQuestion, 300)} ». Maintiens, corrige ou retire ta position, chiffres à l'appui.${
+        s === "SCOUT" ? " Ne propose pas de pari." : " Si tu modifies ou crées un pari, soumets sa version complète (propose=true) ; sinon propose=false."
+      }`,
+    });
+  }
+  tasks.push({ kind: "chair" });
+  return tasks;
+}
+
+/** Étape 0 : prépare le dossier (données, forme, actualités, version précédente). */
+async function initState(debateId: string): Promise<DebateState> {
   const now = new Date();
   const { table, brief: factual } = await loadTable(debateId, now);
   const news = await attachNewsToDebate(debateId, table.map((t) => ({ ref: t.ref, matchId: t.id })), now);
@@ -227,10 +319,111 @@ async function runDebateSteps(debateId: string) {
         "Explique explicitement ce que ces nouvelles informations changent, ou ne changent pas, par rapport à la version précédente.",
       ].join("\n")
     : "";
-  const brief = factual + "\n" + news.text + versionText;
-  const proposals: OnTable[] = [];
-  const said: Said[] = [];
-  let lastChairQuestion = "";
+  return {
+    v: 1,
+    brief: factual + "\n" + news.text + versionText,
+    news: news.items.map((n) => ({ ref: n.ref, source: n.source, publishedAt: n.publishedAt ? n.publishedAt.toISOString() : null, level: n.level })),
+    round: 1,
+    queue: openingRound(),
+    proposals: [],
+    said: [],
+    lastChairQuestion: "",
+    chairSaid: [],
+    decision: null,
+    skippedTurns: 0,
+    roundRepeats: 0,
+    stalledRounds: 0,
+    failStreak: 0,
+  };
+}
+
+/* ------------------------------------------------------------------ avancement pas à pas */
+
+export type AdvanceResult = { done: true } | { done: false; waitSeconds?: number; busy?: boolean };
+
+/** En ligne, une étape doit tenir dans le délai d'une fonction serverless (~26 s) : au-delà de ce budget, aucun nouvel essai n'est lancé. */
+const STEP_BUDGET_MS = Number(process.env.DEBATE_STEP_BUDGET_SECONDS || 12) * 1000;
+
+/**
+ * Fait avancer le débat d'UNE étape : préparation du dossier, une intervention d'agent ou une décision du Chairman.
+ * Protégé par un verrou en base (deux appels simultanés ne jouent jamais la même étape).
+ *  - quota du fournisseur atteint : rien n'est enregistré, `waitSeconds` indique quand réessayer ;
+ *  - verrou pris par un autre appel : `busy`.
+ */
+export async function advanceDebate(debateId: string): Promise<AdvanceResult> {
+  const now = new Date();
+  const lockMs = isServerless() ? 60_000 : 30 * 60_000;
+  const got = await db.debate.updateMany({
+    where: { id: debateId, status: "RUNNING", OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] },
+    data: { lockedUntil: new Date(now.getTime() + lockMs), heartbeatAt: now },
+  });
+  if (!got.count) {
+    const d = await db.debate.findUnique({ where: { id: debateId }, select: { status: true } });
+    if (d?.status !== "RUNNING") {
+      // arrêté par l'utilisateur pendant qu'aucune étape ne tournait
+      if (d?.status === "CANCELLED") await closeCancelled(debateId);
+      return { done: true };
+    }
+    return { done: false, busy: true };
+  }
+  try {
+    const row = await db.debate.findUnique({ where: { id: debateId }, select: { state: true } });
+    if (!row?.state) {
+      const st = await initState(debateId);
+      await saveState(debateId, st);
+      return { done: false };
+    }
+    const st = JSON.parse(row.state) as DebateState;
+    const deadline = isServerless() ? Date.now() + STEP_BUDGET_MS : null;
+    const finished = await runStep(debateId, st, deadline);
+    if (!finished) await saveState(debateId, st);
+    return { done: finished };
+  } catch (e) {
+    if (e instanceof EngineRateLimitError) return { done: false, waitSeconds: Math.min(Math.max(e.waitSeconds, 2), 90) };
+    if (e instanceof StepDeadline) return { done: false, waitSeconds: 1 };
+    if (e instanceof Cancelled) {
+      await failDebate(debateId, "Débat arrêté par l'utilisateur.", "CANCELLED");
+      return { done: true };
+    }
+    await failDebate(debateId, e instanceof Error ? e.message : String(e), "ERROR");
+    return { done: true };
+  } finally {
+    await db.debate.updateMany({ where: { id: debateId }, data: { lockedUntil: null } }).catch(() => {});
+  }
+}
+
+async function closeCancelled(debateId: string) {
+  const d = await db.debate.findUnique({ where: { id: debateId }, select: { finishedAt: true } });
+  if (!d?.finishedAt) await failDebate(debateId, "Débat arrêté par l'utilisateur.", "CANCELLED");
+}
+
+async function saveState(debateId: string, st: DebateState) {
+  await db.debate.updateMany({ where: { id: debateId, status: "RUNNING" }, data: { state: JSON.stringify(st), heartbeatAt: new Date() } });
+}
+
+/** En local : une tâche de fond enchaîne les étapes (et patiente si le quota du fournisseur est atteint). */
+async function runDebateJob(debateId: string) {
+  const beat = setInterval(() => {
+    db.debate.update({ where: { id: debateId }, data: { heartbeatAt: new Date() } }).catch(() => {});
+  }, HEARTBEAT_MS);
+  try {
+    for (;;) {
+      const r = await advanceDebate(debateId);
+      if (r.done) break;
+      if (r.waitSeconds || r.busy) await new Promise((res) => setTimeout(res, (r.waitSeconds ?? 3) * 1000));
+    }
+  } catch (e) {
+    await failDebate(debateId, e instanceof Error ? e.message : String(e), "ERROR").catch(() => {});
+  } finally {
+    clearInterval(beat);
+  }
+}
+
+/** Joue la prochaine tâche de la file. Modifie `st` ; renvoie true si le débat est clos. */
+async function runStep(debateId: string, st: DebateState, deadline: number | null): Promise<boolean> {
+  const { engine } = activeEngine();
+  const engineId = activeEngine().id;
+  const table = await loadTableLight(debateId);
 
   const ensureRunning = async () => {
     const d = await db.debate.findUnique({ where: { id: debateId }, select: { status: true } });
@@ -238,21 +431,21 @@ async function runDebateSteps(debateId: string) {
   };
 
   const say = async (agentId: AgentId, round: number, stance: Stance, content: string, replyAgent: AgentId | null, suggestionId?: string) => {
-    const replyTo = replyAgent ? [...said].reverse().find((m) => m.agentId === replyAgent) : undefined;
+    const replyTo = replyAgent ? [...st.said].reverse().find((m) => m.agentId === replyAgent) : undefined;
     const msg = await db.debateMessage.create({ data: { debateId, agentId, round, stance, content, replyToId: replyTo?.id, suggestionId } });
-    said.push({ id: msg.id, agentId, round, content });
+    st.said.push({ id: msg.id, agentId, round, content });
     await markCited(debateId, content);
   };
 
   const context = (round: number, mission: string) =>
     [
-      brief,
+      st.brief,
       "",
       "PROPOSITIONS SUR LA TABLE (cotes réelles, contrôlées par l'application) :",
-      proposals.length ? proposals.map(describeProposal).join("\n") : "aucune pour l'instant.",
+      st.proposals.length ? st.proposals.map(describeProposal).join("\n") : "aucune pour l'instant.",
       "",
       "DÉBAT JUSQU'ICI :",
-      said.length ? said.slice(-TRANSCRIPT_WINDOW).map((m) => `[Tour ${m.round}] ${NAME[m.agentId]} : ${m.content}`).join("\n") : "(début du débat)",
+      st.said.length ? st.said.slice(-TRANSCRIPT_WINDOW).map((m) => `[Tour ${m.round}] ${NAME[m.agentId]} : ${m.content}`).join("\n") : "(début du débat)",
       "",
       `TA MISSION (tour ${round}) : ${mission}`,
     ].join("\n");
@@ -260,10 +453,11 @@ async function runDebateSteps(debateId: string) {
   async function ask<T extends z.ZodTypeAny>(system: string, prompt: string, schema: object, parser: T): Promise<z.infer<T>> {
     let lastError = "";
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt && deadline && Date.now() > deadline) throw new StepDeadline();
       await ensureRunning();
       let raw: unknown;
       try {
-        raw = await ollamaEngine.completeJson({
+        raw = await engine.completeJson({
           system,
           prompt: attempt ? `${prompt}\n\n(Ta réponse précédente était invalide : ${lastError}. Réponds plus brièvement et respecte exactement le format.)` : prompt,
           schema,
@@ -282,34 +476,15 @@ async function runDebateSteps(debateId: string) {
     throw new EngineError(`Le modèle n'a pas produit de réponse valide (${lastError}).`);
   }
 
-  // Une intervention inexploitable (après 3 essais) est sautée plutôt que de faire échouer tout le débat ;
-  // au-delà de 3 échecs consécutifs, le débat s'arrête en erreur.
-  let skippedTurns = 0;
-  // Anti-boucle : répétitions du tour en cours et tours consécutifs sans élément nouveau.
-  let roundRepeats = 0;
-  let stalledRounds = 0;
-  const chairSaid: string[] = [];
-  let failStreak = 0;
-  const turn = async (agentId: AgentId, round: number, stance: Stance, mission: string, defaultReply: AgentId | null) => {
-    try {
-      await speak(agentId, round, stance, mission, defaultReply);
-      failStreak = 0;
-    } catch (e) {
-      if (!(e instanceof EngineError) || e instanceof Cancelled || ++failStreak >= 3) throw e;
-      skippedTurns++;
-      console.warn(`[lab] débat ${debateId} : intervention ${agentId} (tour ${round}) ignorée — ${e.message}`);
-    }
-  };
-
   const speak = async (agentId: AgentId, round: number, stance: Stance, mission: string, defaultReply: AgentId | null) => {
     await ensureRunning();
     await db.debate.update({ where: { id: debateId }, data: { thinkingAgentId: agentId } });
     const canPropose = agentId === "QUANT" || agentId === "DATA_SCIENTIST";
     let out: TurnOut = await ask(def(agentId).instructions, context(round, mission), turnJsonSchema(canPropose), TurnOutSchema);
-    // Anti-boucle : une intervention qui reprend la précédente du même agent est redemandée une fois.
-    // Comparée à toutes les interventions précédentes : se répéter ou recopier un autre agent n'apporte rien.
-    const previous = said.map((m) => m.content);
+    // Anti-boucle : une intervention qui reprend une intervention précédente (la sienne ou celle d'un autre) est redemandée une fois.
+    const previous = st.said.map((m) => m.content);
     if (isRepeat(out.message, previous)) {
+      if (deadline && Date.now() > deadline) throw new StepDeadline();
       out = await ask(
         def(agentId).instructions,
         context(round, `${mission}\nATTENTION : ta première réponse reprenait presque mot pour mot une intervention précédente (la tienne ou celle d'un autre agent). Apporte un élément NOUVEAU (chiffre du dossier, actualité N#, réponse précise à l'objection) ou dis en une phrase que tu n'as rien à ajouter.`),
@@ -320,8 +495,8 @@ async function runDebateSteps(debateId: string) {
     // Deuxième répétition : la copie n'est pas publiée, l'application le signale à la place (et ignore toute proposition).
     const src = repeatSource(out.message, previous);
     if (src >= 0) {
-      roundRepeats++;
-      const from = said[src]!;
+      st.roundRepeats++;
+      const from = st.said[src]!;
       const who = from.agentId === agentId ? "sa propre intervention" : `l'intervention de ${def(from.agentId).name}`;
       out = { ...out, message: `(Contrôle de l'application : intervention non publiée, elle reprenait presque mot pour mot ${who} du tour ${from.round}. Rien de nouveau à ajouter.)`, propose: false, legs: [] };
     }
@@ -331,7 +506,7 @@ async function runDebateSteps(debateId: string) {
     if (canPropose && out.propose && out.legs.length) {
       const chk = checkProposal(out.legs, table, new Date());
       if (chk.ok) {
-        const ref = `P${proposals.length + 1}`;
+        const ref = `P${st.proposals.length + 1}`;
         const kind = chk.legs.length > 1 ? "COMBO" : "SINGLE";
         const edge = proposalEdge(chk.legs);
         const s = await db.suggestion.create({
@@ -360,7 +535,7 @@ async function runDebateSteps(debateId: string) {
             },
           },
         });
-        proposals.push({ ref, suggestionId: s.id, agentId, round, legs: chk.legs, totalOdds: chk.totalOdds });
+        st.proposals.push({ ref, suggestionId: s.id, agentId, round, legs: chk.legs, totalOdds: chk.totalOdds });
         suggestionId = s.id;
         finalStance = "PROPOSAL";
         content = `${content} (${ref})`;
@@ -382,7 +557,7 @@ async function runDebateSteps(debateId: string) {
             round >= 6 ? ` Le débat dure depuis ${round} tours : si les positions ne bougent plus, conclus.` : ""
           }`;
     const stallNote =
-      stalledRounds > 0
+      st.stalledRounds > 0
         ? ` Le débat tourne en rond : les dernières interventions répètent les précédentes, sans élément nouveau. Conclus maintenant (CONCLUDE) avec le verdict qui reflète cet état (souvent NO_OPPORTUNITY ou INCONCLUSIVE).`
         : "";
     const out = await ask(def("CHAIRMAN").instructions, context(round, mission + (round >= 2 ? stallNote : "")), chairJsonSchema, ChairOutSchema);
@@ -390,41 +565,31 @@ async function runDebateSteps(debateId: string) {
     return out;
   };
 
-  /** Une défaillance ponctuelle du modèle pendant le tour du Chairman est retentée une fois avant d'arrêter le débat. */
-  const chairWithRetry = async (round: number): Promise<ChairOut> => {
-    try {
-      return await chair(round);
-    } catch (e) {
-      if (!(e instanceof EngineError) || e instanceof Cancelled) throw e;
-      return chair(round);
-    }
-  };
-
   const finalize = async (round: number, d: ChairOut | null) => {
     let verdict: Verdict = d?.verdict ?? "INCONCLUSIVE";
     const wanted = new Set((d?.retained ?? []).map((r) => r.trim().toUpperCase()));
-    let retained = verdict === "OPPORTUNITY" ? proposals.filter((p) => wanted.has(p.ref)) : [];
+    let retained = verdict === "OPPORTUNITY" ? st.proposals.filter((p) => wanted.has(p.ref)) : [];
     let note = "";
     if (verdict === "OPPORTUNITY" && !retained.length) {
       verdict = "NO_OPPORTUNITY";
       note = " (Contrôle de l'application : aucune proposition valide n'a été retenue, verdict ramené à « aucune opportunité ».)";
     }
     retained = retained.slice(0, 5);
-    if (skippedTurns) note += ` (${skippedTurns} intervention${skippedTurns > 1 ? "s" : ""} ignorée${skippedTurns > 1 ? "s" : ""} : réponse du modèle inexploitable.)`;
-    const message = (d ? clip(d.message.trim(), 900) : "Garde-fou technique atteint sans consensus : aucune proposition retenue.") + note + (await citedSourcesNote(debateId, news.items));
+    if (st.skippedTurns) note += ` (${st.skippedTurns} intervention${st.skippedTurns > 1 ? "s" : ""} ignorée${st.skippedTurns > 1 ? "s" : ""} : réponse du modèle inexploitable.)`;
+    const message = (d ? clip(d.message.trim(), 900) : "Garde-fou technique atteint sans consensus : aucune proposition retenue.") + note + (await citedSourcesNote(debateId, st.news));
     await db.suggestion.updateMany({ where: { id: { in: retained.map((p) => p.suggestionId) } }, data: { status: "PROPOSED" } });
     await db.suggestion.updateMany({ where: { debateId, status: "DRAFT" }, data: { status: "REJECTED" } });
     await say("CHAIRMAN", round, "SYNTHESIS", message, null, retained[0]?.suggestionId);
     await db.debate.update({
       where: { id: debateId },
-      data: { status: "CLOSED", verdict, summary: clip(message, 600), rounds: round, thinkingAgentId: null, finishedAt: new Date() },
+      data: { status: "CLOSED", verdict, summary: clip(message, 600), rounds: round, thinkingAgentId: null, finishedAt: new Date(), state: null },
     });
     await db.analysis.create({
       data: {
         agentId: "CHAIRMAN",
         matchId: table[0]?.id,
         debateId,
-        mode: "OLLAMA",
+        mode: engineId,
         headline:
           verdict === "OPPORTUNITY" ? `${retained.length} pari(s) retenu(s) après ${round} tours`
           : verdict === "NO_OPPORTUNITY" ? `Aucune opportunité fiable (${round} tours)`
@@ -436,63 +601,65 @@ async function runDebateSteps(debateId: string) {
     });
   };
 
-  try {
-    const latestProposal = () => proposals.at(-1)?.ref;
-    await turn("DATA_SCIENTIST", 1, "OPENING", "Ouvre le débat : donne ton estimation chiffrée des probabilités pour chaque match (classement, forme, modèle de Poisson du dossier) et ton incertitude. Si ton estimation dépasse nettement la probabilité sans marge d'une sélection cotée, tu peux proposer un pari (propose=true).", null);
-    await turn("SCOUT", 1, "OPENING", "Analyse le contexte : classement, forme, enjeu sportif, et les ACTUALITÉS du dossier (absences, compositions, déclarations, tactique) en citant N#, source, date et niveau. Si la section est vide ou la collecte indisponible, dis que tu ne sais rien des absences. Ne propose pas de pari.", "DATA_SCIENTIST");
-    await turn("QUANT", 1, "OPENING", "Compare les probabilités estimées aux probabilités sans marge. Si un écart positif net existe, propose un pari simple ou combiné (propose=true ; legs avec match M#, market et selection recopiés exactement du dossier ; estimatedProbability = ta probabilité). Pour un combiné, tiens compte de la marge cumulée. Sinon propose=false et explique pourquoi.", "DATA_SCIENTIST");
-    let decision = await chairWithRetry(1);
-    await say("CHAIRMAN", 1, "MODERATION", clip(endAtSentence(decision.message), 700), null);
-    lastChairQuestion = decision.message;
-    chairSaid.push(decision.message);
-
-    for (let round = 2; round <= DEBATE_SAFETY_MAX_ROUNDS; round++) {
-      const target = latestProposal();
-      await turn(
-        "CONTRARIAN",
-        round,
-        "OBJECTION",
-        target
-          ? `Attaque la proposition ${target} : marge cumulée, corrélation, sélection la plus fragile, taille d'échantillon, données manquantes. Formule au moins une objection précise et chiffrée.`
-          : "Aucune proposition n'est sur la table : attaque l'analyse la plus fragile (estimation trop sûre d'elle, échantillon trop petit, données manquantes). Formule au moins une objection précise.",
-        target ? proposals.at(-1)!.agentId : "DATA_SCIENTIST",
-      );
-      const speakers = [...new Set(decision.nextSpeakers.filter((s): s is AgentId => s === "DATA_SCIENTIST" || s === "SCOUT" || s === "QUANT"))];
-      for (const s of speakers.length ? speakers : (["DATA_SCIENTIST", "QUANT"] as AgentId[])) {
-        await turn(
-          s,
-          round,
-          "REVISION",
-          `Réponds à l'objection du Contrarian et à la question du Chairman : « ${clip(lastChairQuestion, 300)} ». Maintiens, corrige ou retire ta position, chiffres à l'appui.${
-            s === "SCOUT" ? " Ne propose pas de pari." : " Si tu modifies ou crées un pari, soumets sa version complète (propose=true) ; sinon propose=false."
-          }`,
-          "CONTRARIAN",
-        );
-      }
-      if (roundRepeats >= 2 || (chairSaid.length > 0 && isRepeat(lastChairQuestion, chairSaid.slice(0, -1)))) stalledRounds++;
-      else stalledRounds = 0;
-      roundRepeats = 0;
-      decision = await chairWithRetry(round);
-      if (decision.decision !== "CONCLUDE" && stalledRounds >= 2) {
-        // Deux tours de suite sans élément nouveau et le Chairman relance encore : l'application arrête le débat.
-        decision = {
-          ...decision,
-          decision: "CONCLUDE",
-          verdict: decision.verdict === "OPPORTUNITY" ? "OPPORTUNITY" : "INCONCLUSIVE",
-          message: `${decision.message.trim()} (Contrôle de l'application : débat arrêté, les arguments se répétaient depuis deux tours sans élément nouveau.)`,
-        };
-      }
-      if (decision.decision === "CONCLUDE") {
-        await finalize(round, decision);
-        return;
-      }
-      await say("CHAIRMAN", round, "MODERATION", clip(endAtSentence(decision.message), 700), null);
-      lastChairQuestion = decision.message;
-      chairSaid.push(decision.message);
-    }
-    await finalize(DEBATE_SAFETY_MAX_ROUNDS, null);
-  } catch (e) {
-    if (e instanceof Cancelled) await failDebate(debateId, "Débat arrêté par l'utilisateur.", "CANCELLED");
-    else await failDebate(debateId, e instanceof Error ? e.message : String(e), "ERROR");
+  const task = st.queue[0];
+  if (!task) {
+    await finalize(st.round, st.decision);
+    return true;
   }
+  const round = st.round;
+
+  if (task.kind === "turn") {
+    // Une intervention inexploitable (après 3 essais) est sautée plutôt que de faire échouer tout le débat ;
+    // au-delà de 3 échecs consécutifs, le débat s'arrête en erreur. Un quota atteint n'est jamais un échec : l'étape est rejouée.
+    try {
+      await speak(task.agentId, round, task.stance, task.mission, task.defaultReply);
+      st.failStreak = 0;
+    } catch (e) {
+      if (!(e instanceof EngineError) || e instanceof EngineRateLimitError || ++st.failStreak >= 3) throw e;
+      st.skippedTurns++;
+      console.warn(`[lab] débat ${debateId} : intervention ${task.agentId} (tour ${round}) ignorée — ${e.message}`);
+    }
+    st.queue.shift();
+    return false;
+  }
+
+  // Décision du Chairman. Anti-boucle : tours consécutifs sans élément nouveau.
+  if (round >= 2) {
+    if (st.roundRepeats >= 2 || (st.chairSaid.length > 0 && isRepeat(st.lastChairQuestion, st.chairSaid.slice(0, -1)))) st.stalledRounds++;
+    else st.stalledRounds = 0;
+    st.roundRepeats = 0;
+  }
+  let decision: ChairOut;
+  try {
+    decision = await chair(round);
+  } catch (e) {
+    // Une défaillance ponctuelle du modèle est retentée une fois avant d'arrêter le débat (quota : étape rejouée).
+    if (!(e instanceof EngineError) || e instanceof EngineRateLimitError) throw e;
+    if (deadline && Date.now() > deadline) throw new StepDeadline();
+    decision = await chair(round);
+  }
+  if (round >= 2 && decision.decision !== "CONCLUDE" && st.stalledRounds >= 2) {
+    // Deux tours de suite sans élément nouveau et le Chairman relance encore : l'application arrête le débat.
+    decision = {
+      ...decision,
+      decision: "CONCLUDE",
+      verdict: decision.verdict === "OPPORTUNITY" ? "OPPORTUNITY" : "INCONCLUSIVE",
+      message: `${decision.message.trim()} (Contrôle de l'application : débat arrêté, les arguments se répétaient depuis deux tours sans élément nouveau.)`,
+    };
+  }
+  if (round >= 2 && decision.decision === "CONCLUDE") {
+    await finalize(round, decision);
+    return true;
+  }
+  if (round >= DEBATE_SAFETY_MAX_ROUNDS) {
+    await finalize(round, null);
+    return true;
+  }
+  await say("CHAIRMAN", round, "MODERATION", clip(endAtSentence(decision.message), 700), null);
+  st.lastChairQuestion = decision.message;
+  st.chairSaid.push(decision.message);
+  st.decision = decision;
+  st.round = round + 1;
+  st.queue = nextRound(st);
+  return false;
 }

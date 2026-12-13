@@ -15,6 +15,7 @@ import { cn } from "@/lib/cn";
 import { getAiRoom, getDebatableMatches } from "@/server/services/ai-room";
 import { DebateNews, DebateVersion, ImpactAlerts } from "@/features/news/debate-news";
 import { LiveDebate } from "@/features/ai-room/live-debate";
+import { isServerless } from "@/server/runtime";
 import { NewDebateForm } from "@/features/ai-room/new-debate-form";
 import { formatDay, formatTime } from "@/lib/format";
 
@@ -79,7 +80,9 @@ async function AiRoomContent() {
         <div className={cn("flex items-start gap-3 rounded-2xl border p-4", engine.ready ? "border-line-strong bg-surface" : "border-warn/30 bg-warn/[0.06]")}>
           {engine.ready ? <Wifi className="mt-0.5 size-4 shrink-0 text-pos" /> : <WifiOff className="mt-0.5 size-4 shrink-0 text-warn" />}
           <div className="min-w-0 text-sm">
-            <p className="font-medium">{engine.ready ? `IA locale connectée · ${engine.model}` : engine.connected ? "Ollama connecté · modèle manquant" : "IA locale non connectée"}</p>
+            <p className="font-medium">{engine.mode === "GROQ"
+                ? engine.ready ? `IA en ligne (Groq) · ${engine.model}` : "IA en ligne non configurée"
+                : engine.ready ? `IA locale connectée · ${engine.model}` : engine.connected ? "Ollama connecté · modèle manquant" : "IA locale non connectée"}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-ink-2">
               {engine.detail}{" "}
               {"Données réelles uniquement (calendrier, résultats, classements, cotes, actualités sourcées). Chaque pari proposé est contrôlé contre les cotes réelles stockées ; un match sans cotes ne peut donner lieu qu'à une analyse, jamais à une proposition."}
@@ -107,7 +110,7 @@ async function AiRoomContent() {
               dayLabel: formatDay(m.kickoff),
               quotes: m._count.odds,
             }))}
-            disabledReason={!engine.ready ? "Connectez Ollama et installez le modèle pour lancer un débat." : running ? "Un débat est déjà en cours." : null}
+            disabledReason={!engine.ready ? (engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer un débat." : "Connectez Ollama et installez le modèle pour lancer un débat.") : running ? "Un débat est déjà en cours." : null}
           />
         </section>
       </FadeIn>
@@ -150,7 +153,7 @@ async function AiRoomContent() {
                       ? [...new Set(d.matchLinks.map((l) => l.match.competition.name))].join(" · ") + ` · ${formatDateTime(d.matchLinks[0].match.kickoff)}`
                       : `${d.match?.competition.name ?? ""}${d.match ? ` · ${formatDateTime(d.match.kickoff)}` : ""}`,
                     isStaticDemo: d.mode === "DEMO_STATIC",
-                    engineLabel: d.mode === "OLLAMA" ? `IA locale · ${d.model ?? "Ollama"}` : undefined,
+                    engineLabel: d.mode === "OLLAMA" ? `IA locale · ${d.model ?? "Ollama"}` : d.mode === "GROQ" ? `Groq · ${d.model ?? ""}` : undefined,
                     agents: agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent })),
                     verdict: d.verdict,
                     verdictLabel: d.verdict ? VERDICT[d.verdict]?.label ?? d.verdict : null,
@@ -175,6 +178,7 @@ async function AiRoomContent() {
                     <LiveDebate
                       {...room}
                       debateId={d.id}
+                      drive={isServerless()}
                       initial={{ status: d.status, thinkingAgentId: d.thinkingAgentId, error: d.error, verdict: d.verdict, messages, proposals }}
                     />
                   ) : (
