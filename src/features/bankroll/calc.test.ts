@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { betProfit, breakdown, capitalTimeline, summarize, type BetLike } from "./calc";
+
+const d = (s: string) => new Date(s);
+const bet = (o: Partial<BetLike>): BetLike => ({
+  odds: 2,
+  stake: 10,
+  status: "PENDING",
+  competition: "A",
+  market: "1X2",
+  agentId: null,
+  placedAt: d("2026-01-01"),
+  settledAt: null,
+  ...o,
+});
+
+describe("betProfit", () => {
+  it("gagné = mise × (cote − 1)", () => expect(betProfit(bet({ status: "WON", odds: 2.5, stake: 20 }))).toBe(30));
+  it("perdu = −mise", () => expect(betProfit(bet({ status: "LOST", stake: 20 }))).toBe(-20));
+  it("remboursé, annulé, en attente = 0", () => {
+    for (const status of ["VOID", "CANCELLED", "PENDING"]) expect(betProfit(bet({ status }))).toBe(0);
+  });
+});
+
+describe("summarize", () => {
+  const bets = [
+    bet({ status: "WON", odds: 2, stake: 10 }),
+    bet({ status: "LOST", stake: 10 }),
+    bet({ status: "LOST", stake: 5 }),
+    bet({ status: "VOID", stake: 50 }),
+    bet({ status: "CANCELLED", stake: 50 }),
+    bet({ status: "PENDING", stake: 7 }),
+  ];
+  const s = summarize(1000, bets);
+  it("capital, ROI, yield, réussite", () => {
+    expect(s.profit).toBe(-5);
+    expect(s.currentCapital).toBe(995);
+    expect(s.roi).toBeCloseTo(-0.005);
+    expect(s.turnover).toBe(25);
+    expect(s.yield).toBeCloseTo(-0.2);
+    expect(s.hitRate).toBeCloseTo(1 / 3);
+    expect(s.pending).toBe(1);
+    expect(s.pendingStake).toBe(7);
+  });
+  it("sans pari décidé : ratios nuls plutôt qu'inventés", () => {
+    const e = summarize(1000, [bet({})]);
+    expect(e.yield).toBeNull();
+    expect(e.hitRate).toBeNull();
+  });
+});
+
+describe("breakdown & timeline", () => {
+  it("regroupe par marché et ignore les annulés", () => {
+    const rows = breakdown(
+      [bet({ status: "WON", market: "A" }), bet({ status: "LOST", market: "B" }), bet({ status: "CANCELLED", market: "C" })],
+      (b) => b.market,
+    );
+    expect(rows.map((r) => r.key)).toEqual(["A", "B"]);
+    expect(rows[0].yield).toBeCloseTo(1);
+  });
+  it("suit le capital dans l'ordre de règlement", () => {
+    const pts = capitalTimeline(
+      100,
+      [bet({ status: "LOST", settledAt: d("2026-01-03") }), bet({ status: "WON", settledAt: d("2026-01-02") })],
+      d("2026-01-01"),
+    );
+    expect(pts.map((p) => p.capital)).toEqual([100, 110, 100]);
+  });
+});

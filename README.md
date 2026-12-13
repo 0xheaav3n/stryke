@@ -1,36 +1,98 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Stryke — Football Intelligence System
 
-## Getting Started
+> *See beyond the game.* (projet « Football AI Room »)
 
-First, run the development server:
+Application web personnelle et locale d'analyse football sur **données réelles** : Direct multi-matchs, Match Center, Lab multi-agents (IA locale via Ollama) et bankroll **fictive**. Aucun pari réel n'est placé ; les paris proposés s'appuient sur des matchs et des cotes réels, et ne sont enregistrés qu'après votre validation.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Démarrer (Windows, macOS ou Linux)
+
+Prérequis : [Node.js 22 LTS](https://nodejs.org), deux clés gratuites et Ollama.
+
+1. **Clés gratuites** (5 minutes) :
+   - football-data.org → <https://www.football-data.org/client/register> (calendrier, scores en direct, classements ; 10 requêtes/min).
+   - The Odds API → <https://the-odds-api.com> (cotes réelles de plusieurs bookmakers ; 500 crédits/mois).
+2. **Installation** :
+   ```bash
+   npm install
+   copy .env.example .env   # Windows (macOS/Linux : cp .env.example .env)
+   ```
+   Dans `.env`, renseigner `FOOTBALL_DATA_TOKEN` et `ODDS_API_KEY`. Les clés restent sur le serveur local, jamais dans le navigateur.
+3. **IA locale** : installer <https://ollama.com/download>, puis `ollama pull qwen2.5:7b`
+   (carte graphique de 12 Go ou plus : `qwen2.5:14b`, et mettre à jour `OLLAMA_MODEL`).
+4. **Lancer** :
+   ```bash
+   npm run setup   # crée la base (aucune donnée fictive)
+   npm run dev     # http://localhost:3000
+   ```
+   Puis **Match Center → Synchroniser** (environ 1 minute : 4 semaines de résultats, calendrier à 7 jours, classements, cotes).
+
+Sur iPhone (même réseau Wi-Fi) : `npm run dev -- -H 0.0.0.0`, puis ouvrir `http://<IP-du-PC>:3000` dans Safari. « Partager → Sur l'écran d'accueil » installe Stryke comme une app (icône et plein écran).
+
+Version optimisée : `npm run build` puis `npm start`.
+
+## Accès
+
+L'application est protégée par un code d'accès (`APP_PASSWORD` dans `.env`, jamais versionné). Toutes les pages, API et actions le vérifient ; la session tient 30 jours dans un cookie signé `httpOnly` qui ne contient pas le code. Changer `APP_PASSWORD` déconnecte tous les appareils. Après 5 essais incorrects, 30 s d'attente. Sans `APP_PASSWORD`, personne ne peut entrer.
+
+## Direct (temps réel)
+
+L'onglet **Direct** affiche simultanément tous les matchs du jour des compétitions suivies : en cours (score, mi-temps, minute quand la source la fournit), à venir et terminés. La page s'actualise seule ; un but est mis en évidence à son arrivée ; les fiches de match ouvertes se rafraîchissent aussi.
+
+- Le serveur interroge football-data.org **au plus une fois toutes les 30 s** (`LIVE_REFRESH_SECONDS`), quel que soit le nombre d'écrans ouverts : une seule requête par actualisation, aucun crédit de cotes consommé.
+- La fraîcheur affichée (« actualisé il y a 12 s ») est celle de la dernière lecture de la source. Selon l'offre football-data.org, les scores peuvent arriver avec un léger différé ; rien n'est estimé ni simulé.
+- Quand un match se termine, les sélections en attente qui le concernent sont réglées automatiquement à partir du score final réel.
+
+## Lab (débats multi-agents)
+
+Ce que voient les agents : classement, 5 derniers résultats, cotes réelles (meilleure cote + moyenne des bookmakers), probabilités sans marge, un modèle de Poisson calculé par l'application et les actualités sourcées rattachées aux matchs. Ce qu'ils n'ont pas : xG, et toute information absente des sources collectées — ils doivent le dire.
+
+Garde-fous : chaque proposition est vérifiée contre les cotes en base (la cote affichée est toujours la cote réelle, jamais celle écrite par l'IA) ; un match commencé ou sans cote ne peut donner lieu qu'à une analyse, jamais à une proposition ; un « Opportunité » sans proposition valide est ramené à « Aucune opportunité ». Les sélections en attente sont réglées automatiquement à partir des scores finaux réels (1X2, double chance, plus/moins x,5, les deux équipes marquent).
+
+## Actualité (intelligence feed)
+
+L'onglet **Actualité** agrège des flux publics et des API officielles : L'Équipe, RMC Sport, So Foot, BBC Sport, The Athletic, The Guardian, Sky Sports, ESPN, la chaîne YouTube de Romain Molina (flux public) et, avec clé, YouTube Data API et l'API X. Rubriques : Fil, Absences, Compos, Mercato, Vidéos & réseaux, Sources ; recherche par mot-clé et filtres (catégorie, club, compétition, média, joueur, date, enregistrés).
+
+- **Collecte** : un ordonnanceur démarre avec le serveur (RSS toutes les 5 min, YouTube 15 min, réglables), requêtes conditionnelles (ETag / If-Modified-Since), nouvel essai puis délai croissant après échec, dédoublonnage par identifiant de source et URL canonique. Seuls le titre, l'auteur, la date, un extrait court et le lien publiés dans le flux sont conservés : aucun article n'est recopié, aucun paywall contourné, aucune page n'est aspirée.
+- **Santé des sources** (onglet Sources) : « En direct » uniquement si la dernière collecte réussie date de moins de deux intervalles ; sinon le retard, l'erreur ou « clé manquante » est affiché.
+- **Classification** : 15 catégories (blessure, suspension, compo probable / officielle, retour, fatigue, tactique, changement d'entraîneur, déclaration, tension interne, contexte institutionnel, mercato, motivation, conditions extérieures, arbitrage). D'abord par règles, puis affinée par l'IA locale (Zod) quand Ollama est libre ; un nom cité par l'IA mais absent du texte est rejeté. Les clubs sont reconnus par leur nom ; un nom ambigu (« Manchester ») n'est jamais rattaché.
+- **Confirmation** : A officiel · B recoupé par au moins deux éditeurs indépendants · C source unique · D rumeur (conditionnel, « selon », titre interrogatif) · E contredite ou de plus de 7 jours. La réputation d'un média ne vaut pas confirmation. Chaque changement de niveau est historisé ; les contradictions (blessé / de retour) sont enregistrées.
+- **Fiche de match** : bloc « Actualité & contexte » (absences, compos, déclarations, tactique, controverses, contradictions) et indicateur d'impact contextuel Faible / Modéré / Important / Critique, justifié par les sources ; « Non évaluable » si aucune source n'a répondu.
+- **Lab** : les agents reçoivent une section ACTUALITÉS (références N1, N2… avec source, date, niveau) et doivent les citer ; le Chairman écarte toute affirmation sans source et peut suspendre l'analyse (verdict « Analyse suspendue »). Les sources citées sont jointes à la synthèse.
+- **Impact décisionnel** : une information importante (niveau A à C) publiée après une analyse close d'un match à venir est signalée dans le Lab et sur la fiche du match. « Relancer l'analyse » crée une nouvelle version qui explique ce qui a changé ; l'ancienne est conservée.
+
+Ajouter un flux (compte officiel d'un club, autre média) : `NEWS_EXTRA_FEEDS` dans `.env`. Vérifiez auparavant que ses conditions d'utilisation permettent une lecture automatisée.
+
+## Commandes utiles
+
+| Commande | Rôle |
+|---|---|
+| `npm run db:seed` | Réinitialise agents et réglages (mode réel : supprime toute donnée fictive restante) |
+| `npm run db:studio` | Explore la base SQLite |
+| `npm test` | Tests (bankroll, combinés, connecteurs, contrôle des propositions) |
+| `npm run typecheck` / `npm run lint` | Vérifications |
+
+## Architecture
+
+```
+src/app                 pages (Dashboard, Direct, Actualité, Match Center, Lab, Bankroll) + /api/live, /api/debates
+src/components          interface réutilisable (layout, ui)
+src/features            logique métier par domaine (bankroll, matches, ai-room)
+src/server/data-sources fournisseurs football (real/, registry, ingest, settle)
+src/server/news         actualités : sources, collecte, classification, confirmation, ordonnanceur, impact
+src/server/agents       5 agents, moteur Ollama, dossier factuel, contrôle des propositions, orchestrateur
+src/server/validation   schémas Zod (données fournisseurs, saisies utilisateur)
+src/server/services     lecture des données pour les pages
+src/server/actions      écritures (Server Actions validées)
+prisma                  schéma, migrations, seed
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**Ajouter une source football réelle** : implémenter `FootballDataProvider` (`src/server/data-sources/types.ts`), l'enregistrer dans `registry.ts`. Les données sont validées par Zod puis stockées avec leur source et leur horodatage.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Moteur IA** : `engines/ollama.ts` appelle `/api/chat` avec un schéma JSON imposé ; `orchestrator.ts` déroule le débat en tâche de fond (sans limite de tours, jusqu'à la décision du Chairman) et l'enregistre intervention par intervention ; la salle se met à jour en direct.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Règles du projet
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Aucune donnée fictive, aucun mode de démonstration : tout provient de sources réelles identifiées et datées.
+- Une source indisponible est signalée comme telle ; une donnée ancienne n'est jamais présentée comme du direct.
+- Une rumeur n'est jamais présentée comme un fait confirmé (niveaux de confirmation A à E).
+- Une suggestion d'agent n'est jamais enregistrée sans validation de l'utilisateur.

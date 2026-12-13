@@ -1,0 +1,73 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { StrykeLogo } from "@/components/brand/stryke-logo";
+import { APP_NAME, APP_SLOGAN } from "@/lib/config";
+import { BottomTabs, LiveBottomTabs, LiveSidebarLinks, SidebarLinks } from "./nav-links";
+import { ProviderPill } from "./provider-pill";
+import { LogOut } from "lucide-react";
+import { logoutAction } from "@/server/actions/auth";
+
+function LogoutButton({ withLabel = false }: { withLabel?: boolean }) {
+  return (
+    <form action={logoutAction}>
+      <button className="inline-flex items-center gap-2 rounded-lg p-2 text-xs text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink" aria-label="Se déconnecter">
+        <LogOut className="size-4" />
+        {withLabel && "Se déconnecter"}
+      </button>
+    </form>
+  );
+}
+
+function Logo({ tagline = false }: { tagline?: boolean }) {
+  return (
+    <Link href="/" aria-label={`${APP_NAME} — accueil`} className="rounded-md outline-offset-4">
+      <StrykeLogo tagline={tagline} />
+    </Link>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-dvh lg:pl-64">
+      {/* Barre latérale — ordinateur */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-bg px-4 py-5 lg:flex">
+        <Logo tagline />
+        <div className="mt-9">
+          <Suspense fallback={<SidebarLinks pathname="" />}>
+            <LiveSidebarLinks />
+          </Suspense>
+        </div>
+        <div className="mt-auto space-y-3">
+          <ProviderPill />
+          <LogoutButton withLabel />
+          <p className="px-1 text-[11px] leading-relaxed text-ink-3">
+            Usage privé. Bankroll fictive : aucun pari réel, aucune transaction.
+          </p>
+          <p className="flex items-center gap-2 px-1 font-display text-[9px] uppercase tracking-[0.32em] text-ink-3/80">
+            <span className="h-px flex-1 bg-accent/40" />
+            {APP_SLOGAN}
+          </p>
+        </div>
+      </aside>
+
+      {/* En-tête — téléphone */}
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/85 px-4 pb-3 pt-[calc(var(--safe-top)+0.75rem)] backdrop-blur-xl lg:hidden">
+        <div className="flex items-center justify-between gap-3">
+          <Logo />
+          <LogoutButton />
+        </div>
+      </header>
+
+      <main className="relative z-0 mx-auto w-full max-w-6xl px-4 pb-[calc(var(--safe-bottom)+6rem)] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
+        {children}
+      </main>
+
+      {/* Onglets — téléphone */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 pb-[var(--safe-bottom)] backdrop-blur-xl lg:hidden">
+        <Suspense fallback={<BottomTabs pathname="" />}>
+          <LiveBottomTabs />
+        </Suspense>
+      </div>
+    </div>
+  );
+}

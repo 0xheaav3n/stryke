@@ -1,0 +1,543 @@
+// Football AI Room — schéma SQLite
+// Toutes les données football portent leur source et leur date de récupération.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ---------- Données football (alimentées par les fournisseurs) ----------
+
+model Competition {
+  id        String   @id // "<source>:<ref>"
+  source    String
+  sourceRef String
+  name      String
+  country   String?
+  isDemo    Boolean  @default(false)
+  fetchedAt DateTime
+  matches   Match[]
+}
+
+model Team {
+  id        String   @id // "<source>:<ref>"
+  source    String
+  sourceRef String
+  name      String
+  shortName String
+  country   String?
+  isDemo    Boolean  @default(false)
+  fetchedAt DateTime
+  homeGames Match[]  @relation("home")
+  awayGames Match[]  @relation("away")
+  newsEntities NewsEntity[]
+  /// Autres noms fournis par la source (nom complet, abréviation), séparés par « | »
+  aliases   String?
+  /// Écusson publié par la source (URL https), affiché tel quel
+  crestUrl  String?
+}
+
+model Match {
+  id            String        @id // "<source>:<ref>"
+  source        String
+  sourceRef     String
+  competitionId String
+  competition   Competition   @relation(fields: [competitionId], references: [id])
+  homeTeamId    String
+  homeTeam      Team          @relation("home", fields: [homeTeamId], references: [id])
+  awayTeamId    String
+  awayTeam      Team          @relation("away", fields: [awayTeamId], references: [id])
+  kickoff       DateTime
+  status        String // SCHEDULED | LIVE | FINISHED | POSTPONED | CANCELLED
+  round         String?
+  venue         String?
+  homeScore     Int?
+  awayScore     Int?
+  /// Direct : phase fournie par la source (IN_PLAY | PAUSED | EXTRA_TIME | PENALTY_SHOOTOUT), null hors direct
+  livePhase     String?
+  /// Minute de jeu, uniquement si la source la fournit (jamais estimée)
+  minute        Int?
+  injuryTime    Int?
+  htHome        Int?
+  htAway        Int?
+  /// Horodatage de dernière mise à jour annoncé par la source
+  sourceUpdatedAt DateTime?
+  isDemo        Boolean       @default(false)
+  fetchedAt     DateTime
+  stats         MatchStat[]
+  events        MatchEvent[]
+  lineups       LineupPlayer[]
+  odds          OddsQuote[]
+  /// Date de la dernière récupération des cotes (null = jamais)
+  oddsFetchedAt DateTime?
+  debates       Debate[]
+  debateLinks   DebateMatch[]
+  analyses      Analysis[]
+  bets          Bet[]
+  betLegs       BetLeg[]
+  news          NewsMatch[]
+  newsImpacts   NewsDecisionImpact[]
+
+  @@index([kickoff])
+  @@index([competitionId])
+}
+
+model MatchStat {
+  id      Int    @id @default(autoincrement())
+  matchId String
+  match   Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  key     String
+  label   String
+  home    Float
+  away    Float
+  unit    String?
+
+  @@unique([matchId, key])
+}
+
+model MatchEvent {
+  id      Int     @id @default(autoincrement())
+  matchId String
+  match   Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  minute  Int
+  type    String // GOAL | YELLOW | RED | SUB | PENALTY_MISS
+  side    String // HOME | AWAY
+  player  String
+  detail  String?
+}
+
+model LineupPlayer {
+  id       Int     @id @default(autoincrement())
+  matchId  String
+  match    Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  side     String // HOME | AWAY
+  name     String
+  number   Int
+  position String // GK | DF | MF | FW
+  starter  Boolean @default(true)
+}
+
+model OddsQuote {
+  id        Int      @id @default(autoincrement())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  market    String
+  selection String
+  /// Meilleure cote disponible pour cette sélection
+  price     Float
+  /// Bookmaker qui propose la meilleure cote
+  bookmaker String
+  /// Cote moyenne sur l'ensemble des bookmakers, et leur nombre
+  avgPrice  Float?
+  books     Int?
+  isDemo    Boolean  @default(false)
+  fetchedAt DateTime
+}
+
+/// Classement d'une compétition (source réelle uniquement)
+model Standing {
+  id            Int      @id @default(autoincrement())
+  competitionId String
+  teamId        String
+  position      Int
+  played        Int
+  won           Int
+  draw          Int
+  lost          Int
+  goalsFor      Int
+  goalsAgainst  Int
+  points        Int
+  form          String?
+  source        String
+  fetchedAt     DateTime
+
+  @@unique([competitionId, teamId])
+}
+
+model SyncLog {
+  id         Int      @id @default(autoincrement())
+  source     String
+  startedAt  DateTime
+  finishedAt DateTime?
+  ok         Boolean  @default(false)
+  matches    Int      @default(0)
+  message    String?
+}
+
+// ---------- AI Room ----------
+
+model Agent {
+  id           String       @id // DATA_SCIENTIST, SCOUT, QUANT, CONTRARIAN, CHAIRMAN
+  name         String
+  specialty    String
+  instructions String
+  accent       String
+  order        Int
+  analyses     Analysis[]
+  messages     DebateMessage[]
+  suggestions  Suggestion[]
+  bets         Bet[]
+}
+
+model Debate {
+  id          String          @id @default(cuid())
+  matchId     String?
+  match       Match?          @relation(fields: [matchId], references: [id])
+  title       String
+  mode        String // DEMO_STATIC | OLLAMA
+  model       String?
+  status      String // RUNNING | CLOSED | CANCELLED | ERROR
+  /// Agent en train de rédiger (débat en cours)
+  thinkingAgentId String?
+  /// Battement de cœur de la tâche du débat (détection d'un débat interrompu)
+  heartbeatAt DateTime?
+  rounds      Int?
+  error       String?
+  finishedAt  DateTime?
+  matchLinks  DebateMatch[]
+  verdict     String? // NO_OPPORTUNITY | OPPORTUNITY | INCONCLUSIVE | SUSPENDED
+  summary     String?
+  createdAt   DateTime        @default(now())
+  messages    DebateMessage[]
+  analyses    Analysis[]
+  suggestions Suggestion[]
+  /// Version précédente de cette analyse (relance après une nouvelle information) ; l'ancienne est conservée
+  parentDebateId String?
+  parent      Debate?         @relation("versions", fields: [parentDebateId], references: [id], onDelete: SetNull)
+  versions    Debate[]        @relation("versions")
+  /// Ce qui a changé depuis la version précédente (rédigé par l'application, pas par l'IA)
+  changeNote  String?
+  newsUsed    NewsAgentAnalysis[]
+  impactsFrom NewsDecisionImpact[] @relation("impactPrevious")
+  impactsTo   NewsDecisionImpact[] @relation("impactNew")
+}
+
+/// Matchs mis sur la table d'un débat (un débat peut couvrir plusieurs matchs pour les combinés)
+model DebateMatch {
+  id       Int    @id @default(autoincrement())
+  debateId String
+  debate   Debate @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  matchId  String
+  match    Match  @relation(fields: [matchId], references: [id])
+  /// Référence courte donnée aux agents : M1, M2…
+  ref      String
+
+  @@unique([debateId, ref])
+}
+
+model DebateMessage {
+  id        String          @id @default(cuid())
+  debateId  String
+  debate    Debate          @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  agentId   String
+  agent     Agent           @relation(fields: [agentId], references: [id])
+  replyToId String?
+  replyTo   DebateMessage?  @relation("replies", fields: [replyToId], references: [id])
+  replies   DebateMessage[] @relation("replies")
+  round     Int
+  stance    String // OPENING | SUPPORT | OBJECTION | REVISION | PROPOSAL | MODERATION | SYNTHESIS
+  content   String
+  /// Proposition (simple ou combiné) mise sur la table par cette intervention
+  suggestionId String?
+  suggestion   Suggestion? @relation(fields: [suggestionId], references: [id], onDelete: SetNull)
+  createdAt DateTime        @default(now())
+}
+
+model Analysis {
+  id         String   @id @default(cuid())
+  agentId    String
+  agent      Agent    @relation(fields: [agentId], references: [id])
+  matchId    String?
+  match      Match?   @relation(fields: [matchId], references: [id])
+  debateId   String?
+  debate     Debate?  @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  mode       String // DEMO_STATIC | OLLAMA
+  headline   String
+  payload    String // JSON validé par Zod (AnalysisPayload)
+  confidence Float? // 0..1, null si non évaluable
+  createdAt  DateTime @default(now())
+}
+
+model Suggestion {
+  id         String   @id @default(cuid())
+  debateId   String
+  debate     Debate   @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  agentId    String
+  agent      Agent    @relation(fields: [agentId], references: [id])
+  market     String
+  selection  String
+  kind       String   @default("SINGLE") // SINGLE | COMBO
+  odds       Float // cote totale (produit des sélections)
+  rationale  String
+  confidence Float?
+  status     String // PROPOSED | ACCEPTED | REJECTED
+  createdAt  DateTime @default(now())
+  bet        Bet?
+  legs       SuggestionLeg[]
+  messages   DebateMessage[]
+}
+
+model SuggestionLeg {
+  id           String     @id @default(cuid())
+  suggestionId String
+  suggestion   Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  matchId      String?
+  matchLabel   String
+  competition  String
+  market       String
+  selection    String
+  odds         Float
+  bookmaker    String?
+  /// Probabilité estimée par l'agent (distincte de la probabilité implicite)
+  estimatedProbability Float?
+  position     Int
+}
+
+// ---------- Bankroll fictive ----------
+
+model BankrollSettings {
+  id             Int      @id @default(1)
+  initialCapital Float
+  currency       String   @default("EUR")
+  updatedAt      DateTime @updatedAt
+}
+
+model Bet {
+  id           String      @id @default(cuid())
+  kind         String      @default("SINGLE") // SINGLE | COMBO
+  matchId      String?
+  match        Match?      @relation(fields: [matchId], references: [id])
+  matchLabel   String
+  competition  String
+  market       String
+  selection    String
+  odds         Float // cote totale au moment du pari
+  settledOdds  Float? // cote effective au règlement (sélections remboursées = 1)
+  stake        Float
+  status       String // PENDING | WON | LOST | VOID | CANCELLED (dérivé des sélections)
+  agentId      String?
+  agent        Agent?      @relation(fields: [agentId], references: [id])
+  suggestionId String?     @unique
+  suggestion   Suggestion? @relation(fields: [suggestionId], references: [id])
+  notes        String?
+  isDemo       Boolean     @default(false)
+  placedAt     DateTime    @default(now())
+  settledAt    DateTime?
+  legs         BetLeg[]
+
+  @@index([status])
+}
+
+model BetLeg {
+  id          String  @id @default(cuid())
+  betId       String
+  bet         Bet     @relation(fields: [betId], references: [id], onDelete: Cascade)
+  matchId     String?
+  match       Match?  @relation(fields: [matchId], references: [id])
+  matchLabel  String
+  competition String
+  market      String
+  selection   String
+  odds        Float
+  status      String // PENDING | WON | LOST | VOID
+  position    Int
+}
+
+model Alert {
+  id        String   @id @default(cuid())
+  level     String // INFO | WARNING | RISK
+  title     String
+  message   String
+  source    String
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+}
+
+/* ------------------------------------------------------------------ actualités */
+
+/// Fournisseur de contenus (flux RSS, chaîne YouTube, compte social via API officielle)
+model NewsSource {
+  id                  String   @id // slug stable, ex. "bbc-football"
+  name                String
+  /// RSS | YOUTUBE_RSS | YOUTUBE_API | X_API
+  kind                String
+  url                 String
+  homepage            String?
+  language            String
+  /// PRESS | JOURNALIST | OFFICIAL | SOCIAL
+  tier                String
+  /// Média éditeur (deux flux du même éditeur ne valent pas deux sources indépendantes)
+  publisher           String
+  enabled             Boolean  @default(true)
+  /// Note d'usage : conditions, paywall, contenu partiel…
+  notes               String?
+  intervalMinutes     Int
+  /// NEVER | OK | ERROR | DISABLED
+  status              String   @default("NEVER")
+  lastAttemptAt       DateTime?
+  lastSuccessAt       DateTime?
+  /// Date de la publication la plus récente connue
+  lastItemAt          DateTime?
+  lastError           String?
+  consecutiveFailures Int      @default(0)
+  nextAttemptAt       DateTime?
+  etag                String?
+  lastModified        String?
+  articles            NewsArticle[]
+  logs                NewsCollectionLog[]
+}
+
+model NewsCategory {
+  id       String        @id // INJURY, SUSPENSION, …
+  label    String
+  /// Poids dans l'indicateur d'impact contextuel (0 = sans effet sportif direct)
+  weight   Int
+  articles NewsArticle[]
+}
+
+model NewsArticle {
+  id            String    @id @default(cuid())
+  sourceId      String
+  source        NewsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// Identifiant chez la source (guid RSS, id de vidéo…)
+  externalId    String
+  canonicalUrl  String    @unique
+  title         String
+  author        String?
+  /// null = non daté par la source (affiché comme tel)
+  publishedAt   DateTime?
+  fetchedAt     DateTime
+  /// Extrait court fourni par le flux lui-même (jamais l'article complet)
+  excerpt       String?
+  /// Résumé : extrait du flux ou résumé IA tiré uniquement du titre et de l'extrait
+  summary       String?
+  summaryBy     String?   // FEED | OLLAMA
+  /// ARTICLE | VIDEO | SOCIAL
+  mediaType     String    @default("ARTICLE")
+  language      String
+  categoryId    String?
+  category      NewsCategory? @relation(fields: [categoryId], references: [id])
+  /// A officiel · B plusieurs sources indépendantes · C source unique · D rumeur · E contradictoire ou ancienne
+  confirmation  String    @default("C")
+  /// RULES | OLLAMA
+  classifiedBy  String?
+  classifiedAt  DateTime?
+  savedAt       DateTime?
+  entities      NewsEntity[]
+  matches       NewsMatch[]
+  verifications NewsVerification[]
+  conflictsA    NewsConflict[] @relation("conflictA")
+  conflictsB    NewsConflict[] @relation("conflictB")
+  usedBy        NewsAgentAnalysis[]
+  impacts       NewsDecisionImpact[]
+
+  @@unique([sourceId, externalId])
+  @@index([publishedAt])
+  @@index([categoryId])
+}
+
+model NewsEntity {
+  id         Int         @id @default(autoincrement())
+  articleId  String
+  article    NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  /// CLUB | PLAYER | COACH | COMPETITION
+  kind       String
+  /// Nom tel qu'il apparaît dans le texte de la source
+  name       String
+  teamId     String?
+  team       Team?       @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  /// RULES | OLLAMA
+  extractedBy String
+  confidence Float
+
+  @@index([teamId])
+}
+
+model NewsMatch {
+  id         Int         @id @default(autoincrement())
+  articleId  String
+  article    NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  matchId    String
+  match      Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  /// Les deux équipes citées = 1 ; une seule = 0.6
+  confidence Float
+  reason     String
+
+  @@unique([articleId, matchId])
+}
+
+/// Historique des niveaux de confirmation d'un article
+model NewsVerification {
+  id        Int         @id @default(autoincrement())
+  articleId String
+  article   NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  level     String
+  reason    String
+  createdAt DateTime    @default(now())
+}
+
+model NewsConflict {
+  id          Int         @id @default(autoincrement())
+  articleAId  String
+  articleA    NewsArticle @relation("conflictA", fields: [articleAId], references: [id], onDelete: Cascade)
+  articleBId  String
+  articleB    NewsArticle @relation("conflictB", fields: [articleBId], references: [id], onDelete: Cascade)
+  description String
+  createdAt   DateTime    @default(now())
+
+  @@unique([articleAId, articleBId])
+}
+
+model NewsCollectionLog {
+  id         Int        @id @default(autoincrement())
+  sourceId   String
+  source     NewsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  startedAt  DateTime
+  finishedAt DateTime?
+  ok         Boolean    @default(false)
+  httpStatus Int?
+  fetched    Int        @default(0)
+  inserted   Int        @default(0)
+  duplicates Int        @default(0)
+  notModified Boolean   @default(false)
+  error      String?
+
+  @@index([sourceId, startedAt])
+}
+
+/// Actualités transmises aux agents pour un débat (référence N1, N2…)
+model NewsAgentAnalysis {
+  id        Int         @id @default(autoincrement())
+  debateId  String
+  debate    Debate      @relation(fields: [debateId], references: [id], onDelete: Cascade)
+  articleId String
+  article   NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  ref       String
+  /// Cité par au moins un agent pendant le débat
+  cited     Boolean     @default(false)
+
+  @@unique([debateId, ref])
+}
+
+/// Information importante apparue après une analyse : à examiner, relancée ou écartée
+model NewsDecisionImpact {
+  id               Int         @id @default(autoincrement())
+  matchId          String
+  match            Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  articleId        String
+  article          NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  previousDebateId String
+  previousDebate   Debate      @relation("impactPrevious", fields: [previousDebateId], references: [id], onDelete: Cascade)
+  newDebateId      String?
+  newDebate        Debate?     @relation("impactNew", fields: [newDebateId], references: [id], onDelete: SetNull)
+  /// PENDING | RERUN | DISMISSED
+  status           String      @default("PENDING")
+  reason           String
+  createdAt        DateTime    @default(now())
+
+  @@unique([previousDebateId, articleId])
+}

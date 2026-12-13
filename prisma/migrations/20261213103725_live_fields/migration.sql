@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE "Match" ADD COLUMN "htAway" INTEGER;
+ALTER TABLE "Match" ADD COLUMN "htHome" INTEGER;
+ALTER TABLE "Match" ADD COLUMN "injuryTime" INTEGER;
+ALTER TABLE "Match" ADD COLUMN "livePhase" TEXT;
+ALTER TABLE "Match" ADD COLUMN "minute" INTEGER;
+ALTER TABLE "Match" ADD COLUMN "sourceUpdatedAt" DATETIME;
