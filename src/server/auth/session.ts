@@ -19,7 +19,8 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest();
 
 /** Empreinte du code d'accès en vigueur. */
 function passwordHash() {
-  const custom = (process.env.APP_PASSWORD ?? "").trim();
+  // Guillemets retirés : copiés depuis un fichier .env, ils se retrouvent souvent dans la valeur (ex. réglages Netlify).
+  const custom = (process.env.APP_PASSWORD ?? "").trim().replace(/^(["'])(.*)\1$/, "$2").trim();
   return custom ? sha256(custom) : Buffer.from(BUILTIN_PASSWORD_SHA256, "hex");
 }
 

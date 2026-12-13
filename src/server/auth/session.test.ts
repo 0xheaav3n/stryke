@@ -43,3 +43,11 @@ describe("passwordMatches · saisie au clavier", () => {
     process.env.APP_PASSWORD = prev;
   });
 });
+
+describe("APP_PASSWORD saisi avec guillemets", () => {
+  it("les guillemets autour de la valeur sont ignorés", () => {
+    vi.stubEnv("APP_PASSWORD", '"code-de-test"');
+    expect(passwordMatches("code-de-test")).toBe(true);
+    vi.unstubAllEnvs();
+  });
+});
