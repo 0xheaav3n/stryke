@@ -38,12 +38,13 @@ export async function ollamaStatus(): Promise<EngineStatus> {
   }
 }
 
-/** Moteur Ollama : /api/chat, non streamé, sortie contrainte par un schéma JSON. */
+/** Moteur Ollama : /api/chat en flux, sortie contrainte par un schéma JSON. */
 export const ollamaEngine: AgentEngine = {
   status: ollamaStatus,
   async completeJson({ system, prompt, schema, temperature = 0.4, attempt = 0 }) {
-    // Budget de tokens élargi à chaque nouvel essai (une réponse coupée = JSON invalide).
-    const numPredict = NUM_PREDICT * (attempt + 1);
+    // Budget fixe, à peine élargi au nouvel essai : une intervention fait au plus ~900 caractères. Doubler le budget
+    // à chaque essai laissait un modèle qui s'emballe générer 2 000 tokens (≈ 8 min sur processeur) pour rien.
+    const numPredict = Math.round(NUM_PREDICT * (attempt ? 1.3 : 1));
     let res: Response;
     try {
       // Réponse en flux : les premiers octets arrivent dès le début de la génération. Sans flux, Ollama ne répond
@@ -71,6 +72,7 @@ export const ollamaEngine: AgentEngine = {
 
     let content = "";
     let doneReason: string | undefined;
+    let degenerate = false;
     try {
       const decoder = new TextDecoder();
       let buffer = "";
@@ -85,12 +87,17 @@ export const ollamaEngine: AgentEngine = {
           if (part.error) throw new EngineError(`Ollama : ${part.error}`);
           content += part.message?.content ?? "";
           if (part.done) doneReason = part.done_reason;
+          // Sortie dégénérée (espaces ou retours à la ligne en boucle, travers connu de la sortie JSON contrainte) : on coupe.
+          if (/\s{200,}$/.test(content)) degenerate = true;
         }
+        if (degenerate) break; // sortir de la boucle annule le flux, Ollama arrête de générer
+
       }
     } catch (e) {
       if (e instanceof EngineError) throw e;
       throw new EngineError(`Réponse d'Ollama interrompue (${describeNetworkError(e)}).`);
     }
+    if (degenerate) throw new EngineParseError("sortie dégénérée (espaces en boucle)");
     try {
       return JSON.parse(content);
     } catch {
