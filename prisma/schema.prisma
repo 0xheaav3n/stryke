@@ -387,6 +387,12 @@ model NewsSource {
   nextAttemptAt       DateTime?
   etag                String?
   lastModified        String?
+  /// Ajoutée par l'utilisateur depuis l'application (supprimable)
+  custom              Boolean  @default(false)
+  /// Adresse ou niveau modifiés par l'utilisateur : la configuration par défaut ne les écrase plus
+  userEdited          Boolean  @default(false)
+  /// Désactivée par l'utilisateur
+  userDisabled        Boolean  @default(false)
   articles            NewsArticle[]
   logs                NewsCollectionLog[]
 }

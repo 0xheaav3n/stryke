@@ -46,6 +46,8 @@ L'onglet **Direct** affiche simultanément tous les matchs du jour des compétit
 
 Ce que voient les agents : classement, 5 derniers résultats, cotes réelles (meilleure cote + moyenne des bookmakers), probabilités sans marge, un modèle de Poisson calculé par l'application et les actualités sourcées rattachées aux matchs. Ce qu'ils n'ont pas : xG, et toute information absente des sources collectées — ils doivent le dire.
 
+Anti-boucle : une intervention qui répète la précédente du même agent est redemandée une fois ; après deux tours sans élément nouveau, l'application arrête le débat (verdict « non concluant », jamais « opportunité » sans proposition valide).
+
 Garde-fous : chaque proposition est vérifiée contre les cotes en base (la cote affichée est toujours la cote réelle, jamais celle écrite par l'IA) ; un match commencé ou sans cote ne peut donner lieu qu'à une analyse, jamais à une proposition ; un « Opportunité » sans proposition valide est ramené à « Aucune opportunité ». Les sélections en attente sont réglées automatiquement à partir des scores finaux réels (1X2, double chance, plus/moins x,5, les deux équipes marquent).
 
 ## Actualité (intelligence feed)
@@ -60,7 +62,7 @@ L'onglet **Actualité** agrège des flux publics et des API officielles : L'Équ
 - **Lab** : les agents reçoivent une section ACTUALITÉS (références N1, N2… avec source, date, niveau) et doivent les citer ; le Chairman écarte toute affirmation sans source et peut suspendre l'analyse (verdict « Analyse suspendue »). Les sources citées sont jointes à la synthèse.
 - **Impact décisionnel** : une information importante (niveau A à C) publiée après une analyse close d'un match à venir est signalée dans le Lab et sur la fiche du match. « Relancer l'analyse » crée une nouvelle version qui explique ce qui a changé ; l'ancienne est conservée.
 
-Ajouter un flux (compte officiel d'un club, autre média) : `NEWS_EXTRA_FEEDS` dans `.env`. Vérifiez auparavant que ses conditions d'utilisation permettent une lecture automatisée.
+**Gérer les sources** (Actualité › Sources) : « Ajouter une source » accepte l'adresse d'un site (le flux est recherché dans la page), d'un flux RSS/Atom ou d'une chaîne YouTube ; la source n'est ajoutée que si son flux répond réellement et contient des articles. Choisissez « Source officielle » pour un club ou une ligue : ses informations sont alors classées niveau A. Chaque source peut être désactivée, son adresse remplacée (après vérification) ; les sources ajoutées peuvent être supprimées. Vérifiez auparavant que les conditions d'utilisation du site permettent une lecture automatisée. `NEWS_EXTRA_FEEDS` dans `.env` reste possible.
 
 ## Commandes utiles
 

@@ -1,3 +1,4 @@
+import { describeNetworkError } from "@/server/net/describe-error";
 import "server-only";
 import type { AgentEngine, EngineStatus } from "../types";
 
@@ -45,13 +46,15 @@ export const ollamaEngine: AgentEngine = {
     const numPredict = NUM_PREDICT * (attempt + 1);
     let res: Response;
     try {
+      // Réponse en flux : les premiers octets arrivent dès le début de la génération. Sans flux, Ollama ne répond
+      // qu'une fois tout généré et Node coupe la requête au bout de 5 min d'attente (délai d'en-têtes par défaut).
       res = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         body: JSON.stringify({
           model: OLLAMA_MODEL,
-          stream: false,
+          stream: true,
           format: schema,
           keep_alive: "15m",
           options: { temperature, num_ctx: NUM_CTX, num_predict: numPredict },
@@ -62,17 +65,36 @@ export const ollamaEngine: AgentEngine = {
         }),
       });
     } catch (e) {
-      throw new EngineError(`Ollama injoignable ou trop lent (${e instanceof Error ? e.message : e}).`);
+      throw new EngineError(`Ollama injoignable ou trop lent (${describeNetworkError(e)}).`);
     }
-    if (!res.ok) throw new EngineError(`Ollama a répondu HTTP ${res.status} : ${(await res.text()).slice(0, 200)}`);
-    const json = (await res.json()) as { message?: { content?: string }; done_reason?: string };
-    const content = json.message?.content ?? "";
+    if (!res.ok || !res.body) throw new EngineError(`Ollama a répondu HTTP ${res.status} : ${(await res.text()).slice(0, 200)}`);
+
+    let content = "";
+    let doneReason: string | undefined;
+    try {
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const part = JSON.parse(line) as { message?: { content?: string }; done?: boolean; done_reason?: string; error?: string };
+          if (part.error) throw new EngineError(`Ollama : ${part.error}`);
+          content += part.message?.content ?? "";
+          if (part.done) doneReason = part.done_reason;
+        }
+      }
+    } catch (e) {
+      if (e instanceof EngineError) throw e;
+      throw new EngineError(`Réponse d'Ollama interrompue (${describeNetworkError(e)}).`);
+    }
     try {
       return JSON.parse(content);
     } catch {
-      throw new EngineParseError(
-        json.done_reason === "length" ? `réponse coupée à ${numPredict} tokens` : "JSON invalide",
-      );
+      throw new EngineParseError(doneReason === "length" ? `réponse coupée à ${numPredict} tokens` : "JSON invalide");
     }
   },
 };

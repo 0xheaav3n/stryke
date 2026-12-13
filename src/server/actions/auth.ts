@@ -42,7 +42,16 @@ export async function loginAction(_: LoginState, form: FormData): Promise<LoginS
     path: "/",
     maxAge: SESSION_DAYS * 86_400,
   });
-  redirect(safeNext(form.get("next")));
+  // Destination : champ du formulaire, sinon le paramètre ?next= de la page de connexion (formulaire envoyé avant hydratation).
+  let next = safeNext(form.get("next"));
+  if (next === "/") {
+    try {
+      next = safeNext(new URL(h.get("referer") ?? "").searchParams.get("next"));
+    } catch {
+      /* pas de referer exploitable */
+    }
+  }
+  redirect(next);
 }
 
 export async function logoutAction() {

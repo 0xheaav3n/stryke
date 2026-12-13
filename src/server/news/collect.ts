@@ -2,6 +2,7 @@ import "server-only";
 import Parser from "rss-parser";
 import { db } from "@/server/db";
 import { allSources, intervals, type SourceConfig } from "./sources";
+import { describeNetworkError } from "@/server/net/describe-error";
 import { canonicalUrl, parseDate, plainText, shortExcerpt } from "./normalize";
 
 /** Élément normalisé, quel que soit le fournisseur. */
@@ -43,9 +44,7 @@ async function request(url: string, headers: Record<string, string>): Promise<Re
     }
   }
   if (last instanceof FetchError) throw last;
-  const cause = last instanceof Error && last.cause instanceof Error ? last.cause.message : null;
-  const detail = last instanceof Error ? last.message : String(last);
-  throw new FetchError(`source injoignable (${cause && /403|tunnel|proxy/i.test(cause) ? "accès réseau refusé par le proxy de cet environnement" : cause ?? detail})`, null);
+  throw new FetchError(`source injoignable : ${describeNetworkError(last)}`, null);
 }
 
 type ParsedItem = Parser.Item & { id?: string; author?: string; videoId?: string; dcCreator?: string; mediaGroup?: { "media:description"?: string[] } };
@@ -122,13 +121,25 @@ async function fetchX(username: string) {
 /** Enregistre les sources configurées (les compteurs de santé existants sont conservés). */
 export async function syncSourceConfig() {
   const iv = intervals();
+  const existing = new Map((await db.newsSource.findMany({ select: { id: true, userEdited: true, userDisabled: true } })).map((s) => [s.id, s]));
   for (const s of allSources()) {
-    const missingKey = s.requiresEnv && !process.env[s.requiresEnv];
+    const missingKey = !!s.requiresEnv && !process.env[s.requiresEnv];
+    const prev = existing.get(s.id);
     const data = {
-      name: s.name, kind: s.kind, url: s.url, homepage: s.homepage, language: s.language, tier: s.tier, publisher: s.publisher,
-      notes: s.notes ?? null, intervalMinutes: iv[s.kind], enabled: !missingKey,
+      name: s.name, kind: s.kind, homepage: s.homepage, language: s.language, publisher: s.publisher,
+      notes: s.notes ?? null, intervalMinutes: iv[s.kind], enabled: !missingKey && !prev?.userDisabled,
+      // Adresse et niveau modifiés depuis l'application : conservés
+      ...(prev?.userEdited ? {} : { url: s.url, tier: s.tier }),
     };
-    await db.newsSource.upsert({ where: { id: s.id }, create: { id: s.id, ...data, status: missingKey ? "DISABLED" : "NEVER" }, update: { ...data, ...(missingKey ? { status: "DISABLED" } : {}) } });
+    await db.newsSource.upsert({
+      where: { id: s.id },
+      create: { id: s.id, ...data, url: s.url, tier: s.tier, status: missingKey ? "DISABLED" : "NEVER" },
+      update: { ...data, ...(missingKey ? { status: "DISABLED" } : {}) },
+    });
+  }
+  // Sources ajoutées par l'utilisateur : fréquence selon leur type, état selon son choix
+  for (const c of await db.newsSource.findMany({ where: { custom: true } })) {
+    await db.newsSource.update({ where: { id: c.id }, data: { intervalMinutes: iv[c.kind as keyof typeof iv] ?? iv.RSS, enabled: !c.userDisabled } });
   }
 }
 

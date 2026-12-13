@@ -8,6 +8,7 @@ import { EngineError, EngineParseError, OLLAMA_MODEL, ollamaEngine, ollamaStatus
 import { legPick } from "@/features/bankroll/combo";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
+import { isRepeat } from "./repetition";
 import type { BriefNews } from "@/server/news/brief-text";
 
 /**
@@ -284,6 +285,10 @@ async function runDebateSteps(debateId: string) {
   // Une intervention inexploitable (après 3 essais) est sautée plutôt que de faire échouer tout le débat ;
   // au-delà de 3 échecs consécutifs, le débat s'arrête en erreur.
   let skippedTurns = 0;
+  // Anti-boucle : répétitions du tour en cours et tours consécutifs sans élément nouveau.
+  let roundRepeats = 0;
+  let stalledRounds = 0;
+  const chairSaid: string[] = [];
   let failStreak = 0;
   const turn = async (agentId: AgentId, round: number, stance: Stance, mission: string, defaultReply: AgentId | null) => {
     try {
@@ -299,7 +304,19 @@ async function runDebateSteps(debateId: string) {
     await ensureRunning();
     await db.debate.update({ where: { id: debateId }, data: { thinkingAgentId: agentId } });
     const canPropose = agentId === "QUANT" || agentId === "DATA_SCIENTIST";
-    const out: TurnOut = await ask(def(agentId).instructions, context(round, mission), turnJsonSchema(canPropose), TurnOutSchema);
+    let out: TurnOut = await ask(def(agentId).instructions, context(round, mission), turnJsonSchema(canPropose), TurnOutSchema);
+    // Anti-boucle : une intervention qui reprend la précédente du même agent est redemandée une fois.
+    // Comparée à toutes les interventions précédentes : se répéter ou recopier un autre agent n'apporte rien.
+    const previous = said.map((m) => m.content);
+    if (isRepeat(out.message, previous)) {
+      out = await ask(
+        def(agentId).instructions,
+        context(round, `${mission}\nATTENTION : ta première réponse reprenait presque mot pour mot une intervention précédente (la tienne ou celle d'un autre agent). Apporte un élément NOUVEAU (chiffre du dossier, actualité N#, réponse précise à l'objection) ou dis en une phrase que tu n'as rien à ajouter.`),
+        turnJsonSchema(canPropose),
+        TurnOutSchema,
+      );
+      if (isRepeat(out.message, previous)) roundRepeats++;
+    }
     let content = clip(out.message.trim(), 900);
     let suggestionId: string | undefined;
     let finalStance = stance;
@@ -356,9 +373,23 @@ async function runDebateSteps(debateId: string) {
         : `Fin du tour ${round}. Décide : CONTINUE (question précise + nextSpeakers parmi DATA_SCIENTIST, SCOUT, QUANT) ou CONCLUDE (verdict + retained = références P# que tu retiens ; liste vide si aucune). Ne conclus que si l'objection du Contrarian a reçu une réponse. "NO_OPPORTUNITY" est un verdict normal et souvent le bon. "SUSPENDED" si une information décisive manque ou n'est pas confirmée (composition officielle attendue, absence au niveau D ou E). Écarte toute affirmation de contexte sans référence N#. Ne retiens que des propositions dont l'espérance calculée est positive.${
             round >= 6 ? ` Le débat dure depuis ${round} tours : si les positions ne bougent plus, conclus.` : ""
           }`;
-    const out = await ask(def("CHAIRMAN").instructions, context(round, mission), chairJsonSchema, ChairOutSchema);
+    const stallNote =
+      stalledRounds > 0
+        ? ` Le débat tourne en rond : les dernières interventions répètent les précédentes, sans élément nouveau. Conclus maintenant (CONCLUDE) avec le verdict qui reflète cet état (souvent NO_OPPORTUNITY ou INCONCLUSIVE).`
+        : "";
+    const out = await ask(def("CHAIRMAN").instructions, context(round, mission + (round >= 2 ? stallNote : "")), chairJsonSchema, ChairOutSchema);
     if (round < 2 && out.decision === "CONCLUDE") return { ...out, decision: "CONTINUE", nextSpeakers: ["DATA_SCIENTIST", "QUANT"] };
     return out;
+  };
+
+  /** Une défaillance ponctuelle du modèle pendant le tour du Chairman est retentée une fois avant d'arrêter le débat. */
+  const chairWithRetry = async (round: number): Promise<ChairOut> => {
+    try {
+      return await chair(round);
+    } catch (e) {
+      if (!(e instanceof EngineError) || e instanceof Cancelled) throw e;
+      return chair(round);
+    }
   };
 
   const finalize = async (round: number, d: ChairOut | null) => {
@@ -402,9 +433,10 @@ async function runDebateSteps(debateId: string) {
     await turn("DATA_SCIENTIST", 1, "OPENING", "Ouvre le débat : donne ton estimation chiffrée des probabilités pour chaque match (classement, forme, modèle de Poisson du dossier) et ton incertitude. Si ton estimation dépasse nettement la probabilité sans marge d'une sélection cotée, tu peux proposer un pari (propose=true).", null);
     await turn("SCOUT", 1, "OPENING", "Analyse le contexte : classement, forme, enjeu sportif, et les ACTUALITÉS du dossier (absences, compositions, déclarations, tactique) en citant N#, source, date et niveau. Si la section est vide ou la collecte indisponible, dis que tu ne sais rien des absences. Ne propose pas de pari.", "DATA_SCIENTIST");
     await turn("QUANT", 1, "OPENING", "Compare les probabilités estimées aux probabilités sans marge. Si un écart positif net existe, propose un pari simple ou combiné (propose=true ; legs avec match M#, market et selection recopiés exactement du dossier ; estimatedProbability = ta probabilité). Pour un combiné, tiens compte de la marge cumulée. Sinon propose=false et explique pourquoi.", "DATA_SCIENTIST");
-    let decision = await chair(1);
+    let decision = await chairWithRetry(1);
     await say("CHAIRMAN", 1, "MODERATION", clip(decision.message.trim(), 600), null);
     lastChairQuestion = decision.message;
+    chairSaid.push(decision.message);
 
     for (let round = 2; round <= DEBATE_SAFETY_MAX_ROUNDS; round++) {
       const target = latestProposal();
@@ -429,13 +461,26 @@ async function runDebateSteps(debateId: string) {
           "CONTRARIAN",
         );
       }
-      decision = await chair(round);
+      if (roundRepeats >= 2 || (chairSaid.length > 0 && isRepeat(lastChairQuestion, chairSaid.slice(0, -1)))) stalledRounds++;
+      else stalledRounds = 0;
+      roundRepeats = 0;
+      decision = await chairWithRetry(round);
+      if (decision.decision !== "CONCLUDE" && stalledRounds >= 2) {
+        // Deux tours de suite sans élément nouveau et le Chairman relance encore : l'application arrête le débat.
+        decision = {
+          ...decision,
+          decision: "CONCLUDE",
+          verdict: decision.verdict === "OPPORTUNITY" ? "OPPORTUNITY" : "INCONCLUSIVE",
+          message: `${decision.message.trim()} (Contrôle de l'application : débat arrêté, les arguments se répétaient depuis deux tours sans élément nouveau.)`,
+        };
+      }
       if (decision.decision === "CONCLUDE") {
         await finalize(round, decision);
         return;
       }
       await say("CHAIRMAN", round, "MODERATION", clip(decision.message.trim(), 600), null);
       lastChairQuestion = decision.message;
+      chairSaid.push(decision.message);
     }
     await finalize(DEBATE_SAFETY_MAX_ROUNDS, null);
   } catch (e) {
