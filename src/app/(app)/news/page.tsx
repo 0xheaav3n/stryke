@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
 import { ArticleCard } from "@/features/news/article-card";
 import { CollectButton } from "@/features/news/collect-button";
+import { isServerless } from "@/server/runtime";
 import { SourcesHealth } from "@/features/news/sources-health";
 import { NEWS_CATEGORIES } from "@/server/news/categories";
 import { getNewsFeed, getNewsFilterOptions, getSourcesHealth, type NewsFilters } from "@/server/services/news";
@@ -33,7 +34,7 @@ export default function NewsPage({ searchParams }: { searchParams: Promise<SP> }
         eyebrow="Intelligence feed"
         title="Actualité"
         description="Flux publics et API officielles uniquement. Chaque élément garde sa source, sa date et son niveau de confirmation ; une rumeur n'est jamais présentée comme un fait."
-        action={<CollectButton />}
+        action={isServerless() ? undefined : <CollectButton />}
       />
       <Suspense
         fallback={
@@ -73,7 +74,6 @@ async function NewsContent({ searchParams }: { searchParams: Promise<SP> }) {
   const [health, options] = await Promise.all([getSourcesHealth(now), getNewsFilterOptions()]);
   const live = health.sources.filter((s) => s.freshness === "LIVE").length;
   const reachable = health.sources.filter((s) => s.lastSuccessAt).length;
-  const enabled = health.sources.filter((s) => s.enabled).length;
   const lastSuccess = health.sources.reduce<Date | null>((m, s) => (s.lastSuccessAt && (!m || s.lastSuccessAt > m) ? s.lastSuccessAt : m), null);
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -89,11 +89,9 @@ async function NewsContent({ searchParams }: { searchParams: Promise<SP> }) {
       <Link href={qs({ tab: "sources" })} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs">
         <span className={cn("size-2 shrink-0 rounded-full", live ? "bg-pos" : reachable ? "bg-warn" : "bg-neg")} />
         <span className="min-w-0 flex-1 text-ink-2">
-          {live
-            ? `${live}/${enabled} sources en direct`
-            : reachable
-              ? `Aucune source à l'heure · dernière collecte réussie ${lastSuccess ? lastSuccess.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}`
-              : `Aucune source n'a encore répondu (${enabled} configurées)`}
+          {reachable
+            ? `Mise à jour automatique · dernière actualité collectée ${lastSuccess ? lastSuccess.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}`
+            : "Première collecte des actualités en cours…"}
         </span>
         <span className="shrink-0 text-ink-3">Détails</span>
       </Link>

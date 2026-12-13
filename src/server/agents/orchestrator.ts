@@ -7,6 +7,7 @@ import { ChairOutSchema, TurnOutSchema, chairJsonSchema, turnJsonSchema, type Ch
 import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/errors";
 import { activeEngine, activeEngineStatus } from "./engines";
 import { isServerless } from "@/server/runtime";
+import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { legPick } from "@/features/bankroll/combo";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
@@ -599,6 +600,7 @@ async function runStep(debateId: string, st: DebateState, deadline: number | nul
         payload: JSON.stringify({ verdict, rounds: round, retained: retained.map((p) => p.ref) }),
       },
     });
+    invalidateTag(LAB_TAG);
   };
 
   const task = st.queue[0];

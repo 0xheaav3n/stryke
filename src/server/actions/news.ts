@@ -2,6 +2,7 @@
 
 import { requireAuth } from "@/server/auth/guard";
 import { revalidatePath } from "next/cache";
+import { invalidateNews } from "@/server/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/server/db";
@@ -18,6 +19,7 @@ export async function toggleSaveArticleAction(form: FormData) {
   const a = await db.newsArticle.findUnique({ where: { id }, select: { savedAt: true } });
   if (!a) return;
   await db.newsArticle.update({ where: { id }, data: { savedAt: a.savedAt ? null : new Date() } });
+  invalidateNews();
   revalidatePath("/news");
 }
 
@@ -26,6 +28,7 @@ export async function collectNowAction() {
   await requireAuth();
   await startNewsScheduler();
   const res = await runCycle({ force: true });
+  invalidateNews();
   revalidatePath("/", "layout");
   const ok = res.results.filter((r) => r.ok).length;
   return { ok, failed: res.results.length - ok, inserted: res.inserted };
@@ -34,6 +37,7 @@ export async function collectNowAction() {
 export async function enrichNowAction() {
   await requireAuth();
   const res = await enrichPending(10);
+  invalidateNews();
   revalidatePath("/news");
   return res;
 }
@@ -42,6 +46,7 @@ export async function relaunchAnalysisAction(form: FormData) {
   await requireAuth();
   const res = await relaunchAnalysis(Id.parse(form.get("debateId")));
   if (!res.ok) return redirect(`/lab?erreur=${encodeURIComponent(res.error)}`);
+  invalidateNews();
   revalidatePath("/", "layout");
   redirect("/lab");
 }
@@ -49,6 +54,7 @@ export async function relaunchAnalysisAction(form: FormData) {
 export async function dismissImpactAction(form: FormData) {
   await requireAuth();
   await dismissImpact(z.coerce.number().int().parse(form.get("impactId")));
+  invalidateNews();
   revalidatePath("/", "layout");
 }
 
@@ -84,6 +90,7 @@ export async function addSourceAction(_: SourceFormState, form: FormData): Promi
     },
   });
   const res = await runCycle({ force: true, sourceIds: [id] });
+  invalidateNews();
   revalidatePath("/news");
   return { ok: true, message: `« ${name} » ajoutée : ${found.items} élément(s) lus dans le flux, ${res.inserted} nouveau(x) enregistré(s).` };
 }
@@ -99,6 +106,7 @@ export async function replaceSourceUrlAction(_: SourceFormState, form: FormData)
     data: { url: found.feedUrl, kind: found.kind, userEdited: true, status: "NEVER", consecutiveFailures: 0, lastError: null, nextAttemptAt: null, etag: null, lastModified: null },
   });
   const res = await runCycle({ force: true, sourceIds: [id] });
+  invalidateNews();
   revalidatePath("/news");
   return { ok: true, message: `Adresse vérifiée (${found.items} élément(s)) : ${res.inserted} nouveau(x) enregistré(s).` };
 }
@@ -111,6 +119,7 @@ export async function toggleSourceAction(form: FormData) {
   if (s.status === "DISABLED" && !s.userDisabled) return; // clé manquante : rien à activer depuis l'application
   const disable = !s.userDisabled;
   await db.newsSource.update({ where: { id }, data: { userDisabled: disable, enabled: !disable, nextAttemptAt: null } });
+  invalidateNews();
   revalidatePath("/news");
 }
 
@@ -119,5 +128,6 @@ export async function deleteSourceAction(form: FormData) {
   await requireAuth();
   const id = Id.parse(form.get("sourceId"));
   await db.newsSource.deleteMany({ where: { id, custom: true } });
+  invalidateNews();
   revalidatePath("/news");
 }

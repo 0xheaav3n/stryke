@@ -1,4 +1,6 @@
 import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import { LAB_TAG } from "@/server/cache";
 import { db } from "@/server/db";
 import { activeEngineStatus } from "@/server/agents/engines";
 import { reapOrphanDebates } from "@/server/agents/orchestrator";
@@ -61,6 +63,9 @@ export async function getAiRoom() {
 }
 
 export async function getLatestAnalyses(take = 4) {
+  "use cache";
+  cacheTag(LAB_TAG);
+  cacheLife({ stale: 30, revalidate: 600, expire: 3600 });
   return db.analysis.findMany({
     where: { mode: { not: "DEMO_STATIC" } },
     orderBy: { createdAt: "desc" },

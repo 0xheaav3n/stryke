@@ -1,6 +1,8 @@
 import "server-only";
 import { db } from "@/server/db";
 import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
+import { cacheLife, cacheTag } from "next/cache";
+import { BANKROLL_TAG } from "@/server/cache";
 import { breakdown, capitalTimeline, summarize } from "@/features/bankroll/calc";
 
 export async function getSettings() {
@@ -11,6 +13,9 @@ export async function getSettings() {
 }
 
 export async function getBankroll() {
+  "use cache";
+  cacheTag(BANKROLL_TAG);
+  cacheLife({ stale: 30, revalidate: 300, expire: 3600 });
   const [settings, bets, agents] = await Promise.all([
     getSettings(),
     db.bet.findMany({ orderBy: { placedAt: "desc" }, include: { agent: true, legs: { orderBy: { position: "asc" } } } }),

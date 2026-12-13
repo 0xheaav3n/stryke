@@ -3,6 +3,8 @@ import { db } from "@/server/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { sourceFreshness, contextImpact } from "@/server/news/status";
 import { schedulerInfo } from "@/server/news/scheduler";
+import { cacheLife, cacheTag } from "next/cache";
+import { NEWS_TAG } from "@/server/cache";
 
 export interface NewsFilters {
   q?: string;
@@ -19,7 +21,18 @@ export interface NewsFilters {
 
 const PERIOD: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30 };
 
-export async function getNewsFeed(f: NewsFilters, now = new Date(), take = 60) {
+/** Fil d'actualités (30 derniers éléments), mis en cache et invalidé à chaque nouvelle collecte ou action. */
+export async function getNewsFeed(f: NewsFilters, now = new Date(), take = 30) {
+  // tranche de 10 min pour les filtres de période : la clé de cache ne change pas à chaque milliseconde
+  const bucket = new Date(Math.floor(now.getTime() / 600_000) * 600_000).toISOString();
+  return newsFeedCached(f, bucket, take);
+}
+
+async function newsFeedCached(f: NewsFilters, bucketIso: string, take: number) {
+  "use cache";
+  cacheTag(NEWS_TAG);
+  cacheLife({ stale: 30, revalidate: 600, expire: 3600 });
+  const now = new Date(bucketIso);
   const and: Prisma.NewsArticleWhereInput[] = [];
   if (f.q) and.push({ OR: [{ title: { contains: f.q } }, { excerpt: { contains: f.q } }, { summary: { contains: f.q } }] });
   if (f.cat) and.push({ categoryId: f.cat });
@@ -48,7 +61,7 @@ export async function getNewsFeed(f: NewsFilters, now = new Date(), take = 60) {
     },
   });
 }
-export type FeedArticle = Awaited<ReturnType<typeof getNewsFeed>>[number];
+export type FeedArticle = Awaited<ReturnType<typeof newsFeedCached>>[number];
 
 export async function getNewsFilterOptions() {
   const [sources, clubs, comps] = await Promise.all([

@@ -5,7 +5,7 @@ import { planSync, runSyncStep, finishSync, type SyncStep } from "./real/steps";
 import { realConfig } from "./real/provider";
 import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
-import { invalidateFootball } from "@/server/cache";
+import { BANKROLL_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
 import { isServerless } from "@/server/runtime";
 
 /**
@@ -98,6 +98,7 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
   if (!(await acquire(budgetMs + 15_000))) return { ran: [], changed: false, busy: true };
   const ran: string[] = [];
   let changed = false;
+  let newsChanged = false;
   const st: RefreshState = { liveAt: null, fdCoolUntil: null, calendar: null, oddsAt: {}, oddsRemaining: null, lastError: null, ...(await getJson<RefreshState>(KEY)) };
   const cfg = realConfig();
   try {
@@ -135,7 +136,10 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
         const news = await newsStep(st, started + budgetMs - 4_000);
         if (!news) break;
         ran.push(`news:${news}`);
-        if (news !== "idle") changed = true;
+        if (news !== "idle") {
+          changed = true;
+          newsChanged = true;
+        }
         await setJson(KEY, st);
         continue;
       }
@@ -183,7 +187,11 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
     await setJson(KEY, st).catch(() => {});
     await release().catch(() => {});
   }
-  if (changed) invalidateFootball();
+  if (changed) {
+    invalidateFootball();
+    invalidateTag(BANKROLL_TAG); // sélections réglées à partir des scores finaux
+  }
+  if (newsChanged) invalidateNews();
   return { ran, changed, error: st.lastError };
 }
 

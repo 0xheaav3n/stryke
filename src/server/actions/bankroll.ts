@@ -2,6 +2,7 @@
 
 import { requireAuth } from "@/server/auth/guard";
 import { revalidatePath } from "next/cache";
+import { BANKROLL_TAG, invalidateTag } from "@/server/cache";
 import { db } from "@/server/db";
 import { BetInputSchema, BetStatusUpdateSchema, LegStatusUpdateSchema, SettingsInputSchema, type LegInput } from "@/server/validation/bankroll";
 import { resolveLegs, totalOdds } from "@/features/bankroll/combo";
@@ -15,6 +16,7 @@ export interface ActionState {
 }
 
 function refresh() {
+  invalidateTag(BANKROLL_TAG);
   revalidatePath("/", "layout");
 }
 

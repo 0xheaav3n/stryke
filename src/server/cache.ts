@@ -14,3 +14,25 @@ export function invalidateFootball() {
     // hors requête (tâche de fond locale) : le cache expire de lui-même au bout de quelques minutes
   }
 }
+
+export const NEWS_TAG = "news";
+
+export function invalidateNews() {
+  try {
+    revalidateTag(NEWS_TAG, { expire: 0 });
+  } catch {
+    /* hors requête */
+  }
+}
+
+/** Bankroll (paris, capital) et analyses du Lab : invalidées par chaque écriture correspondante. */
+export const BANKROLL_TAG = "bankroll";
+export const LAB_TAG = "lab";
+
+export function invalidateTag(tag: string) {
+  try {
+    revalidateTag(tag, { expire: 0 });
+  } catch {
+    /* hors requête */
+  }
+}
