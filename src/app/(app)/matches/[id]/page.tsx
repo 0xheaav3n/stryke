@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LiveRefresher } from "@/features/live/live-refresher";
 import { liveLabel, liveSignature } from "@/features/live/labels";
-import { ArrowLeft, BrainCircuit, CircleDot, Plus, Repeat2, Shirt, Square } from "lucide-react";
+import { ArrowLeft, BrainCircuit, CircleDot, Plus, Repeat2, Square } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,7 +15,8 @@ import { STATUS_LABEL } from "@/features/matches/match-row";
 import { OddsPicker } from "@/features/matches/odds-picker";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { getMatch } from "@/server/services/matches";
+import { getMatch, getMatchContext } from "@/server/services/matches";
+import { MatchContext } from "@/features/matches/match-context";
 import { MatchNews } from "@/features/news/match-news";
 import { TeamCrest } from "@/components/ui/team-crest";
 
@@ -52,6 +53,8 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   const kickedOffNoLive = m.status === "SCHEDULED" && m.kickoff < now;
   const home = m.lineups.filter((p) => p.side === "HOME");
   const away = m.lineups.filter((p) => p.side === "AWAY");
+  const ctx = await getMatchContext({ id: m.id, competitionId: m.competitionId, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, kickoff: m.kickoff, source: m.source });
+  const showOdds = m.odds.length > 0 || (m.status === "SCHEDULED" && m.kickoff > now);
 
   return (
     <div className="space-y-4 lg:space-y-5">
@@ -103,26 +106,23 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
       </FadeIn>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
+        {m.stats.length > 0 && (
         <FadeIn index={1}>
           <Card className="h-full">
             <CardHeader title="Statistiques collectives" />
             <div className="space-y-4 p-4 sm:p-5">
-              {m.stats.length === 0 ? (
-                <EmptyState icon={<CircleDot className="size-4" />} title="Pas encore de statistiques">Disponibles après le match si le fournisseur les publie.</EmptyState>
-              ) : (
-                m.stats.map((s) => <StatBar key={s.id} label={s.label} home={s.home} away={s.away} unit={s.unit} />)
-              )}
+              {m.stats.map((s) => <StatBar key={s.id} label={s.label} home={s.home} away={s.away} unit={s.unit} />)}
             </div>
           </Card>
         </FadeIn>
+        )}
 
+        {m.events.length > 0 && (
         <FadeIn index={2}>
           <Card className="h-full">
             <CardHeader title="Événements" />
             <div className="p-4 sm:p-5">
-              {m.events.length === 0 ? (
-                <EmptyState icon={<CircleDot className="size-4" />} title="Aucun événement">{finished ? "Le fournisseur n'a publié aucun événement." : "Le match n'a pas encore été joué."}</EmptyState>
-              ) : (
+              {(
                 <ol className="relative space-y-2.5">
                   {m.events.map((e) => (
                     <li key={e.id} className={cn("flex items-center gap-2.5 text-sm", e.side === "AWAY" && "flex-row-reverse text-right")}>
@@ -139,14 +139,14 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </Card>
         </FadeIn>
+        )}
 
+        {m.lineups.length > 0 && (
         <FadeIn index={3}>
           <Card className="h-full">
             <CardHeader title="Compositions" />
             <div className="p-4 sm:p-5">
-              {m.lineups.length === 0 ? (
-                <EmptyState icon={<Shirt className="size-4" />} title="Compositions indisponibles">Le fournisseur ne les publie pas encore pour ce match.</EmptyState>
-              ) : (
+              {(
                 <div className="grid grid-cols-2 gap-4">
                   {[{ team: m.homeTeam, list: home }, { team: m.awayTeam, list: away }].map(({ team, list }) => (
                     <div key={team.id}>
@@ -167,13 +167,15 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </Card>
         </FadeIn>
+        )}
 
+        {showOdds && (
         <FadeIn index={4}>
           <Card className="h-full">
             <CardHeader title="Cotes" hint={m.odds[0] ? <Provenance source={m.odds[0].isDemo ? m.odds[0].bookmaker : "The Odds API · meilleure cote"} fetchedAt={m.odds[0].fetchedAt} isDemo={m.odds[0].isDemo} /> : undefined} />
             <div className="p-4 sm:p-5">
               {m.odds.length === 0 ? (
-                <EmptyState icon={<CircleDot className="size-4" />} title="Aucune cote disponible" />
+                <EmptyState icon={<CircleDot className="size-4" />} title="Cotes pas encore publiées">Les bookmakers n&apos;ont pas encore ouvert ce match ; elles apparaîtront automatiquement.</EmptyState>
               ) : (
                 <OddsPicker
                   matchId={m.id}
@@ -186,6 +188,9 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </Card>
         </FadeIn>
+        )}
+
+        <MatchContext ctx={ctx} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
       </div>
     </div>
   );

@@ -15,7 +15,7 @@ export function realConfig() {
     competitions: (env("FOOTBALL_COMPETITIONS") ?? "PL,FL1,PD,SA,BL1,CL,ELC,DED,PPL,BSA").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
     oddsRegions: env("ODDS_REGIONS") ?? "eu",
     oddsRefreshMinutes: Number(env("ODDS_REFRESH_MINUTES") ?? 360),
-    pastDays: Number(env("REAL_PAST_DAYS") ?? 28),
+    pastDays: Number(env("REAL_PAST_DAYS") ?? 56),
   };
 }
 
@@ -24,7 +24,9 @@ const FD_SOURCE = { source: "football-data.org", retryAfterHeader: "x-requestcou
 
 /** Calendrier et résultats d'une tranche de dates, toutes compétitions suivies (une requête). */
 export async function fetchMatchesChunk(cfg: RealConfig, chunk: { from: string; to: string }, opts: { noWait?: boolean } = {}) {
-  const url = `${FD_BASE}/matches?competitions=${cfg.competitions.join(",")}&dateFrom=${chunk.from}&dateTo=${chunk.to}`;
+  // football-data.org exclut le jour dateTo : on demande jusqu'au lendemain pour inclure chunk.to
+  const dayAfter = new Date(Date.parse(`${chunk.to}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
+  const url = `${FD_BASE}/matches?competitions=${cfg.competitions.join(",")}&dateFrom=${chunk.from}&dateTo=${dayAfter}`;
   const { data, headers } = await getJson<{ matches: FdMatch[] }>(url, { headers: { "X-Auth-Token": cfg.fdToken! }, ...FD_SOURCE, noWait: opts.noWait });
   const competitions = new Map<string, ProviderCompetition>();
   const teams = new Map<string, ProviderTeam>();

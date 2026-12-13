@@ -22,9 +22,12 @@ const CAL_HOURS = Number(process.env.CALENDAR_REFRESH_HOURS || 6);
 const ODDS_HOURS = Number(process.env.ODDS_AUTO_HOURS || 24);
 const ODDS_MIN_CREDITS = Number(process.env.ODDS_MIN_CREDITS || 40);
 const LIVE_HOT_MS = 60_000;
+const CAL_VERSION = 2;
 const LIVE_CALM_MS = 15 * 60_000;
 
 interface CalendarState {
+  /** version du plan : un changement force un nouveau parcours complet (ex. correction des bornes de dates) */
+  v?: number;
   steps: SyncStep[];
   idx: number;
   startedAt: string;
@@ -113,11 +116,11 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
         step = { kind: "matches", from: day(new Date(now.getTime() - 86400_000)), to: day(now) };
         label = "live";
       } else if (fdReady) {
-        if (!st.calendar || (st.calendar.completedAt && age(st.calendar.completedAt, now) > CAL_HOURS * 3600_000)) {
+        if (!st.calendar || st.calendar.v !== CAL_VERSION || (st.calendar.completedAt && age(st.calendar.completedAt, now) > CAL_HOURS * 3600_000)) {
           const plan = await planSync(db, now);
           const steps = plan.steps.filter((s) => s.kind !== "odds");
           const log = await db.syncLog.create({ data: { source: "real", startedAt: now, message: "Mise à jour automatique" } });
-          st.calendar = { steps, idx: 0, startedAt: now.toISOString(), completedAt: null, logId: log.id, matches: 0 };
+          st.calendar = { v: CAL_VERSION, steps, idx: 0, startedAt: now.toISOString(), completedAt: null, logId: log.id, matches: 0 };
         }
         if (st.calendar && !st.calendar.completedAt && st.calendar.idx < st.calendar.steps.length) {
           step = st.calendar.steps[st.calendar.idx]!;

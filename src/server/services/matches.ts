@@ -71,3 +71,48 @@ export async function getDataFreshness() {
 }
 
 export { parisDay };
+
+/**
+ * Contexte d'avant-match tiré des données réelles en base (la source gratuite ne publie ni compositions,
+ * ni évènements, ni statistiques) : classement des deux équipes, 5 derniers résultats, confrontations directes.
+ */
+export async function getMatchContext(match: { id: string; competitionId: string; homeTeamId: string; awayTeamId: string; kickoff: Date; source: string }) {
+  "use cache";
+  cacheTag(FOOTBALL_TAG);
+  cacheLife({ stale: 60, revalidate: 600, expire: 3600 });
+  const { competitionId, homeTeamId, awayTeamId, kickoff, source } = match;
+  const results = (teamId: string) =>
+    db.match.findMany({
+      where: { source, status: "FINISHED", kickoff: { lt: kickoff }, OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
+      include: { homeTeam: { select: { shortName: true, name: true } }, awayTeam: { select: { shortName: true, name: true } }, competition: { select: { name: true } } },
+      orderBy: { kickoff: "desc" },
+      take: 5,
+    });
+  const [standings, teamCount, homeForm, awayForm, h2h] = await Promise.all([
+    db.standing.findMany({ where: { competitionId, teamId: { in: [homeTeamId, awayTeamId] } } }),
+    db.standing.count({ where: { competitionId } }),
+    results(homeTeamId),
+    results(awayTeamId),
+    db.match.findMany({
+      where: {
+        source,
+        status: "FINISHED",
+        OR: [
+          { homeTeamId, awayTeamId },
+          { homeTeamId: awayTeamId, awayTeamId: homeTeamId },
+        ],
+      },
+      include: { homeTeam: { select: { shortName: true } }, awayTeam: { select: { shortName: true } }, competition: { select: { name: true } } },
+      orderBy: { kickoff: "desc" },
+      take: 5,
+    }),
+  ]);
+  return {
+    home: standings.find((s) => s.teamId === homeTeamId) ?? null,
+    away: standings.find((s) => s.teamId === awayTeamId) ?? null,
+    teamCount,
+    homeForm,
+    awayForm,
+    h2h,
+  };
+}
