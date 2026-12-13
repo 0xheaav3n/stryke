@@ -7,6 +7,7 @@ import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
 import { BANKROLL_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
 import { isServerless } from "@/server/runtime";
+import { followedMatchWhere } from "@/server/services/scope";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -82,6 +83,7 @@ async function liveIsHot(now: Date) {
   const n = await db.match.count({
     where: {
       source: ACTIVE_PROVIDER_ID,
+      ...followedMatchWhere(),
       OR: [{ status: "LIVE" }, { status: "SCHEDULED", kickoff: { gte: new Date(now.getTime() - 3 * 3600_000), lte: new Date(now.getTime() + 15 * 60_000) } }],
     },
   });

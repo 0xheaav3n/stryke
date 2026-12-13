@@ -1,4 +1,5 @@
 import "server-only";
+import { followedMatchWhere } from "@/server/services/scope";
 import { db } from "@/server/db";
 import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
@@ -331,6 +332,7 @@ export async function startDailyAnalysis(
     db.match.findMany({
       where: {
         status: "SCHEDULED",
+        ...followedMatchWhere(),
         kickoff: { gte: from < soon ? soon : from, lt: to },
         odds: { some: {} },
       },

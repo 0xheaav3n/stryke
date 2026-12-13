@@ -14,6 +14,7 @@ interface Quote {
   price: number;
   bookmaker?: string;
   avgPrice?: number | null;
+  winamax?: number | null;
 }
 
 /** Cotes de la fiche match : un toucher ajoute (ou retire) la sélection du bulletin. */
@@ -46,7 +47,8 @@ export function OddsPicker({ matchId, matchLabel, competition, quotes, disabled 
                   {leg && <Check className="absolute right-1.5 top-1.5 size-3 text-accent" />}
                   <p className="truncate text-[11px] text-ink-3">{q.selection}</p>
                   <p className="data text-sm font-semibold">{formatOdds(q.price)}</p>
-                  <p className="tabular truncate text-[10px] text-ink-3">{q.avgPrice ? `${q.bookmaker} · moy. ${formatOdds(q.avgPrice)}` : `${Math.round(100 / q.price)} % impl.`}</p>
+                  <p className="tabular truncate text-[10px] text-ink-3">{q.bookmaker?.replace(" (FR)", "") ?? `${Math.round(100 / q.price)} % impl.`}</p>
+                  {q.winamax ? <p className="tabular truncate text-[10px] font-medium text-[#e4232b]">Winamax {formatOdds(q.winamax)}</p> : null}
                 </button>
               );
             })}

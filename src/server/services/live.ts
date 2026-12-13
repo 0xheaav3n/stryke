@@ -1,4 +1,5 @@
 import "server-only";
+import { followedMatchWhere } from "@/server/services/scope";
 import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { dataFreshness, refreshTick } from "@/server/data-sources/auto-refresh";
@@ -84,7 +85,7 @@ async function liveBoardFrom(startIso: string): Promise<LiveBoardDto> {
   const end = new Date(start.getTime() + 86400_000);
   const fresh = await dataFreshness();
   const rows = await db.match.findMany({
-    where: { source: ACTIVE_PROVIDER_ID, OR: [{ kickoff: { gte: start, lt: end } }, { status: "LIVE" }] },
+    where: { source: ACTIVE_PROVIDER_ID, ...followedMatchWhere(), OR: [{ kickoff: { gte: start, lt: end } }, { status: "LIVE" }] },
     include: { homeTeam: true, awayTeam: true, competition: true, _count: { select: { odds: true } } },
     orderBy: { kickoff: "asc" },
   });

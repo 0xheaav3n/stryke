@@ -1,4 +1,5 @@
 import "server-only";
+import { followedMatchWhere } from "@/server/services/scope";
 import { cacheLife, cacheTag } from "next/cache";
 import { LAB_TAG } from "@/server/cache";
 import { db } from "@/server/db";
@@ -14,7 +15,7 @@ export async function getEngineStatus() {
 /** Matchs à venir de la source active, avec cotes, proposables à un débat. */
 export async function getDebatableMatches(now = new Date()) {
   return db.match.findMany({
-    where: { source: ACTIVE_PROVIDER_ID, status: "SCHEDULED", kickoff: { gt: new Date(now.getTime() + 10 * 60_000), lt: new Date(now.getTime() + 8 * 86400_000) } },
+    where: { source: ACTIVE_PROVIDER_ID, ...followedMatchWhere(), status: "SCHEDULED", kickoff: { gt: new Date(now.getTime() + 10 * 60_000), lt: new Date(now.getTime() + 8 * 86400_000) } },
     include: { homeTeam: true, awayTeam: true, competition: true, _count: { select: { odds: true } } },
     orderBy: { kickoff: "asc" },
     take: 120,

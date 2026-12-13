@@ -1,4 +1,5 @@
 import "server-only";
+import { followedCompetitionWhere, followedMatchWhere } from "@/server/services/scope";
 import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID, getProvider } from "@/server/data-sources/registry";
 import { APP_TIMEZONE } from "@/lib/config";
@@ -22,7 +23,7 @@ export async function listMatches(filters: { q?: string; competition?: string; d
   cacheTag(FOOTBALL_TAG);
   cacheLife({ stale: 30, revalidate: 300, expire: 3600 });
   // seules les données de la source active sont affichées (jamais de mélange démo / réel)
-  const where: Prisma.MatchWhereInput = { source: ACTIVE_PROVIDER_ID };
+  const where: Prisma.MatchWhereInput = { source: ACTIVE_PROVIDER_ID, ...followedMatchWhere() };
   if (filters.competition) where.competitionId = filters.competition;
   if (filters.day) where.kickoff = dayBounds(filters.day);
   if (filters.q) {
@@ -36,7 +37,7 @@ export async function listCompetitions() {
   "use cache";
   cacheTag(FOOTBALL_TAG);
   cacheLife({ stale: 60, revalidate: 3600, expire: 86400 });
-  return db.competition.findMany({ where: { source: ACTIVE_PROVIDER_ID }, orderBy: { name: "asc" } });
+  return db.competition.findMany({ where: { source: ACTIVE_PROVIDER_ID, ...followedCompetitionWhere() }, orderBy: { name: "asc" } });
 }
 
 export async function getMatch(id: string) {
@@ -58,7 +59,7 @@ export async function getTodayMatches(now: Date) {
 }
 
 export async function getLiveMatches() {
-  return db.match.findMany({ where: { status: "LIVE", source: ACTIVE_PROVIDER_ID }, include: matchInclude, orderBy: { kickoff: "asc" } });
+  return db.match.findMany({ where: { status: "LIVE", source: ACTIVE_PROVIDER_ID, ...followedMatchWhere() }, include: matchInclude, orderBy: { kickoff: "asc" } });
 }
 
 export async function getDataFreshness() {

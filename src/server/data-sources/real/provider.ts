@@ -12,8 +12,9 @@ export function realConfig() {
   return {
     fdToken: env("FOOTBALL_DATA_TOKEN"),
     oddsKey: env("ODDS_API_KEY"),
-    competitions: (env("FOOTBALL_COMPETITIONS") ?? "PL,FL1,PD,SA,BL1,CL,ELC,DED,PPL,BSA").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
-    oddsRegions: env("ODDS_REGIONS") ?? "eu",
+    competitions: (env("FOOTBALL_COMPETITIONS") ?? "PL,PD,SA,BL1,FL1,CL").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
+    // bookmakers agréés en France (Winamax, Betclic, Unibet, PMU, NetBet)
+    oddsRegions: env("ODDS_REGIONS") ?? "fr",
     oddsRefreshMinutes: Number(env("ODDS_REFRESH_MINUTES") ?? 360),
     pastDays: Number(env("REAL_PAST_DAYS") ?? 56),
   };

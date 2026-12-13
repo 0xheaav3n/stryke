@@ -160,6 +160,7 @@ export function oddsStatements(items: { matchId: string; odds: NonNullable<Provi
           price: o.price,
           bookmaker: o.bookmaker,
           avgPrice: o.avgPrice ?? null,
+          winamax: o.winamax ?? null,
           books: o.books ?? null,
           isDemo: meta.isDemo,
           fetchedAt: meta.fetchedAt,

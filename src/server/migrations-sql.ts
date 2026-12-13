@@ -51,5 +51,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261213190940_suggestion_risk",
     "sql": "-- AlterTable\nALTER TABLE \"Suggestion\" ADD COLUMN \"risk\" TEXT;\n"
+  },
+  {
+    "name": "20261213212420_odds_winamax",
+    "sql": "-- AlterTable\nALTER TABLE \"OddsQuote\" ADD COLUMN \"winamax\" REAL;\n"
   }
 ];

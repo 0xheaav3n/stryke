@@ -52,12 +52,13 @@ describe("The Odds API", () => {
         { key: "h2h", outcomes: [{ name: "Arsenal", price: 1.95 }, { name: "Chelsea", price: 3.9 }, { name: "Draw", price: 3.5 }] },
         { key: "totals", outcomes: [{ name: "Over", price: 1.85, point: 2.5 }, { name: "Under", price: 1.95, point: 2.5 }, { name: "Over", price: 1.3, point: 2 }] },
       ] },
+      { key: "winamax_fr", title: "Winamax (FR)", markets: [{ key: "h2h", outcomes: [{ name: "Arsenal", price: 1.88 }] }] },
       { key: "betfair_ex_eu", title: "Betfair", markets: [{ key: "h2h", outcomes: [{ name: "Arsenal", price: 2.5 }, { name: "Chelsea", price: 5 }, { name: "Draw", price: 4 }] }] },
     ],
   };
   it("garde la meilleure cote, la moyenne et le nombre de bookmakers, sans les bourses", () => {
     const q = aggregateOdds(ev);
-    expect(q.find((x) => x.selection === "1")).toEqual({ market: "1X2", selection: "1", price: 1.95, bookmaker: "Betclic", avgPrice: 1.93, books: 2 });
+    expect(q.find((x) => x.selection === "1")).toEqual({ market: "1X2", selection: "1", price: 1.95, bookmaker: "Betclic", avgPrice: 1.91, books: 3, winamax: 1.88 });
     expect(q.find((x) => x.selection === "2")).toMatchObject({ price: 4.1, bookmaker: "Unibet" });
     expect(q.find((x) => x.selection === "Plus de 2,5")).toMatchObject({ market: "Plus/Moins 2,5", price: 1.85 });
     expect(q.some((x) => x.market === "Plus/Moins 2")).toBe(false);

@@ -131,6 +131,8 @@ model OddsQuote {
   price     Float
   /// Bookmaker qui propose la meilleure cote
   bookmaker String
+  /// Cote proposée par Winamax (FR), si Winamax cote cette sélection
+  winamax   Float?
   /// Cote moyenne sur l'ensemble des bookmakers, et leur nombre
   avgPrice  Float?
   books     Int?

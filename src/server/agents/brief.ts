@@ -14,7 +14,7 @@ export interface BriefMatch {
   leagueGoalsPerTeamGame: number | null;
   homeRecent: RecentResult[];
   awayRecent: RecentResult[];
-  odds: { market: string; selection: string; price: number; bookmaker: string; avgPrice: number | null; books: number | null }[];
+  odds: { market: string; selection: string; price: number; bookmaker: string; avgPrice: number | null; books: number | null; winamax?: number | null }[];
   oddsFetchedAt: Date | null;
 }
 export interface StandingRow {
@@ -57,7 +57,7 @@ export function buildBrief(matches: BriefMatch[], now: Date) {
   const out: string[] = [];
   out.push(`DOSSIER FACTUEL (généré le ${when(now)}, heure de Paris).`);
   if (matches.some((m) => m.isDemo)) out.push("ATTENTION : données DEMO fictives.");
-  out.push("Sources : calendrier, scores et classements football-data.org ; cotes The Odds API (meilleure cote disponible et moyenne des bookmakers).");
+  out.push("Sources : calendrier, scores et classements football-data.org ; cotes des bookmakers agréés en France via The Odds API (meilleure cote, Winamax, moyenne).");
   out.push("Données NON disponibles dans ce bloc : xG, statistiques de match. Compositions, blessures, suspensions et contexte : uniquement via la section ACTUALITÉS (si elle est vide, tu ne sais rien). Ne les invente jamais.");
   for (const m of matches) {
     out.push("");
@@ -92,7 +92,7 @@ export function buildBrief(matches: BriefMatch[], now: Date) {
             mp === null
               ? ""
               : ` ; modèle de Poisson ${pct(mp)} (écart ${mp - probs[i] >= 0 ? "+" : ""}${((mp - probs[i]) * 100).toFixed(1).replace(".", ",")} pts ; espérance à la meilleure cote ${mp * q.price - 1 >= 0 ? "+" : ""}${((mp * q.price - 1) * 100).toFixed(1).replace(".", ",")} %)`;
-          out.push(`    - sélection "${q.selection}" : meilleure cote ${num(q.price)} (${q.bookmaker})${q.avgPrice ? `, moyenne ${num(q.avgPrice)} sur ${q.books} bookmakers` : ""} ; probabilité sans marge ${pct(probs[i])}${cmp}`);
+          out.push(`    - sélection "${q.selection}" : meilleure cote ${num(q.price)} (${q.bookmaker})${q.winamax ? `, Winamax ${num(q.winamax)}` : ""}${q.avgPrice ? `, moyenne ${num(q.avgPrice)} sur ${q.books} bookmakers` : ""} ; probabilité sans marge ${pct(probs[i])}${cmp}`);
         });
       }
     }

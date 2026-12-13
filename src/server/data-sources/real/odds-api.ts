@@ -47,13 +47,15 @@ type Quote = NonNullable<ProviderMatch["odds"]>[number];
  * Marchés retenus : 1X2 et Plus/Moins (lignes en ,5 uniquement, réglables sans remboursement).
  */
 export function aggregateOdds(ev: OddsEvent): Quote[] {
-  const acc = new Map<string, { market: string; selection: string; best: number; bookmaker: string; sum: number; n: number }>();
-  const add = (market: string, selection: string, price: number, bookmaker: string) => {
+  const acc = new Map<string, { market: string; selection: string; best: number; bookmaker: string; sum: number; n: number; winamax: number | null }>();
+  const add = (market: string, selection: string, price: number, bookmaker: string, key: string) => {
     if (!(price > 1 && price < 1000)) return;
     const k = `${market}|${selection}`;
     const cur = acc.get(k);
-    if (!cur) acc.set(k, { market, selection, best: price, bookmaker, sum: price, n: 1 });
+    const wmx = key.startsWith("winamax") ? price : null;
+    if (!cur) acc.set(k, { market, selection, best: price, bookmaker, sum: price, n: 1, winamax: wmx });
     else {
+      if (wmx !== null) cur.winamax = wmx;
       cur.sum += price;
       cur.n++;
       if (price > cur.best) {
@@ -68,14 +70,14 @@ export function aggregateOdds(ev: OddsEvent): Quote[] {
       if (m.key === "h2h") {
         for (const o of m.outcomes) {
           const sel = o.name === ev.home_team ? "1" : o.name === ev.away_team ? "2" : o.name === "Draw" ? "X" : null;
-          if (sel) add("1X2", sel, o.price, b.title);
+          if (sel) add("1X2", sel, o.price, b.title, b.key);
         }
       } else if (m.key === "totals") {
         for (const o of m.outcomes) {
           if (o.point == null || Math.abs((o.point % 1) - 0.5) > 1e-9) continue;
           const line = fmtLine(o.point);
           const sel = o.name === "Over" ? `Plus de ${line}` : o.name === "Under" ? `Moins de ${line}` : null;
-          if (sel) add(`Plus/Moins ${line}`, sel, o.price, b.title);
+          if (sel) add(`Plus/Moins ${line}`, sel, o.price, b.title, b.key);
         }
       }
     }
@@ -84,7 +86,7 @@ export function aggregateOdds(ev: OddsEvent): Quote[] {
   for (const q of acc.values()) {
     // un marché n'est gardé que s'il est coté par au moins 2 bookmakers
     if (q.n < 2) continue;
-    out.push({ market: q.market, selection: q.selection, price: q.best, bookmaker: q.bookmaker, avgPrice: Math.round((q.sum / q.n) * 100 + 1e-6) / 100, books: q.n });
+    out.push({ market: q.market, selection: q.selection, price: q.best, bookmaker: q.bookmaker, avgPrice: Math.round((q.sum / q.n) * 100 + 1e-6) / 100, books: q.n, winamax: q.winamax });
   }
   // ne garder que les marchés complets (toutes les issues présentes)
   const byMarket = new Map<string, Quote[]>();
