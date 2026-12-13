@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/db-prepare.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -20,9 +20,9 @@
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
-    "@prisma/adapter-better-sqlite3": "^7.10.1",
+    "@libsql/client": "^0.18.0",
+    "@prisma/adapter-libsql": "^7.10.1",
     "@prisma/client": "^7.10.1",
-    "better-sqlite3": "^13.2.0",
     "lucide-react": "^1.91.0",
     "motion": "^15.0.2",
     "next": "16.5.1",
@@ -35,7 +35,6 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",

@@ -1,0 +1,52 @@
+import { isAuthenticated } from "@/server/auth/guard";
+import { connection } from "next/server";
+import { db } from "@/server/db";
+import { dbConfig } from "@/server/db-url";
+import { isServerless } from "@/server/runtime";
+
+/**
+ * Diagnostic (connexion requise) : base utilisée, tables, clés présentes (jamais leurs valeurs).
+ * `?probe=N` attend N secondes pour mesurer la durée maximale d'une requête chez l'hébergeur.
+ */
+export async function GET(req: Request) {
+  if (!(await isAuthenticated())) return Response.json({ error: "non_authentifie" }, { status: 401 });
+  await connection();
+  const probe = Math.min(60, Math.max(0, Number(new URL(req.url).searchParams.get("probe") ?? 0) || 0));
+  if (probe) {
+    const t0 = Date.now();
+    await new Promise((r) => setTimeout(r, probe * 1000));
+    return Response.json({ probe, waitedMs: Date.now() - t0 });
+  }
+  const cfg = dbConfig();
+  const has = (k: string) => Boolean(process.env[k]?.trim());
+  let database: Record<string, unknown>;
+  const t0 = Date.now();
+  try {
+    const [matches, odds, teams, agents, migrations] = await Promise.all([
+      db.match.count(),
+      db.oddsQuote.count(),
+      db.team.count(),
+      db.agent.count(),
+      db.$queryRawUnsafe<{ n: number }[]>(`SELECT COUNT(*) AS n FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`),
+    ]);
+    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0 };
+  } catch (e) {
+    database = { ok: false, error: e instanceof Error ? e.message.slice(0, 300) : String(e) };
+  }
+  return Response.json(
+    {
+      serverless: isServerless(),
+      region: process.env.AWS_REGION ?? null,
+      database: { kind: cfg.remote ? "turso" : "fichier local", ...database },
+      keys: {
+        TURSO_DATABASE_URL: has("TURSO_DATABASE_URL"),
+        TURSO_AUTH_TOKEN: has("TURSO_AUTH_TOKEN"),
+        FOOTBALL_DATA_TOKEN: has("FOOTBALL_DATA_TOKEN"),
+        ODDS_API_KEY: has("ODDS_API_KEY"),
+        GROQ_API_KEY: has("GROQ_API_KEY"),
+        APP_PASSWORD: has("APP_PASSWORD"),
+      },
+    },
+    { headers: { "cache-control": "no-store" } },
+  );
+}

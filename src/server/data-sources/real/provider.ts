@@ -19,6 +19,82 @@ export function realConfig() {
   };
 }
 
+type RealConfig = ReturnType<typeof realConfig>;
+const FD_SOURCE = { source: "football-data.org", retryAfterHeader: "x-requestcounter-reset" } as const;
+
+/** Calendrier et résultats d'une tranche de dates, toutes compétitions suivies (une requête). */
+export async function fetchMatchesChunk(cfg: RealConfig, chunk: { from: string; to: string }, opts: { noWait?: boolean } = {}) {
+  const url = `${FD_BASE}/matches?competitions=${cfg.competitions.join(",")}&dateFrom=${chunk.from}&dateTo=${chunk.to}`;
+  const { data, headers } = await getJson<{ matches: FdMatch[] }>(url, { headers: { "X-Auth-Token": cfg.fdToken! }, ...FD_SOURCE, noWait: opts.noWait });
+  const competitions = new Map<string, ProviderCompetition>();
+  const teams = new Map<string, ProviderTeam>();
+  const matches = new Map<string, Omit<ProviderMatch, "odds">>();
+  const raws = new Map<string, FdMatch>();
+  for (const raw of data.matches ?? []) {
+    const conv = fdMatch(raw);
+    if (!conv) continue;
+    competitions.set(conv.competition.ref, conv.competition);
+    for (const t of conv.teams) teams.set(t.ref, t);
+    matches.set(conv.match.ref, conv.match);
+    raws.set(conv.match.ref, raw);
+  }
+  return { competitions, teams, matches, raws, headers };
+}
+
+/** Classement d'une compétition (une requête). */
+export async function fetchStandingsPart(cfg: RealConfig, code: string, opts: { noWait?: boolean } = {}) {
+  const { data, headers } = await getJson<FdStandings>(`${FD_BASE}/competitions/${code}/standings`, { headers: { "X-Auth-Token": cfg.fdToken! }, ...FD_SOURCE, noWait: opts.noWait });
+  const country = data.area?.name ?? null;
+  const competition: ProviderCompetition = { ref: fdCompRef(code), name: data.competition.name, country };
+  const teams = new Map<string, ProviderTeam>();
+  const standings: NonNullable<ProviderSnapshot["standings"]> = [];
+  for (const table of data.standings.filter((s) => s.type === "TOTAL")) {
+    for (const row of table.table) {
+      const t = fdTeam(row.team, country);
+      if (!t || teams.has(t.ref)) continue;
+      teams.set(t.ref, t);
+      standings.push({
+        competitionRef: fdCompRef(code),
+        teamRef: fdTeamRef(row.team.id!),
+        position: row.position,
+        played: row.playedGames,
+        won: row.won,
+        draw: row.draw,
+        lost: row.lost,
+        goalsFor: row.goalsFor,
+        goalsAgainst: row.goalsAgainst,
+        points: row.points,
+        form: row.form ?? null,
+      });
+    }
+  }
+  return { competition, teams, standings, headers };
+}
+
+/** Cotes d'une compétition, appariées aux matchs à venir fournis (une requête The Odds API). */
+export async function fetchOddsPart(cfg: RealConfig, code: string, candidates: Candidate[], opts: { noWait?: boolean } = {}) {
+  const sport = SPORT_KEYS[code];
+  const odds = new Map<string, NonNullable<ProviderMatch["odds"]>>();
+  if (!sport || !candidates.length || !cfg.oddsKey) return { odds, matched: 0, unmatched: 0, remaining: null as string | null };
+  const url = `${ODDS_BASE}/sports/${sport}/odds?apiKey=${encodeURIComponent(cfg.oddsKey)}&regions=${cfg.oddsRegions}&markets=h2h,totals&oddsFormat=decimal&dateFormat=iso`;
+  const { data, headers: h } = await getJson<OddsEvent[]>(url, { source: "The Odds API", noWait: opts.noWait });
+  let matched = 0;
+  let unmatched = 0;
+  for (const ev of data) {
+    const key = matchEvent({ home: ev.home_team, away: ev.away_team, kickoff: new Date(ev.commence_time) }, candidates);
+    if (!key) {
+      unmatched++;
+      continue;
+    }
+    const q = aggregateOdds(ev);
+    if (q.length) {
+      odds.set(key, q);
+      matched++;
+    }
+  }
+  return { odds, matched, unmatched, remaining: h.get("x-requests-remaining") };
+}
+
 /**
  * Fournisseur RÉEL : football-data.org (calendrier, scores, classements) + The Odds API (cotes).
  * Les clés restent côté serveur (.env), elles ne sont jamais envoyées au navigateur.
@@ -35,7 +111,6 @@ export const realProvider: FootballDataProvider = {
   async fetchSnapshot(window, now, ctx?: FetchContext): Promise<ProviderSnapshot> {
     const cfg = realConfig();
     if (!cfg.fdToken) throw new SourceError("Clé football-data.org manquante : renseignez FOOTBALL_DATA_TOKEN dans le fichier .env.");
-    const headers = { "X-Auth-Token": cfg.fdToken };
     const notes: string[] = [];
 
     const competitions = new Map<string, ProviderCompetition>();
@@ -47,16 +122,13 @@ export const realProvider: FootballDataProvider = {
     // 1) Calendrier et résultats
     const from = new Date(Math.min(window.from.getTime(), now.getTime() - cfg.pastDays * 86400_000));
     for (const chunk of dateChunks(from, window.to)) {
-      const url = `${FD_BASE}/matches?competitions=${cfg.competitions.join(",")}&dateFrom=${chunk.from}&dateTo=${chunk.to}`;
-      const { data } = await getJson<{ matches: FdMatch[] }>(url, { headers, source: "football-data.org", retryAfterHeader: "x-requestcounter-reset" });
-      for (const raw of data.matches ?? []) {
-        const conv = fdMatch(raw);
-        if (!conv) continue;
-        competitions.set(conv.competition.ref, conv.competition);
-        for (const t of conv.teams) teams.set(t.ref, t);
-        matches.set(conv.match.ref, conv.match);
-        compOfMatch.set(conv.match.ref, raw.competition.code);
-        fdTeamsOfMatch.set(conv.match.ref, raw);
+      const part = await fetchMatchesChunk(cfg, chunk);
+      for (const [k, v] of part.competitions) competitions.set(k, v);
+      for (const [k, v] of part.teams) teams.set(k, v);
+      for (const [k, v] of part.matches) matches.set(k, v);
+      for (const [k, raw] of part.raws) {
+        compOfMatch.set(k, raw.competition.code);
+        fdTeamsOfMatch.set(k, raw);
       }
     }
 
@@ -64,31 +136,10 @@ export const realProvider: FootballDataProvider = {
     const standings: NonNullable<ProviderSnapshot["standings"]> = [];
     for (const code of cfg.competitions) {
       try {
-        const { data } = await getJson<FdStandings>(`${FD_BASE}/competitions/${code}/standings`, { headers, source: "football-data.org", retryAfterHeader: "x-requestcounter-reset" });
-        const country = data.area?.name ?? null;
-        competitions.set(fdCompRef(code), competitions.get(fdCompRef(code)) ?? { ref: fdCompRef(code), name: data.competition.name, country });
-        const seen = new Set<string>();
-        for (const table of data.standings.filter((s) => s.type === "TOTAL")) {
-          for (const row of table.table) {
-            const t = fdTeam(row.team, country);
-            if (!t || seen.has(t.ref)) continue;
-            seen.add(t.ref);
-            if (!teams.has(t.ref)) teams.set(t.ref, t);
-            standings.push({
-              competitionRef: fdCompRef(code),
-              teamRef: fdTeamRef(row.team.id!),
-              position: row.position,
-              played: row.playedGames,
-              won: row.won,
-              draw: row.draw,
-              lost: row.lost,
-              goalsFor: row.goalsFor,
-              goalsAgainst: row.goalsAgainst,
-              points: row.points,
-              form: row.form ?? null,
-            });
-          }
-        }
+        const part = await fetchStandingsPart(cfg, code);
+        competitions.set(part.competition.ref, competitions.get(part.competition.ref) ?? part.competition);
+        for (const [k, t] of part.teams) if (!teams.has(k)) teams.set(k, t);
+        standings.push(...part.standings);
       } catch (e) {
         notes.push(`Classement ${code} indisponible : ${e instanceof Error ? e.message : e}`);
       }
@@ -108,8 +159,7 @@ export const realProvider: FootballDataProvider = {
       let unmatched = 0;
       let remaining: string | null = null;
       for (const code of cfg.competitions) {
-        const sport = SPORT_KEYS[code];
-        if (!sport) continue;
+        if (!SPORT_KEYS[code]) continue;
         const candidates: Candidate[] = [...matches.values()]
           .filter((m) => compOfMatch.get(m.ref) === code && m.status === "SCHEDULED")
           .map((m) => {
@@ -118,21 +168,11 @@ export const realProvider: FootballDataProvider = {
           });
         if (!candidates.length) continue;
         try {
-          const url = `${ODDS_BASE}/sports/${sport}/odds?apiKey=${encodeURIComponent(cfg.oddsKey)}&regions=${cfg.oddsRegions}&markets=h2h,totals&oddsFormat=decimal&dateFormat=iso`;
-          const { data, headers: h } = await getJson<OddsEvent[]>(url, { source: "The Odds API" });
-          remaining = h.get("x-requests-remaining") ?? remaining;
-          for (const ev of data) {
-            const key = matchEvent({ home: ev.home_team, away: ev.away_team, kickoff: new Date(ev.commence_time) }, candidates);
-            if (!key) {
-              unmatched++;
-              continue;
-            }
-            const q = aggregateOdds(ev);
-            if (q.length) {
-              odds.set(key, q);
-              matched++;
-            }
-          }
+          const part = await fetchOddsPart(cfg, code, candidates);
+          for (const [k, q] of part.odds) odds.set(k, q);
+          matched += part.matched;
+          unmatched += part.unmatched;
+          remaining = part.remaining ?? remaining;
         } catch (e) {
           notes.push(`Cotes ${code} indisponibles : ${e instanceof Error ? e.message : e}`);
         }

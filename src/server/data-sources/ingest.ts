@@ -2,6 +2,8 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { FootballDataProvider, FetchWindow } from "./types";
 import { ProviderSnapshotSchema } from "@/server/validation/provider";
 import { settleFromResults } from "./settle";
+import type { ProviderSnapshot } from "@/server/validation/provider";
+import { deleteInStatements, insertStatements, runStatements, updateInStatements, upsertStatements, type Statement } from "./bulk";
 
 /**
  * Récupère un instantané chez un fournisseur, le valide avec Zod, puis
@@ -24,74 +26,10 @@ export async function ingestFromProvider(
       throw new Error(`Données du fournisseur invalides : ${parsed.error.issues.slice(0, 3).map((i) => i.message).join(" ; ")}`);
     }
     const snap = parsed.data;
-    const src = provider.info.id;
-    const isDemo = provider.info.isFictional;
-    const id = (ref: string) => `${src}:${ref}`;
-    const fetchedAt = now;
-
-    await db.$transaction(async (tx) => {
-      for (const c of snap.competitions) {
-        const data = { source: src, sourceRef: c.ref, name: c.name, country: c.country, isDemo, fetchedAt };
-        await tx.competition.upsert({ where: { id: id(c.ref) }, create: { id: id(c.ref), ...data }, update: data });
-      }
-      for (const t of snap.teams) {
-        const data = { source: src, sourceRef: t.ref, name: t.name, shortName: t.shortName, country: t.country, aliases: t.aliases?.length ? [...new Set(t.aliases)].join("|") : undefined, crestUrl: t.crest ?? undefined, isDemo, fetchedAt };
-        await tx.team.upsert({ where: { id: id(t.ref) }, create: { id: id(t.ref), ...data }, update: data });
-      }
-      for (const m of snap.matches) {
-        const matchId = id(m.ref);
-        const data = {
-          source: src,
-          sourceRef: m.ref,
-          competitionId: id(m.competitionRef),
-          homeTeamId: id(m.homeTeamRef),
-          awayTeamId: id(m.awayTeamRef),
-          kickoff: m.kickoff,
-          status: m.status,
-          round: m.round,
-          venue: m.venue,
-          homeScore: m.homeScore,
-          awayScore: m.awayScore,
-          livePhase: m.live?.phase ?? null,
-          minute: m.live?.minute ?? null,
-          injuryTime: m.live?.injuryTime ?? null,
-          htHome: m.live?.htHome ?? null,
-          htAway: m.live?.htAway ?? null,
-          sourceUpdatedAt: m.live?.sourceUpdatedAt ?? null,
-          isDemo,
-          fetchedAt,
-        };
-        await tx.match.upsert({ where: { id: matchId }, create: { id: matchId, ...data }, update: data });
-        // Les détails sont remplacés en bloc : l'instantané le plus récent fait foi.
-        await tx.matchStat.deleteMany({ where: { matchId } });
-        await tx.matchEvent.deleteMany({ where: { matchId } });
-        await tx.lineupPlayer.deleteMany({ where: { matchId } });
-        if (m.odds !== null) await tx.oddsQuote.deleteMany({ where: { matchId } });
-        if (m.stats.length) await tx.matchStat.createMany({ data: m.stats.map((s) => ({ ...s, matchId })) });
-        if (m.events.length) await tx.matchEvent.createMany({ data: m.events.map((e) => ({ ...e, matchId })) });
-        if (m.lineups.length) await tx.lineupPlayer.createMany({ data: m.lineups.map((p) => ({ ...p, matchId })) });
-        if (m.odds?.length) {
-          await tx.oddsQuote.createMany({
-            data: m.odds.map((o) => ({ ...o, avgPrice: o.avgPrice ?? null, books: o.books ?? null, matchId, isDemo, fetchedAt })),
-          });
-        }
-        if (m.odds !== null) await tx.match.update({ where: { id: matchId }, data: { oddsFetchedAt: fetchedAt } });
-      }
-      for (const st of snap.standings ?? []) {
-        const { competitionRef, teamRef, ...rest } = st;
-        const competitionId = id(competitionRef);
-        const teamId = id(teamRef);
-        const data = { ...rest, source: src, fetchedAt };
-        await tx.standing.upsert({
-          where: { competitionId_teamId: { competitionId, teamId } },
-          create: { competitionId, teamId, ...data },
-          update: data,
-        });
-      }
-    });
+    await writeSnapshot(db, snap, { source: provider.info.id, isDemo: provider.info.isFictional, fetchedAt: now });
 
     // Règlement automatique des sélections en attente à partir des scores finaux réels
-    const settled = isDemo ? 0 : await settleFromResults(db);
+    const settled = provider.info.isFictional ? 0 : await settleFromResults(db);
 
     if (log) await db.syncLog.update({
       where: { id: log.id },
@@ -108,4 +46,126 @@ export async function ingestFromProvider(
 /** Fenêtre par défaut : 14 jours passés, 7 jours à venir. */
 export function defaultWindow(now = new Date()): FetchWindow {
   return { from: new Date(now.getTime() - 14 * 86400_000), to: new Date(now.getTime() + 7 * 86400_000) };
+}
+
+/**
+ * Enregistre un instantané (complet ou partiel) en quelques requêtes groupées, dans une transaction.
+ * Les cotes d'un match ne sont remplacées que si l'instantané en apporte (odds ≠ null) ;
+ * statistiques, évènements et compositions seulement s'ils sont fournis.
+ */
+export async function writeSnapshot(db: PrismaClient, snap: ProviderSnapshot, meta: { source: string; isDemo: boolean; fetchedAt: Date }) {
+  const { source: src, isDemo, fetchedAt } = meta;
+  const id = (ref: string) => `${src}:${ref}`;
+  const st: Statement[] = [];
+
+  st.push(...upsertStatements("Competition", snap.competitions.map((c) => ({ id: id(c.ref), source: src, sourceRef: c.ref, name: c.name, country: c.country ?? null, isDemo, fetchedAt })), ["id"]));
+  st.push(
+    ...upsertStatements(
+      "Team",
+      snap.teams.map((t) => ({
+        id: id(t.ref),
+        source: src,
+        sourceRef: t.ref,
+        name: t.name,
+        shortName: t.shortName,
+        country: t.country ?? null,
+        aliases: t.aliases?.length ? [...new Set(t.aliases)].join("|") : null,
+        crestUrl: t.crest ?? null,
+        isDemo,
+        fetchedAt,
+      })),
+      ["id"],
+      { keepIfNull: ["aliases", "crestUrl"] },
+    ),
+  );
+  st.push(
+    ...upsertStatements(
+      "Match",
+      snap.matches.map((m) => ({
+        id: id(m.ref),
+        source: src,
+        sourceRef: m.ref,
+        competitionId: id(m.competitionRef),
+        homeTeamId: id(m.homeTeamRef),
+        awayTeamId: id(m.awayTeamRef),
+        kickoff: m.kickoff,
+        status: m.status,
+        round: m.round ?? null,
+        venue: m.venue ?? null,
+        homeScore: m.homeScore ?? null,
+        awayScore: m.awayScore ?? null,
+        livePhase: m.live?.phase ?? null,
+        minute: m.live?.minute ?? null,
+        injuryTime: m.live?.injuryTime ?? null,
+        htHome: m.live?.htHome ?? null,
+        htAway: m.live?.htAway ?? null,
+        sourceUpdatedAt: m.live?.sourceUpdatedAt ?? null,
+        isDemo,
+        fetchedAt,
+      })),
+      ["id"],
+    ),
+  );
+
+  // Détails fournis : l'instantané le plus récent fait foi.
+  for (const [table, key] of [["MatchStat", "stats"], ["MatchEvent", "events"], ["LineupPlayer", "lineups"]] as const) {
+    const withDetails = snap.matches.filter((m) => m[key].length);
+    if (!withDetails.length) continue;
+    st.push(...deleteInStatements(table, "matchId", withDetails.map((m) => id(m.ref))));
+    st.push(...insertStatements(table, withDetails.flatMap((m) => (m[key] as SqlLike[]).map((row) => ({ ...row, matchId: id(m.ref) })))));
+  }
+
+  const withOdds = snap.matches.filter((m) => m.odds !== null);
+  if (withOdds.length) st.push(...oddsStatements(withOdds.map((m) => ({ matchId: id(m.ref), odds: m.odds ?? [] })), { isDemo, fetchedAt }));
+
+  st.push(
+    ...upsertStatements(
+      "Standing",
+      (snap.standings ?? []).map(({ competitionRef, teamRef, ...rest }) => ({
+        competitionId: id(competitionRef),
+        teamId: id(teamRef),
+        position: rest.position,
+        played: rest.played,
+        won: rest.won,
+        draw: rest.draw,
+        lost: rest.lost,
+        goalsFor: rest.goalsFor,
+        goalsAgainst: rest.goalsAgainst,
+        points: rest.points,
+        form: rest.form ?? null,
+        source: src,
+        fetchedAt,
+      })),
+      ["competitionId", "teamId"],
+    ),
+  );
+
+  await runStatements(db, st);
+}
+
+type SqlLike = Record<string, string | number | boolean | Date | null | undefined>;
+
+/** Remplace les cotes de chaque match (liste vide = plus de cote) et date leur récupération. */
+export function oddsStatements(items: { matchId: string; odds: NonNullable<ProviderSnapshot["matches"][number]["odds"]> }[], meta: { isDemo: boolean; fetchedAt: Date }): Statement[] {
+  const ids = items.map((i) => i.matchId);
+  return [
+    ...deleteInStatements("OddsQuote", "matchId", ids),
+    ...insertStatements(
+      "OddsQuote",
+      items.flatMap((i) =>
+        i.odds.map((o) => ({
+          matchId: i.matchId,
+          market: o.market,
+          selection: o.selection,
+          price: o.price,
+          bookmaker: o.bookmaker,
+          avgPrice: o.avgPrice ?? null,
+          books: o.books ?? null,
+          isDemo: meta.isDemo,
+          fetchedAt: meta.fetchedAt,
+        })),
+      ),
+    ),
+    ...updateInStatements("Match", { oddsFetchedAt: meta.fetchedAt }, "id", ids),
+  ];
 }

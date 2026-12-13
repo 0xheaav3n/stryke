@@ -4,13 +4,14 @@
  * Relançable : `npm run db:seed` (ne touche ni aux matchs réels, ni aux paris, ni aux articles collectés).
  */
 import "dotenv/config";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { purgeDemo } from "../src/server/data-sources/purge-demo";
 import { AGENTS } from "../src/server/agents/definitions";
 import { DEFAULT_INITIAL_CAPITAL } from "../src/lib/config";
+import { dbConfig } from "../src/server/db-url";
 
-const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL ?? "file:./prisma/dev.db" }) });
+const db = new PrismaClient({ adapter: new PrismaLibSql(dbConfig()) });
 
 async function main() {
   await db.bankrollSettings.upsert({ where: { id: 1 }, create: { id: 1, initialCapital: DEFAULT_INITIAL_CAPITAL }, update: {} });

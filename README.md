@@ -30,6 +30,21 @@ Sur iPhone (même réseau Wi-Fi) : `npm run dev -- -H 0.0.0.0`, puis ouvrir `htt
 
 Version optimisée : `npm run build` puis `npm start`.
 
+## En ligne gratuitement (Netlify + Turso)
+
+Stryke peut tourner sur Netlify (offre gratuite) avec une base Turso (offre gratuite) :
+
+1. Turso : créer une base, copier son URL (`libsql://…`) et créer un jeton.
+2. Netlify : importer le dépôt GitHub, puis dans *Site configuration → Environment variables* ajouter
+   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `FOOTBALL_DATA_TOKEN`, `ODDS_API_KEY` (et éventuellement `APP_PASSWORD`).
+3. Déployer : le build crée et met à jour les tables Turso automatiquement (`scripts/db-prepare.mjs`).
+4. Ouvrir le site, se connecter, puis **Match Center → Synchroniser**.
+
+Netlify coupe les requêtes longues : la synchronisation avance donc par petites étapes (une requête externe chacune),
+avec une barre de progression et les pauses imposées par la limite de football-data.org (10 requêtes/min).
+Sans `TURSO_DATABASE_URL`, l'application utilise le fichier SQLite local comme avant.
+Diagnostic (connecté) : `/api/health` indique la base utilisée et les clés présentes, jamais leurs valeurs.
+
 ## Accès
 
 L'application est protégée par un code d'accès. Un code est intégré à l'application (seule son empreinte SHA-256 figure dans le code, jamais le code en clair) ; `APP_PASSWORD` dans `.env` le remplace si vous voulez en changer. Toutes les pages, API et actions le vérifient ; la session tient 30 jours dans un cookie signé `httpOnly` qui ne contient pas le code. Changer `APP_PASSWORD` déconnecte tous les appareils. Après 5 essais incorrects, 30 s d'attente.
