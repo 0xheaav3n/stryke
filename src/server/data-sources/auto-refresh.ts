@@ -14,7 +14,7 @@ import { followedMatchWhere } from "@/server/services/scope";
  * Chaque appel (« tick ») fait au plus ce qui tient dans un petit budget de temps, une requête externe à la fois :
  *  1. matchs du jour (scores en direct) : toutes les minutes s'il y a un match en cours ou proche, sinon toutes les 15 min ;
  *  2. calendrier, résultats et classements : parcours complet toutes les CALENDAR_REFRESH_HOURS heures (6 h), étape par étape ;
- *  3. cotes : une fois par ODDS_AUTO_HOURS (24 h) par compétition ayant des matchs dans les 3 jours, tant qu'il reste des crédits.
+ *  3. cotes : par compétition ayant des matchs dans les 7 jours, toutes les 24 h (match dans les 3 jours) ou 72 h, tant qu'il reste des crédits.
  * Déclenché par une fonction planifiée Netlify et, en secours, par l'application ouverte.
  * L'état (horaires, étape en cours, verrou) est en base : partagé entre toutes les instances serverless.
  */
@@ -261,14 +261,21 @@ const loadNews = () => import("@/server/news/process").then(async (m) => ({ ...m
 
 /** Compétition dont les cotes sont les plus anciennes, parmi celles qui ont des matchs dans les 3 prochains jours. */
 async function nextOddsCompetition(st: RefreshState, now: Date) {
+  // compétitions avec un match dans les 7 jours (période de l'analyse « 7 jours ») ; cotes rafraîchies toutes les 24 h
+  // quand un match est dans les 3 jours, toutes les 72 h sinon, pour ménager les crédits The Odds API
   const soon = await db.match.groupBy({
     by: ["competitionId"],
-    where: { source: "real", status: "SCHEDULED", kickoff: { gte: now, lte: new Date(now.getTime() + 3 * 86400_000) } },
+    where: { source: "real", status: "SCHEDULED", kickoff: { gte: now, lte: new Date(now.getTime() + 7 * 86400_000) } },
+    _min: { kickoff: true },
   });
-  const ids = new Set(soon.map((s) => s.competitionId));
+  const first = new Map(soon.map((s) => [s.competitionId, s._min.kickoff]));
   const due = realConfig()
-    .competitions.filter((c) => SPORT_KEYS[c] && ids.has(`real:${fdCompRef(c)}`))
-    .filter((c) => age(st.oddsAt[c], now) > ODDS_HOURS * 3600_000)
+    .competitions.filter((c) => SPORT_KEYS[c] && first.has(`real:${fdCompRef(c)}`))
+    .filter((c) => {
+      const next = first.get(`real:${fdCompRef(c)}`)!;
+      const close = next && next.getTime() - now.getTime() <= 3 * 86400_000;
+      return age(st.oddsAt[c], now) > (close ? ODDS_HOURS : ODDS_HOURS * 3) * 3600_000;
+    })
     .sort((a, b) => (st.oddsAt[a] ?? "").localeCompare(st.oddsAt[b] ?? ""));
   return due[0] ?? null;
 }
