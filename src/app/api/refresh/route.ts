@@ -10,5 +10,5 @@ export const maxDuration = 26;
 export async function POST() {
   if (!(await isAuthenticated())) return Response.json({ error: "non_authentifie" }, { status: 401 });
   const r = await refreshTick(10_000);
-  return Response.json({ changed: r.changed, busy: r.busy ?? false }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ changed: r.changed, busy: r.busy ?? false, ran: r.ran, error: r.error ?? null }, { headers: { "cache-control": "no-store" } });
 }
