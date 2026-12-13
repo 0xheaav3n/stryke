@@ -297,6 +297,7 @@ async function runDebateSteps(debateId: string) {
     } catch (e) {
       if (!(e instanceof EngineError) || e instanceof Cancelled || ++failStreak >= 3) throw e;
       skippedTurns++;
+      console.warn(`[lab] débat ${debateId} : intervention ${agentId} (tour ${round}) ignorée — ${e.message}`);
     }
   };
 

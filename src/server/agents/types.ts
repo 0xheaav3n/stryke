@@ -29,11 +29,18 @@ export const LegOutSchema = z.object({
   estimatedProbability: z.number().nullable().optional(),
 });
 
+/** Confiance 0–1 ; un pourcentage (ex. 70) est ramené à 0,70, toute autre valeur devient null. */
+const Confidence = z.preprocess(
+  (v) => (typeof v === "number" && v > 1 && v <= 100 ? v / 100 : v),
+  z.number().min(0).max(1).nullable().optional().catch(null),
+);
+
 /** Intervention d'un agent. */
 export const TurnOutSchema = z.object({
   message: SpokenMessage,
-  replyTo: z.union([AgentEnum, z.literal("NONE")]).optional().default("NONE"),
-  confidence: z.number().min(0).max(1).nullable().optional(),
+  // Champs secondaires tolérants : une valeur hors norme ne doit pas faire jeter toute l'intervention.
+  replyTo: z.union([AgentEnum, z.literal("NONE")]).optional().default("NONE").catch("NONE"),
+  confidence: Confidence,
   propose: z.boolean().optional().default(false),
   legs: z.array(LegOutSchema).optional().default([]),
   rationale: z.string().optional().default(""),
