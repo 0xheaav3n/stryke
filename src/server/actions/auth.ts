@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { authConfigured, createSessionToken, passwordMatches, SESSION_COOKIE, SESSION_DAYS } from "@/server/auth/session";
+import { createSessionToken, passwordMatches, SESSION_COOKIE, SESSION_DAYS } from "@/server/auth/session";
 
 export interface LoginState {
   error: string | null;
@@ -18,7 +18,6 @@ const safeNext = (v: FormDataEntryValue | null) => {
 };
 
 export async function loginAction(_: LoginState, form: FormData): Promise<LoginState> {
-  if (!authConfigured()) return { error: "Code d'accès non configuré sur le serveur (APP_PASSWORD dans .env)." };
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "local";
   const now = Date.now();

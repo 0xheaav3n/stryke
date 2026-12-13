@@ -20,14 +20,26 @@ describe("session", () => {
     vi.stubEnv("APP_PASSWORD", "nouveau");
     expect(verifySessionToken(t)).toBe(false);
   });
-  it("sans mot de passe configuré, personne n'entre", () => {
+  it("sans APP_PASSWORD, le code intégré s'applique (et un code vide ou faux est refusé)", () => {
     vi.stubEnv("APP_PASSWORD", "");
     expect(passwordMatches("")).toBe(false);
-    expect(verifySessionToken(createSessionToken())).toBe(false);
+    expect(passwordMatches("code-de-test")).toBe(false);
+    expect(verifySessionToken(createSessionToken())).toBe(true);
   });
   it("comparaison du mot de passe", () => {
     vi.stubEnv("APP_PASSWORD", "code-de-test");
     expect(passwordMatches("code-de-test")).toBe(true);
     expect(passwordMatches("code-de-tes")).toBe(false);
+  });
+});
+
+describe("passwordMatches · saisie au clavier", () => {
+  it("ignore les espaces de début et de fin", async () => {
+    const { passwordMatches } = await import("./session");
+    const prev = process.env.APP_PASSWORD;
+    process.env.APP_PASSWORD = "code-de-test";
+    expect(passwordMatches(" code-de-test ")).toBe(true);
+    expect(passwordMatches("Code-de-test")).toBe(false);
+    process.env.APP_PASSWORD = prev;
   });
 });

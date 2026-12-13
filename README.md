@@ -32,7 +32,7 @@ Version optimisée : `npm run build` puis `npm start`.
 
 ## Accès
 
-L'application est protégée par un code d'accès (`APP_PASSWORD` dans `.env`, jamais versionné). Toutes les pages, API et actions le vérifient ; la session tient 30 jours dans un cookie signé `httpOnly` qui ne contient pas le code. Changer `APP_PASSWORD` déconnecte tous les appareils. Après 5 essais incorrects, 30 s d'attente. Sans `APP_PASSWORD`, personne ne peut entrer.
+L'application est protégée par un code d'accès. Un code est intégré à l'application (seule son empreinte SHA-256 figure dans le code, jamais le code en clair) ; `APP_PASSWORD` dans `.env` le remplace si vous voulez en changer. Toutes les pages, API et actions le vérifient ; la session tient 30 jours dans un cookie signé `httpOnly` qui ne contient pas le code. Changer `APP_PASSWORD` déconnecte tous les appareils. Après 5 essais incorrects, 30 s d'attente.
 
 ## Direct (temps réel)
 
