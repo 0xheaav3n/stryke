@@ -8,7 +8,8 @@ import { dateChunks, fdCompRef } from "./football-data";
 import { SPORT_KEYS } from "./odds-api";
 import type { Candidate } from "./names";
 import { RateLimitError, SourceError } from "./http";
-import { fetchMatchesChunk, fetchOddsPart, fetchStandingsPart, realConfig } from "./provider";
+import { fetchAfDay, fetchMatchesChunk, fetchOddsPart, fetchStandingsPart, realConfig } from "./provider";
+import type { KnownTeam } from "./api-football";
 
 /**
  * Synchronisation découpée en étapes courtes (une requête externe chacune), pilotée par le navigateur.
@@ -19,10 +20,12 @@ import { fetchMatchesChunk, fetchOddsPart, fetchStandingsPart, realConfig } from
 export type SyncStep =
   | { kind: "matches"; from: string; to: string }
   | { kind: "standings"; code: string }
-  | { kind: "odds"; code: string };
+  | { kind: "odds"; code: string }
+  /** API-Football : tous les matchs d'une date (Ligue 2, Europa League) ; seulement en mise à jour automatique */
+  | { kind: "af-day"; date: string };
 
 export type StepResult =
-  | { ok: true; matches: number; note?: string; /** pause avant l'étape suivante (limite de débit) */ cooldown?: number; /** crédits The Odds API restants */ oddsRemaining?: number }
+  | { ok: true; matches: number; note?: string; /** requêtes API-Football restantes aujourd'hui */ afRemaining?: number | null; /** pause avant l'étape suivante (limite de débit) */ cooldown?: number; /** crédits The Odds API restants */ oddsRemaining?: number }
   | { ok: false; error: string; /** réessayer la même étape après ce délai */ retryAfter?: number };
 
 const SRC = "real";
@@ -88,6 +91,22 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
       } as ProviderSnapshot);
       await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
       return { ok: true, matches: snap.matches.length, cooldown: cooldownFrom(part.headers) };
+    }
+
+    if (step.kind === "af-day") {
+      if (!cfg.afKey) throw new SourceError("Clé API-Football manquante : renseignez API_FOOTBALL_KEY.");
+      // clubs suivis par football-data (championnats) : candidats au rattachement des équipes de coupe d'Europe
+      const rows = await db.team.findMany({ where: { source: SRC, sourceRef: { startsWith: "fd-t-" } }, select: { sourceRef: true, name: true, shortName: true, country: true, aliases: true, crestUrl: true } });
+      const known: KnownTeam[] = rows.map((t) => ({ ref: t.sourceRef, name: t.name, shortName: t.shortName, country: t.country, aliases: t.aliases?.split("|") ?? [], crest: t.crestUrl }));
+      const part = await fetchAfDay(cfg, step.date, known);
+      const snap = validated({
+        competitions: [...part.competitions.values()],
+        teams: [...part.teams.values()],
+        matches: [...part.matches.values()].map((m) => ({ ...m, odds: null })),
+        standings: [],
+      } as ProviderSnapshot);
+      await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
+      return { ok: true, matches: snap.matches.length, afRemaining: part.remaining };
     }
 
     if (step.kind === "standings") {

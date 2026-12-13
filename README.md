@@ -16,7 +16,7 @@ Prérequis : [Node.js 22 LTS](https://nodejs.org), deux clés gratuites et Ollam
    npm install
    copy .env.example .env   # Windows (macOS/Linux : cp .env.example .env)
    ```
-   Dans `.env`, renseigner `FOOTBALL_DATA_TOKEN` et `ODDS_API_KEY`. Les clés restent sur le serveur local, jamais dans le navigateur.
+   Dans `.env`, renseigner `FOOTBALL_DATA_TOKEN` et `ODDS_API_KEY` (et, pour la Ligue 2 et l'Europa League, `API_FOOTBALL_KEY` : offre gratuite API-Football, 100 requêtes/jour, limitée à hier/aujourd'hui/demain, sans classement). Les clés restent sur le serveur local, jamais dans le navigateur.
 3. **IA locale** : installer <https://ollama.com/download>, puis `ollama pull qwen2.5:7b`
    (carte graphique de 12 Go ou plus : `qwen2.5:14b`, et mettre à jour `OLLAMA_MODEL`).
 4. **Lancer** :
@@ -36,7 +36,7 @@ Stryke peut tourner sur Netlify (offre gratuite) avec une base Turso (offre grat
 
 1. Turso : créer une base, copier son URL (`libsql://…`) et créer un jeton.
 2. Netlify : importer le dépôt GitHub, puis dans *Site configuration → Environment variables* ajouter
-   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `FOOTBALL_DATA_TOKEN`, `ODDS_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` (relais Google Gemini, facultatif) (et éventuellement `APP_PASSWORD`).
+   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `FOOTBALL_DATA_TOKEN`, `ODDS_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY` (relais Google Gemini, facultatif), `API_FOOTBALL_KEY` (Ligue 2 et Europa League, facultatif) (et éventuellement `APP_PASSWORD`).
 3. Déployer : le build crée et met à jour les tables Turso automatiquement (`scripts/db-prepare.mjs`).
 4. Ouvrir le site, se connecter, puis **Match Center → Synchroniser**.
 

@@ -2,18 +2,19 @@ import "server-only";
 import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID } from "./registry";
 import { planSync, runSyncStep, finishSync, type SyncStep } from "./real/steps";
-import { realConfig } from "./real/provider";
+import { followedCodes, realConfig } from "./real/provider";
 import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
 import { BANKROLL_TAG, LAB_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
 import { isServerless } from "@/server/runtime";
-import { followedMatchWhere } from "@/server/services/scope";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
  * Chaque appel (« tick ») fait au plus ce qui tient dans un petit budget de temps, une requête externe à la fois :
  *  1. matchs du jour (scores en direct) : toutes les minutes s'il y a un match en cours ou proche, sinon toutes les 15 min ;
  *  2. calendrier, résultats et classements : parcours complet toutes les CALENDAR_REFRESH_HOURS heures (6 h), étape par étape ;
+ *  2 bis. Ligue 2 et Europa League (API-Football, 100 requêtes/jour, seulement hier/aujourd'hui/demain) :
+ *     aujourd'hui toutes les 5 min autour des matchs (3 h sinon), demain toutes les 6 h, hier toutes les 12 h ;
  *  3. cotes : par compétition ayant des matchs dans les 7 jours, toutes les 24 h (match dans les 3 jours) ou 72 h, tant qu'il reste des crédits.
  * Déclenché par une fonction planifiée Netlify et, en secours, par l'application ouverte.
  * L'état (horaires, étape en cours, verrou) est en base : partagé entre toutes les instances serverless.
@@ -37,6 +38,16 @@ interface CalendarState {
   matches: number;
 }
 
+interface AfState {
+  /** jour UTC du compteur (le quota API-Football repart à 0 h UTC) */
+  day: string;
+  used: number;
+  remaining: number | null;
+  /** dernière récupération par date demandée */
+  at: Record<string, string>;
+  coolUntil: string | null;
+}
+
 interface RefreshState {
   liveAt: string | null;
   fdCoolUntil: string | null;
@@ -46,6 +57,41 @@ interface RefreshState {
   lastError: string | null;
   newsInitAt?: string | null;
   newsReassessAt?: string | null;
+  af?: AfState;
+}
+
+const AF_DAILY_MAX = Number(process.env.API_FOOTBALL_DAILY_MAX || 90);
+const AF_HOT_MS = 5 * 60_000;
+
+/**
+ * Prochaine date à demander à API-Football, ou null. `hot` : un match suivi via API-Football est en cours ou imminent.
+ * Le compteur du jour garde une marge sous les 100 requêtes ; à court de requêtes, le direct ralentit (15 min).
+ */
+async function nextAfDay(st: RefreshState, now: Date): Promise<{ date: string; hot: boolean } | null> {
+  const cfg = realConfig();
+  if (!cfg.afKey || !cfg.afLeagues.length) return null;
+  const today = day(now);
+  if (!st.af || st.af.day !== today) st.af = { day: today, used: 0, remaining: null, at: st.af?.at ?? {}, coolUntil: null };
+  const af = st.af;
+  if (age(af.coolUntil, now) < 0) return null;
+  const left = Math.min(AF_DAILY_MAX - af.used, af.remaining ?? Infinity);
+  if (left <= 3) return null;
+  const refs = cfg.afLeagues.map((l) => fdCompRef(l.code));
+  const hot =
+    (await db.match.count({
+      where: {
+        source: "real",
+        competition: { sourceRef: { in: refs } },
+        OR: [{ status: "LIVE" }, { status: "SCHEDULED", kickoff: { gte: new Date(now.getTime() - 3 * 3600_000), lte: new Date(now.getTime() + 15 * 60_000) } }],
+      },
+    })) > 0;
+  const yesterday = day(new Date(now.getTime() - 86400_000));
+  const tomorrow = day(new Date(now.getTime() + 86400_000));
+  if (hot && age(af.at[today], now) > (left > 30 ? AF_HOT_MS : 3 * AF_HOT_MS)) return { date: today, hot };
+  if (age(af.at[today], now) > 3 * 3600_000) return { date: today, hot };
+  if (age(af.at[tomorrow], now) > 6 * 3600_000) return { date: tomorrow, hot };
+  if (age(af.at[yesterday], now) > 12 * 3600_000) return { date: yesterday, hot };
+  return null;
 }
 
 const KEY = "auto-refresh";
@@ -83,7 +129,8 @@ async function liveIsHot(now: Date) {
   const n = await db.match.count({
     where: {
       source: ACTIVE_PROVIDER_ID,
-      ...followedMatchWhere(),
+      // compétitions football-data seulement : Ligue 2 et Europa League ont leur propre direct (API-Football)
+      competition: { sourceRef: { in: realConfig().competitions.map(fdCompRef) } },
       OR: [{ status: "LIVE" }, { status: "SCHEDULED", kickoff: { gte: new Date(now.getTime() - 3 * 3600_000), lte: new Date(now.getTime() + 15 * 60_000) } }],
     },
   });
@@ -113,10 +160,14 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
       const fdReady = age(st.fdCoolUntil, now) >= 0;
       let step: SyncStep | null = null;
       let label = "";
+      const af = await nextAfDay(st, now);
 
       if (fdReady && age(st.liveAt, now) > ((await liveIsHot(now)) ? LIVE_HOT_MS : LIVE_CALM_MS)) {
         step = { kind: "matches", from: day(new Date(now.getTime() - 86400_000)), to: day(now) };
         label = "live";
+      } else if (af?.hot) {
+        step = { kind: "af-day", date: af.date };
+        label = "af";
       } else if (fdReady) {
         if (!st.calendar || st.calendar.v !== CAL_VERSION || (st.calendar.completedAt && age(st.calendar.completedAt, now) > CAL_HOURS * 3600_000)) {
           const plan = await planSync(db, now);
@@ -128,6 +179,10 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
           step = st.calendar.steps[st.calendar.idx]!;
           label = "calendar";
         }
+      }
+      if (!step && af) {
+        step = { kind: "af-day", date: af.date };
+        label = "af";
       }
       if (!step && cfg.oddsKey && (st.oddsRemaining === null || st.oddsRemaining > ODDS_MIN_CREDITS)) {
         const code = await nextOddsCompetition(st, now);
@@ -150,7 +205,25 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
       }
 
       const r = await runSyncStep(db, step, now);
-      ran.push(`${label}:${step.kind}${"code" in step ? `:${step.code}` : ""}`);
+      ran.push(`${label}:${step.kind}${"code" in step ? `:${step.code}` : "date" in step ? `:${step.date}` : ""}`);
+      if (label === "af") {
+        // API-Football : compteur et pauses à part (n'affecte pas football-data.org)
+        const a = st.af!;
+        a.used++;
+        a.at[(step as { date: string }).date] = now.toISOString();
+        for (const k of Object.keys(a.at)) if (age(a.at[k], now) > 3 * 86400_000) delete a.at[k];
+        if (r.ok) {
+          if (r.afRemaining != null) a.remaining = r.afRemaining;
+          changed = true;
+          if ((step as { date: string }).date === day(now)) await finishSync(db); // règle les sélections des matchs terminés
+        } else {
+          st.lastError = r.error;
+          if (r.retryAfter) a.coolUntil = new Date(Date.now() + r.retryAfter * 1000).toISOString();
+          else a.used = AF_DAILY_MAX; // quota du jour atteint, compte suspendu, offre insuffisante : plus d'essai aujourd'hui
+        }
+        await setJson(KEY, st);
+        continue;
+      }
       if (!r.ok) {
         st.lastError = r.error;
         if (r.retryAfter) {
@@ -269,8 +342,8 @@ async function nextOddsCompetition(st: RefreshState, now: Date) {
     _min: { kickoff: true },
   });
   const first = new Map(soon.map((s) => [s.competitionId, s._min.kickoff]));
-  const due = realConfig()
-    .competitions.filter((c) => SPORT_KEYS[c] && first.has(`real:${fdCompRef(c)}`))
+  const due = followedCodes()
+    .filter((c) => SPORT_KEYS[c] && first.has(`real:${fdCompRef(c)}`))
     .filter((c) => {
       const next = first.get(`real:${fdCompRef(c)}`)!;
       const close = next && next.getTime() - now.getTime() <= 3 * 86400_000;
@@ -296,7 +369,7 @@ const ANALYSIS_ODDS_MS = Number(process.env.ANALYSIS_ODDS_HOURS || 3) * 3600_000
 export async function refreshOddsForAnalysis(competitionRefs: string[], now = new Date()): Promise<string> {
   const cfg = realConfig();
   if (ACTIVE_PROVIDER_ID !== "real" || !cfg.oddsKey) return "";
-  const codes = [...new Set(competitionRefs.map((r) => r.replace(/^fd-c-/, "")))].filter((c) => SPORT_KEYS[c] && cfg.competitions.includes(c));
+  const codes = [...new Set(competitionRefs.map((r) => r.replace(/^fd-c-/, "")))].filter((c) => SPORT_KEYS[c] && followedCodes(cfg).includes(c));
   const st = { oddsAt: {} as Record<string, string>, oddsRemaining: null as number | null, ...(await getJson<RefreshState>(KEY)) };
   const updated: Record<string, string> = {};
   let remaining = st.oddsRemaining;

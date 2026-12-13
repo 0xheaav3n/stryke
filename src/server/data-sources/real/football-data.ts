@@ -54,6 +54,7 @@ const STATUS: Record<string, ProviderMatch["status"]> = {
   CANCELLED: "CANCELLED",
 };
 
+/** Référence interne d'une compétition par son code (aussi pour celles fournies par API-Football : FL2, EL). */
 export const fdCompRef = (code: string) => `fd-c-${code}`;
 export const fdTeamRef = (id: number) => `fd-t-${id}`;
 export const fdMatchRef = (id: number) => `fd-${id}`;

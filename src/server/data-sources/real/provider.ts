@@ -4,7 +4,8 @@ import type { ProviderCompetition, ProviderMatch, ProviderSnapshot, ProviderTeam
 import { FD_BASE, dateChunks, fdCompRef, fdMatch, fdTeam, fdTeamRef, type FdMatch, type FdStandings } from "./football-data";
 import { ODDS_BASE, SPORT_KEYS, aggregateOdds, type OddsEvent } from "./odds-api";
 import { matchEvent, type Candidate } from "./names";
-import { SourceError, getJson } from "./http";
+import { RateLimitError, SourceError, getJson } from "./http";
+import { AF_BASE, afError, afLeagues, afMatch, type AfResponse, type KnownTeam } from "./api-football";
 
 const env = (k: string) => process.env[k]?.trim() || undefined;
 
@@ -17,8 +18,14 @@ export function realConfig() {
     oddsRegions: env("ODDS_REGIONS") ?? "fr",
     oddsRefreshMinutes: Number(env("ODDS_REFRESH_MINUTES") ?? 360),
     pastDays: Number(env("REAL_PAST_DAYS") ?? 56),
+    /** API-Football : compétitions absentes de l'offre gratuite football-data.org (Ligue 2, Europa League) */
+    afKey: env("API_FOOTBALL_KEY"),
+    afLeagues: env("API_FOOTBALL_KEY") ? afLeagues() : [],
   };
 }
+
+/** Codes de toutes les compétitions suivies, toutes sources confondues. */
+export const followedCodes = (cfg = realConfig()) => [...cfg.competitions, ...cfg.afLeagues.map((l) => l.code).filter((c) => !cfg.competitions.includes(c))];
 
 type RealConfig = ReturnType<typeof realConfig>;
 const FD_SOURCE = { source: "football-data.org", retryAfterHeader: "x-requestcounter-reset" } as const;
@@ -42,6 +49,32 @@ export async function fetchMatchesChunk(cfg: RealConfig, chunk: { from: string; 
     raws.set(conv.match.ref, raw);
   }
   return { competitions, teams, matches, raws, headers };
+}
+
+/**
+ * Tous les matchs d'une date des compétitions API-Football suivies (une requête).
+ * `known` : équipes football-data déjà en base, pour rattacher les clubs des coupes d'Europe.
+ */
+export async function fetchAfDay(cfg: RealConfig, date: string, known: KnownTeam[]) {
+  const { data, headers } = await getJson<AfResponse>(`${AF_BASE}/fixtures?date=${date}`, { headers: { "x-apisports-key": cfg.afKey! }, source: "API-Football", noWait: true });
+  const err = afError(data.errors);
+  if (err?.kind === "minute") throw new RateLimitError("API-Football", 60);
+  if (err) throw new SourceError(`API-Football : ${err.message}`);
+  const competitions = new Map<string, ProviderCompetition>();
+  const teams = new Map<string, ProviderTeam>();
+  const matches = new Map<string, Omit<ProviderMatch, "odds">>();
+  for (const f of data.response ?? []) {
+    const league = cfg.afLeagues.find((l) => l.id === f.league.id);
+    if (!league) continue;
+    // rattachement aux clubs déjà suivis seulement en coupe d'Europe (les clubs de Ligue 2 n'y sont pas)
+    const conv = afMatch(f, fdCompRef(league.code), f.league.country === "World" ? known : []);
+    if (!conv) continue;
+    competitions.set(conv.competition.ref, conv.competition);
+    for (const t of conv.teams) teams.set(t.ref, t);
+    matches.set(conv.match.ref, conv.match);
+  }
+  const left = Number(headers.get("x-ratelimit-requests-remaining"));
+  return { competitions, teams, matches, remaining: Number.isFinite(left) ? left : null };
 }
 
 /** Classement d'une compétition (une requête). */

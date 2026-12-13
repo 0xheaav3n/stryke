@@ -12,12 +12,14 @@ export const SPORT_KEYS: Record<string, string> = {
   PL: "soccer_epl",
   ELC: "soccer_efl_champ",
   FL1: "soccer_france_ligue_one",
+  FL2: "soccer_france_ligue_two",
   PD: "soccer_spain_la_liga",
   SA: "soccer_italy_serie_a",
   BL1: "soccer_germany_bundesliga",
   DED: "soccer_netherlands_eredivisie",
   PPL: "soccer_portugal_primeira_liga",
   CL: "soccer_uefa_champs_league",
+  EL: "soccer_uefa_europa_league",
   BSA: "soccer_brazil_campeonato",
 };
 
