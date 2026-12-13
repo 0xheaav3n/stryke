@@ -3,6 +3,8 @@ import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID, getProvider } from "@/server/data-sources/registry";
 import { APP_TIMEZONE } from "@/lib/config";
 import type { Prisma } from "@/generated/prisma/client";
+import { cacheLife, cacheTag } from "next/cache";
+import { FOOTBALL_TAG } from "@/server/cache";
 
 const matchInclude = { homeTeam: true, awayTeam: true, competition: true } satisfies Prisma.MatchInclude;
 export type MatchListItem = Prisma.MatchGetPayload<{ include: typeof matchInclude }>;
@@ -16,6 +18,9 @@ const parisDay = (d: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 export async function listMatches(filters: { q?: string; competition?: string; day?: string }) {
+  "use cache";
+  cacheTag(FOOTBALL_TAG);
+  cacheLife({ stale: 30, revalidate: 300, expire: 3600 });
   // seules les données de la source active sont affichées (jamais de mélange démo / réel)
   const where: Prisma.MatchWhereInput = { source: ACTIVE_PROVIDER_ID };
   if (filters.competition) where.competitionId = filters.competition;
@@ -28,6 +33,9 @@ export async function listMatches(filters: { q?: string; competition?: string; d
 }
 
 export async function listCompetitions() {
+  "use cache";
+  cacheTag(FOOTBALL_TAG);
+  cacheLife({ stale: 60, revalidate: 3600, expire: 86400 });
   return db.competition.findMany({ where: { source: ACTIVE_PROVIDER_ID }, orderBy: { name: "asc" } });
 }
 
@@ -54,6 +62,9 @@ export async function getLiveMatches() {
 }
 
 export async function getDataFreshness() {
+  "use cache";
+  cacheTag(FOOTBALL_TAG);
+  cacheLife({ stale: 30, revalidate: 300, expire: 3600 });
   const provider = getProvider();
   const lastSync = await db.syncLog.findFirst({ where: { source: provider.info.id }, orderBy: { startedAt: "desc" } });
   return { provider: provider.info, lastSync };

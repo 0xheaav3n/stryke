@@ -3,6 +3,8 @@ import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { dataFreshness, refreshTick } from "@/server/data-sources/auto-refresh";
 import { APP_TIMEZONE } from "@/lib/config";
+import { cacheLife, cacheTag } from "next/cache";
+import { FOOTBALL_TAG } from "@/server/cache";
 
 /** Intervalle d'actualisation du tableau du direct côté navigateur. */
 const MIN_INTERVAL_MS = Math.max(15, Number(process.env.LIVE_REFRESH_SECONDS || 30)) * 1000;
@@ -55,7 +57,16 @@ export interface LiveBoardDto {
 
 /** Matchs du jour (et ceux encore en cours d'hier soir), du plus « chaud » au plus calme. */
 export async function getLiveBoard(): Promise<LiveBoardDto> {
-  const { start, end } = todayBounds();
+  const { start } = todayBounds();
+  return liveBoardFrom(start.toISOString());
+}
+
+async function liveBoardFrom(startIso: string): Promise<LiveBoardDto> {
+  "use cache";
+  cacheTag(FOOTBALL_TAG);
+  cacheLife({ stale: 15, revalidate: 120, expire: 3600 });
+  const start = new Date(startIso);
+  const end = new Date(start.getTime() + 86400_000);
   const fresh = await dataFreshness();
   const rows = await db.match.findMany({
     where: { source: ACTIVE_PROVIDER_ID, OR: [{ kickoff: { gte: start, lt: end } }, { status: "LIVE" }] },

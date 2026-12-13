@@ -5,6 +5,8 @@ import { planSync, runSyncStep, finishSync, type SyncStep } from "./real/steps";
 import { realConfig } from "./real/provider";
 import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
+import { invalidateFootball } from "@/server/cache";
+import { isServerless } from "@/server/runtime";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -38,6 +40,8 @@ interface RefreshState {
   oddsAt: Record<string, string>;
   oddsRemaining: number | null;
   lastError: string | null;
+  newsInitAt?: string | null;
+  newsReassessAt?: string | null;
 }
 
 const KEY = "auto-refresh";
@@ -126,7 +130,15 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
           label = "odds";
         }
       }
-      if (!step) break;
+      if (!step) {
+        // 4. actualités (flux publics) : une source due par étape, puis classement des nouveaux articles
+        const news = await newsStep(st, started + budgetMs - 4_000);
+        if (!news) break;
+        ran.push(`news:${news}`);
+        if (news !== "idle") changed = true;
+        await setJson(KEY, st);
+        continue;
+      }
 
       const r = await runSyncStep(db, step, now);
       ran.push(`${label}:${step.kind}${"code" in step ? `:${step.code}` : ""}`);
@@ -171,8 +183,57 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
     await setJson(KEY, st).catch(() => {});
     await release().catch(() => {});
   }
+  if (changed) invalidateFootball();
   return { ran, changed, error: st.lastError };
 }
+
+/**
+ * Étape « actualités » : prépare les sources (une fois par jour), collecte la source la plus en retard,
+ * classe les articles pas encore traités tant que le budget le permet, puis réévalue les niveaux de confirmation.
+ * Renvoie null s'il n'y a rien à faire.
+ */
+async function newsStep(st: RefreshState, deadline: number): Promise<string | null> {
+  // en local, l'ordonnanceur des actualités tourne déjà en continu (instrumentation)
+  if (process.env.NEWS_SCHEDULER === "off" || !isServerless()) return null;
+  const now = new Date();
+  const { ensureCategories, syncSourceConfig, loadTeamNames, processArticle, reassess, detectImpacts } = await loadNews();
+  if (age(st.newsInitAt, now) > 24 * 3600_000) {
+    await ensureCategories();
+    await syncSourceConfig();
+    st.newsInitAt = now.toISOString();
+    return "init";
+  }
+  const pending = await db.newsArticle.findMany({ where: { classifiedBy: null }, select: { id: true }, orderBy: { fetchedAt: "asc" }, take: 40 });
+  if (pending.length) {
+    const teams = await loadTeamNames();
+    const done: string[] = [];
+    for (const a of pending) {
+      if (Date.now() > deadline - 2_000) break;
+      await processArticle(a.id, teams);
+      done.push(a.id);
+    }
+    if (done.length) await detectImpacts(done).catch(() => 0);
+    st.newsReassessAt = null; // à réévaluer une fois tout classé
+    return `classés ${done.length}`;
+  }
+  if (!st.newsReassessAt) {
+    if (Date.now() > deadline - 8_000) return null;
+    await reassess(now);
+    st.newsReassessAt = now.toISOString();
+    return "reassess";
+  }
+  const due = await db.newsSource.findFirst({
+    where: { enabled: true, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] },
+    orderBy: { nextAttemptAt: "asc" },
+    select: { id: true },
+  });
+  if (!due || Date.now() > deadline - 9_000) return null;
+  const { collectSource } = await import("@/server/news/collect");
+  const r = await collectSource(due.id, now);
+  return r.inserted.length ? `+${r.inserted.length}` : "idle";
+}
+
+const loadNews = () => import("@/server/news/process").then(async (m) => ({ ...m, syncSourceConfig: (await import("@/server/news/collect")).syncSourceConfig }));
 
 /** Compétition dont les cotes sont les plus anciennes, parmi celles qui ont des matchs dans les 3 prochains jours. */
 async function nextOddsCompetition(st: RefreshState, now: Date) {
