@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRepeat, similarity } from "./repetition";
+import { isRepeat, repeatSource, similarity } from "./repetition";
 
 // Phrases réellement produites par le modèle 3B lors du débat interrompu (tours 4 et 5).
 const T4 = "CONTRARIAN : Je débats sur l'approche proposée par CHAIRMAN. Bien que les estimations de Poisson soient basées sur des données précises, elles ignorent les composants internes des équipes, comme les joueurs en forme.";
@@ -16,5 +16,17 @@ describe("répétitions", () => {
   });
   it("texte vide : jamais une répétition", () => {
     expect(similarity("", T4)).toBe(0);
+  });
+});
+
+describe("repeatSource", () => {
+  // Tour 2 du débat 7B : le Quant a recopié le Data Scientist mot pour mot.
+  const DS = "Les estimations initiales sont basées sur les moyennes de buts marqués et encaissés. Le modèle de Poisson suggère un total de buts attendus de 3,62, ce qui est cohérent avec nos estimations initiales.";
+  const SCOUT = "Je ne sais rien des absences ni du contexte récent des équipes, car la section ACTUALITÉS est indiquée comme indisponible.";
+  it("désigne l'intervention recopiée", () => {
+    expect(repeatSource(DS, [SCOUT, DS])).toBe(1);
+  });
+  it("-1 quand rien n'est repris", () => {
+    expect(repeatSource(SCOUT, [DS])).toBe(-1);
   });
 });

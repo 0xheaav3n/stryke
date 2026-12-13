@@ -31,3 +31,17 @@ export const REPEAT_THRESHOLD = 0.55;
 export function isRepeat(text: string, previous: string[], threshold = REPEAT_THRESHOLD) {
   return previous.some((p) => similarity(text, p) >= threshold);
 }
+
+/** Index du texte précédent le plus proche s'il dépasse le seuil, sinon -1. */
+export function repeatSource(text: string, previous: string[], threshold = REPEAT_THRESHOLD) {
+  let best = -1;
+  let bestScore = threshold;
+  previous.forEach((p, i) => {
+    const s = similarity(text, p);
+    if (s >= bestScore) {
+      best = i;
+      bestScore = s;
+    }
+  });
+  return best;
+}

@@ -8,7 +8,7 @@ import { EngineError, EngineParseError, OLLAMA_MODEL, ollamaEngine, ollamaStatus
 import { legPick } from "@/features/bankroll/combo";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
-import { isRepeat } from "./repetition";
+import { isRepeat, repeatSource } from "./repetition";
 import type { BriefNews } from "@/server/news/brief-text";
 
 /**
@@ -315,7 +315,14 @@ async function runDebateSteps(debateId: string) {
         turnJsonSchema(canPropose),
         TurnOutSchema,
       );
-      if (isRepeat(out.message, previous)) roundRepeats++;
+    }
+    // Deuxième répétition : la copie n'est pas publiée, l'application le signale à la place (et ignore toute proposition).
+    const src = repeatSource(out.message, previous);
+    if (src >= 0) {
+      roundRepeats++;
+      const from = said[src]!;
+      const who = from.agentId === agentId ? "sa propre intervention" : `l'intervention de ${def(from.agentId).name}`;
+      out = { ...out, message: `(Contrôle de l'application : intervention non publiée, elle reprenait presque mot pour mot ${who} du tour ${from.round}. Rien de nouveau à ajouter.)`, propose: false, legs: [] };
     }
     let content = clip(out.message.trim(), 900);
     let suggestionId: string | undefined;
