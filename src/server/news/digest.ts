@@ -26,7 +26,7 @@ export interface DigestItem {
   teamIds: string[];
 }
 /** Incrémenté quand les règles changent : le résumé est alors refait sans attendre. */
-const DIGEST_VERSION = 2;
+const DIGEST_VERSION = 3;
 
 export interface Digest {
   v?: number;
@@ -76,6 +76,8 @@ Règles impératives :
 - Une rumeur reste une rumeur : écris « selon <média> » ou « pourrait ».
 - Une phrase courte, TOUJOURS en français (traduis les articles en anglais ou en espagnol), sans jargon. Pas de doublon : un même fait ne figure qu'une fois.
 - « team » = le club concerné, tel qu'indiqué dans « clubs : » de l'article cité. Si l'article ne précise pas le club du fait, ignore-le.
+- Varie : au plus 2 points par club, et couvre plusieurs clubs et championnats.
+- « team » = le club que le fait concerne directement (ex. un joueur de l'OM qui revient → l'OM, même si l'article parle du match contre Lyon).
 - Uniquement des faits concrets (qui est absent, qui revient, qui joue, qui signe, résultat marquant). Ignore les opinions, chroniques et titres vagues.
 - Ignore les articles sans intérêt sportif (vidéos, jeux, publicité, autres sports).
 Réponds uniquement au format JSON demandé.`;
@@ -141,6 +143,8 @@ export async function refreshDigest(minAgeMs = 2 * 60 * 60_000): Promise<boolean
     const t = fold(it.team);
     const club = clubs.find((c) => fold(c).includes(t) || t.includes(fold(c)) || significant(c).has(t.split(" ")[0] ?? ""));
     if (!club) continue;
+    // variété : un point par article, deux par club
+    if (items.some((p) => p.articleId === a.id) || items.filter((p) => p.team === club).length >= 2) continue;
     const key = `${it.team.toLowerCase()}|${it.text.toLowerCase().slice(0, 40)}`;
     if (seen.has(key)) continue;
     // même fait repris par deux médias : même club, même type, au moins 3 mots significatifs en commun
