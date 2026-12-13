@@ -1,0 +1,195 @@
+import "server-only";
+import { db } from "@/server/db";
+import { ACTIVE_PROVIDER_ID } from "./registry";
+import { planSync, runSyncStep, finishSync, type SyncStep } from "./real/steps";
+import { realConfig } from "./real/provider";
+import { SPORT_KEYS } from "./real/odds-api";
+import { fdCompRef } from "./real/football-data";
+
+/**
+ * Mise à jour automatique des données, sans action de l'utilisateur.
+ * Chaque appel (« tick ») fait au plus ce qui tient dans un petit budget de temps, une requête externe à la fois :
+ *  1. matchs du jour (scores en direct) : toutes les minutes s'il y a un match en cours ou proche, sinon toutes les 15 min ;
+ *  2. calendrier, résultats et classements : parcours complet toutes les CALENDAR_REFRESH_HOURS heures (6 h), étape par étape ;
+ *  3. cotes : une fois par ODDS_AUTO_HOURS (24 h) par compétition ayant des matchs dans les 3 jours, tant qu'il reste des crédits.
+ * Déclenché par une fonction planifiée Netlify et, en secours, par l'application ouverte.
+ * L'état (horaires, étape en cours, verrou) est en base : partagé entre toutes les instances serverless.
+ */
+
+const CAL_HOURS = Number(process.env.CALENDAR_REFRESH_HOURS || 6);
+const ODDS_HOURS = Number(process.env.ODDS_AUTO_HOURS || 24);
+const ODDS_MIN_CREDITS = Number(process.env.ODDS_MIN_CREDITS || 40);
+const LIVE_HOT_MS = 60_000;
+const LIVE_CALM_MS = 15 * 60_000;
+
+interface CalendarState {
+  steps: SyncStep[];
+  idx: number;
+  startedAt: string;
+  completedAt: string | null;
+  logId: number | null;
+  matches: number;
+}
+
+interface RefreshState {
+  liveAt: string | null;
+  fdCoolUntil: string | null;
+  calendar: CalendarState | null;
+  oddsAt: Record<string, string>;
+  oddsRemaining: number | null;
+  lastError: string | null;
+}
+
+const KEY = "auto-refresh";
+const LOCK = "auto-refresh.lock";
+
+async function getJson<T>(key: string): Promise<T | null> {
+  const row = await db.appState.findUnique({ where: { key } });
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function setJson(key: string, value: unknown) {
+  const v = JSON.stringify(value);
+  await db.appState.upsert({ where: { key }, create: { key, value: v }, update: { value: v } });
+}
+
+/** Verrou en base : un seul tick à la fois, toutes instances confondues. */
+async function acquire(ms: number) {
+  const now = new Date();
+  await db.appState.upsert({ where: { key: LOCK }, create: { key: LOCK, value: new Date(0).toISOString() }, update: {} });
+  const got = await db.appState.updateMany({ where: { key: LOCK, value: { lt: now.toISOString() } }, data: { value: new Date(now.getTime() + ms).toISOString() } });
+  return got.count > 0;
+}
+const release = () => db.appState.updateMany({ where: { key: LOCK }, data: { value: new Date(0).toISOString() } });
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const age = (iso: string | null | undefined, now: Date) => (iso ? now.getTime() - new Date(iso).getTime() : Infinity);
+
+/** Un match est en cours, ou commence / vient de commencer dans l'heure : rafraîchissement « chaud ». */
+async function liveIsHot(now: Date) {
+  const n = await db.match.count({
+    where: {
+      source: ACTIVE_PROVIDER_ID,
+      OR: [{ status: "LIVE" }, { status: "SCHEDULED", kickoff: { gte: new Date(now.getTime() - 3 * 3600_000), lte: new Date(now.getTime() + 15 * 60_000) } }],
+    },
+  });
+  return n > 0;
+}
+
+export interface TickResult {
+  ran: string[];
+  changed: boolean;
+  busy?: boolean;
+  error?: string | null;
+}
+
+export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
+  if (ACTIVE_PROVIDER_ID !== "real" || !realConfig().fdToken) return { ran: [], changed: false };
+  const started = Date.now();
+  if (!(await acquire(budgetMs + 15_000))) return { ran: [], changed: false, busy: true };
+  const ran: string[] = [];
+  let changed = false;
+  const st: RefreshState = { liveAt: null, fdCoolUntil: null, calendar: null, oddsAt: {}, oddsRemaining: null, lastError: null, ...(await getJson<RefreshState>(KEY)) };
+  const cfg = realConfig();
+  try {
+    // chaque étape coûte une requête externe (≤ 8 s) : on n'en lance pas une de plus si le budget est presque épuisé
+    while (Date.now() - started < budgetMs - 9_000) {
+      const now = new Date();
+      const fdReady = age(st.fdCoolUntil, now) >= 0;
+      let step: SyncStep | null = null;
+      let label = "";
+
+      if (fdReady && age(st.liveAt, now) > ((await liveIsHot(now)) ? LIVE_HOT_MS : LIVE_CALM_MS)) {
+        step = { kind: "matches", from: day(new Date(now.getTime() - 86400_000)), to: day(now) };
+        label = "live";
+      } else if (fdReady) {
+        if (!st.calendar || (st.calendar.completedAt && age(st.calendar.completedAt, now) > CAL_HOURS * 3600_000)) {
+          const plan = await planSync(db, now);
+          const steps = plan.steps.filter((s) => s.kind !== "odds");
+          const log = await db.syncLog.create({ data: { source: "real", startedAt: now, message: "Mise à jour automatique" } });
+          st.calendar = { steps, idx: 0, startedAt: now.toISOString(), completedAt: null, logId: log.id, matches: 0 };
+        }
+        if (st.calendar && !st.calendar.completedAt && st.calendar.idx < st.calendar.steps.length) {
+          step = st.calendar.steps[st.calendar.idx]!;
+          label = "calendar";
+        }
+      }
+      if (!step && cfg.oddsKey && (st.oddsRemaining === null || st.oddsRemaining > ODDS_MIN_CREDITS)) {
+        const code = await nextOddsCompetition(st, now);
+        if (code) {
+          step = { kind: "odds", code };
+          label = "odds";
+        }
+      }
+      if (!step) break;
+
+      const r = await runSyncStep(db, step, now);
+      ran.push(`${label}:${step.kind}${"code" in step ? `:${step.code}` : ""}`);
+      if (!r.ok) {
+        st.lastError = r.error;
+        if (r.retryAfter) {
+          st.fdCoolUntil = new Date(Date.now() + r.retryAfter * 1000).toISOString();
+          continue;
+        }
+        // erreur durable (réseau, source) : on réessaiera au prochain tick, sans bloquer les autres tâches
+        if (label === "live") st.liveAt = now.toISOString();
+        else if (label === "calendar") st.calendar!.idx++;
+        else if (label === "odds") st.oddsAt[(step as { code: string }).code] = now.toISOString();
+        continue;
+      }
+      st.lastError = null;
+      changed = true;
+      if (r.cooldown) st.fdCoolUntil = new Date(Date.now() + r.cooldown * 1000).toISOString();
+      if (label === "live") {
+        st.liveAt = now.toISOString();
+        await finishSync(db); // règle les sélections des matchs terminés
+      } else if (label === "calendar") {
+        const cal = st.calendar!;
+        cal.idx++;
+        cal.matches += r.matches;
+        if (cal.idx >= cal.steps.length) {
+          cal.completedAt = new Date().toISOString();
+          const settled = await finishSync(db);
+          if (cal.logId)
+            await db.syncLog.updateMany({
+              where: { id: cal.logId },
+              data: { finishedAt: new Date(), ok: true, matches: cal.matches, message: `Mise à jour automatique${settled ? ` · ${settled} sélection(s) réglée(s)` : ""}` },
+            });
+        }
+      } else {
+        st.oddsAt[(step as { code: string }).code] = now.toISOString();
+        if (r.oddsRemaining !== undefined) st.oddsRemaining = r.oddsRemaining;
+      }
+      await setJson(KEY, st);
+    }
+  } finally {
+    await setJson(KEY, st).catch(() => {});
+    await release().catch(() => {});
+  }
+  return { ran, changed, error: st.lastError };
+}
+
+/** Compétition dont les cotes sont les plus anciennes, parmi celles qui ont des matchs dans les 3 prochains jours. */
+async function nextOddsCompetition(st: RefreshState, now: Date) {
+  const soon = await db.match.groupBy({
+    by: ["competitionId"],
+    where: { source: "real", status: "SCHEDULED", kickoff: { gte: now, lte: new Date(now.getTime() + 3 * 86400_000) } },
+  });
+  const ids = new Set(soon.map((s) => s.competitionId));
+  const due = realConfig()
+    .competitions.filter((c) => SPORT_KEYS[c] && ids.has(`real:${fdCompRef(c)}`))
+    .filter((c) => age(st.oddsAt[c], now) > ODDS_HOURS * 3600_000)
+    .sort((a, b) => (st.oddsAt[a] ?? "").localeCompare(st.oddsAt[b] ?? ""));
+  return due[0] ?? null;
+}
+
+/** Fraîcheur des données, pour l'affichage (« à jour il y a 2 min »). */
+export async function dataFreshness() {
+  const st = await getJson<RefreshState>(KEY);
+  return { liveAt: st?.liveAt ?? null, calendarAt: st?.calendar?.completedAt ?? null, error: st?.lastError ?? null };
+}

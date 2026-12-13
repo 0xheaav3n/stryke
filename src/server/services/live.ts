@@ -1,41 +1,19 @@
 import "server-only";
 import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
-import { ingestFromProvider } from "@/server/data-sources/ingest";
-import { realLiveProvider } from "@/server/data-sources/real/provider";
+import { dataFreshness, refreshTick } from "@/server/data-sources/auto-refresh";
 import { APP_TIMEZONE } from "@/lib/config";
 
-/** Intervalle minimal entre deux appels à la source (budget gratuit : 10 requêtes/minute). */
+/** Intervalle d'actualisation du tableau du direct côté navigateur. */
 const MIN_INTERVAL_MS = Math.max(15, Number(process.env.LIVE_REFRESH_SECONDS || 30)) * 1000;
 
-interface RefreshState {
-  at: Date | null;
-  ok: boolean;
-  error: string | null;
-}
-const state: RefreshState = { at: null, ok: true, error: null };
-let inflight: Promise<void> | null = null;
-
 /**
- * Rafraîchit les matchs du jour depuis la source réelle, au plus une fois par intervalle,
- * quel que soit le nombre d'écrans ouverts. Règle automatiquement les sélections des matchs terminés.
+ * Fait avancer la mise à jour automatique d'une étape (scores du jour en priorité), au plus une requête
+ * externe : la source n'est interrogée qu'au plus une fois par minute, quel que soit le nombre d'écrans ouverts.
  */
-export async function refreshLive(): Promise<RefreshState> {
-  if (ACTIVE_PROVIDER_ID !== "real") return state;
-  if (state.at && Date.now() - state.at.getTime() < MIN_INTERVAL_MS) return state;
-  if (!inflight) {
-    inflight = (async () => {
-      const now = new Date();
-      const res = await ingestFromProvider(db, realLiveProvider, { from: now, to: now }, now, { quiet: true });
-      state.at = now;
-      state.ok = res.ok;
-      state.error = res.ok ? null : res.error;
-    })().finally(() => {
-      inflight = null;
-    });
-  }
-  await inflight;
-  return state;
+export async function refreshLive() {
+  if (ACTIVE_PROVIDER_ID !== "real") return;
+  await refreshTick(10_000).catch(() => {});
 }
 
 /** Bornes UTC de la journée en cours dans le fuseau de l'application. */
@@ -78,6 +56,7 @@ export interface LiveBoardDto {
 /** Matchs du jour (et ceux encore en cours d'hier soir), du plus « chaud » au plus calme. */
 export async function getLiveBoard(): Promise<LiveBoardDto> {
   const { start, end } = todayBounds();
+  const fresh = await dataFreshness();
   const rows = await db.match.findMany({
     where: { source: ACTIVE_PROVIDER_ID, OR: [{ kickoff: { gte: start, lt: end } }, { status: "LIVE" }] },
     include: { homeTeam: true, awayTeam: true, competition: true, _count: { select: { odds: true } } },
@@ -88,8 +67,9 @@ export async function getLiveBoard(): Promise<LiveBoardDto> {
   return {
     source: ACTIVE_PROVIDER_ID,
     isReal: ACTIVE_PROVIDER_ID === "real",
-    refreshedAt: state.at?.toISOString() ?? null,
-    error: state.error,
+    refreshedAt: fresh.liveAt,
+    // une erreur ponctuelle de la source n'est pas montrée : seulement un retard réel de mise à jour
+    error: fresh.error && (!fresh.liveAt || Date.now() - new Date(fresh.liveAt).getTime() > 20 * 60_000) ? "Mise à jour des scores retardée : nouvel essai automatique en cours." : null,
     intervalSeconds: MIN_INTERVAL_MS / 1000,
     matches: rows.map((m) => ({
       id: m.id,

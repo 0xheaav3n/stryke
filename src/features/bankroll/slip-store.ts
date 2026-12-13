@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Bulletin de pari en cours, conservé pendant la session de navigation (sessionStorage). */
+/** Bulletin de pari en cours, conservé sur l'appareil (localStorage), même après fermeture de l'application. */
 export interface SlipLeg {
   key: string;
   matchId: string | null;
@@ -21,7 +21,7 @@ const listeners = new Set<() => void>();
 function read(): SlipLeg[] {
   if (cache) return cache;
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY);
     cache = raw ? (JSON.parse(raw) as SlipLeg[]) : [];
   } catch {
     cache = [];
@@ -32,7 +32,7 @@ function read(): SlipLeg[] {
 function write(next: SlipLeg[]) {
   cache = next;
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     /* stockage indisponible : le bulletin reste en mémoire */
   }

@@ -20,6 +20,7 @@ import { LiveBoard } from "@/features/live/live-board";
 import { getEngineStatus, getLatestAnalyses } from "@/server/services/ai-room";
 import { getAlerts } from "@/server/services/alerts";
 import { cn } from "@/lib/cn";
+import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
 
 export default function DashboardPage() {
   return (
@@ -55,6 +56,7 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-4 lg:space-y-5">
+      {bankroll.needsSetup && <BankrollSetup />}
       {/* Capital — chiffre principal */}
       <FadeIn>
         <Card className="overflow-hidden">

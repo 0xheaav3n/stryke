@@ -7,6 +7,7 @@ import { ProviderPill } from "./provider-pill";
 import { LogOut } from "lucide-react";
 import { logoutAction } from "@/server/actions/auth";
 import { InstallApp } from "@/features/install/install-app";
+import { AutoRefresh } from "@/features/data/auto-refresh";
 
 function LogoutButton({ withLabel = false }: { withLabel?: boolean }) {
   return (
@@ -30,6 +31,7 @@ function Logo({ tagline = false }: { tagline?: boolean }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh lg:pl-64">
+      <AutoRefresh />
       {/* Barre latérale — ordinateur */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-bg px-4 py-5 lg:flex">
         <Logo tagline />

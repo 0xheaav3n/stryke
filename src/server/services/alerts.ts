@@ -26,7 +26,7 @@ export async function getAlerts(input: { now: Date; provider: ProviderInfo; engi
     alerts.push({ id: "sys-stale", level: "RISK", title: "Données anciennes", message: "Dernière synchronisation il y a plus de 24 h.", source: "système", createdAt: input.lastSyncAt });
   }
   if (input.pendingBets > 0) {
-    alerts.push({ id: "sys-pending", level: "INFO", title: `${input.pendingBets} pari${input.pendingBets > 1 ? "s" : ""} en attente`, message: "Pensez à les régler une fois les matchs terminés.", source: "bankroll", createdAt: now });
+    alerts.push({ id: "sys-pending", level: "INFO", title: `${input.pendingBets} pari${input.pendingBets > 1 ? "s" : ""} en attente`, message: "Ils sont réglés automatiquement à la fin des matchs.", source: "bankroll", createdAt: now });
   }
   const stored = await db.alert.findMany({ orderBy: { createdAt: "desc" }, take: 5 });
   return [...alerts, ...stored.map((a) => ({ ...a, level: a.level as AlertView["level"] }))];

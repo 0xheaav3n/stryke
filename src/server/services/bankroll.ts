@@ -28,5 +28,7 @@ export async function getBankroll() {
     byMarket: breakdown(bets, (b) => b.market),
     byAgent: breakdown(bets, (b) => (b.agentId ? agentName.get(b.agentId) ?? b.agentId : "Manuel (sans agent)")),
     hasDemoBets: bets.some((b) => b.isDemo),
+    /** premier lancement : capital de départ pas encore choisi et aucun pari */
+    needsSetup: !settings.configuredAt && bets.length === 0,
   };
 }

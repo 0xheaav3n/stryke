@@ -43,5 +43,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261213172840_debate_steps",
     "sql": "-- AlterTable\nALTER TABLE \"Debate\" ADD COLUMN \"lockedUntil\" DATETIME;\nALTER TABLE \"Debate\" ADD COLUMN \"state\" TEXT;\n"
+  },
+  {
+    "name": "20261213175202_auto_refresh_onboarding",
+    "sql": "-- AlterTable\nALTER TABLE \"BankrollSettings\" ADD COLUMN \"configuredAt\" DATETIME;\n\n-- CreateTable\nCREATE TABLE \"AppState\" (\n    \"key\" TEXT NOT NULL PRIMARY KEY,\n    \"value\" TEXT NOT NULL,\n    \"updatedAt\" DATETIME NOT NULL\n);\n"
   }
 ];

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LiveBoard } from "@/features/live/live-board";
-import { getLiveBoard, refreshLive } from "@/server/services/live";
+import { getLiveBoard } from "@/server/services/live";
 
 export const metadata = { title: "Direct" };
 
@@ -31,6 +31,6 @@ export default function LivePage() {
 
 async function Board() {
   await connection();
-  await refreshLive();
+  // affichage immédiat depuis la base ; le tableau s'actualise ensuite tout seul (/api/live)
   return <LiveBoard initial={await getLiveBoard()} />;
 }

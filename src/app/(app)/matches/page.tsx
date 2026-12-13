@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Provenance } from "@/components/ui/provenance";
 import { FadeIn } from "@/components/ui/fade-in";
 import { MatchRow } from "@/features/matches/match-row";
-import { SyncButton } from "@/features/matches/sync-button";
 import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getDataFreshness, listCompetitions, listMatches, parisDay } from "@/server/services/matches";
@@ -81,7 +80,6 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <Provenance source={freshness.provider.name} fetchedAt={freshness.lastSync?.finishedAt ?? null} isDemo={freshness.provider.isFictional} />
-        <SyncButton />
       </div>
 
       <form action="/matches" className="relative" role="search">

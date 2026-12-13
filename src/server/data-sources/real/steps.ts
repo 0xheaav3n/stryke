@@ -22,7 +22,7 @@ export type SyncStep =
   | { kind: "odds"; code: string };
 
 export type StepResult =
-  | { ok: true; matches: number; note?: string; /** pause avant l'étape suivante (limite de débit) */ cooldown?: number }
+  | { ok: true; matches: number; note?: string; /** pause avant l'étape suivante (limite de débit) */ cooldown?: number; /** crédits The Odds API restants */ oddsRemaining?: number }
   | { ok: false; error: string; /** réessayer la même étape après ce délai */ retryAfter?: number };
 
 const SRC = "real";
@@ -114,9 +114,11 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
     try {
       const part = await fetchOddsPart(cfg, step.code, candidates, { noWait: true });
       await runStatements(db, oddsStatements(upcoming.map((m) => ({ matchId: m.id, odds: part.odds.get(m.sourceRef) ?? [] })), { isDemo: false, fetchedAt: now }));
+      const left = Number(part.remaining);
       return {
         ok: true,
         matches: part.matched,
+        oddsRemaining: part.remaining !== null && Number.isFinite(left) ? left : undefined,
         note: `Cotes ${step.code} : ${part.matched} match(s) appariés${part.unmatched ? `, ${part.unmatched} non appariés` : ""}${part.remaining ? ` · crédits restants : ${part.remaining}` : ""}.`,
       };
     } catch (e) {

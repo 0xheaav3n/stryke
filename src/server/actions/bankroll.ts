@@ -146,11 +146,11 @@ export async function updateSettingsAction(_prev: ActionState, form: FormData): 
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Valeur invalide" };
   await db.bankrollSettings.upsert({
     where: { id: 1 },
-    create: { id: 1, initialCapital: parsed.data.initialCapital },
-    update: { initialCapital: parsed.data.initialCapital },
+    create: { id: 1, initialCapital: parsed.data.initialCapital, configuredAt: new Date() },
+    update: { initialCapital: parsed.data.initialCapital, configuredAt: new Date() },
   });
   refresh();
-  return { ok: true, message: "Capital initial mis à jour." };
+  return { ok: true, message: "Enregistré." };
 }
 
 export async function clearDemoBetsAction() {

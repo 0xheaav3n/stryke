@@ -21,6 +21,7 @@ import { betProfit } from "@/features/bankroll/calc";
 import { BET_STATUS_LABEL, type BetStatus } from "@/features/bankroll/constants";
 import { formatDateTime, formatMoney, formatOdds, formatPct } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
 import { db } from "@/server/db";
 import { getBankroll } from "@/server/services/bankroll";
 import { getSuggestion } from "@/server/services/ai-room";
@@ -89,6 +90,7 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
 
   return (
     <div className="space-y-4 lg:space-y-5">
+      {bankroll.needsSetup && <BankrollSetup />}
       <FadeIn className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Capital actuel"
