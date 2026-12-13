@@ -339,13 +339,14 @@ export async function startDailyAnalysis(
       select: { id: true },
     });
   let matches = await pick(start, end);
-  if (scope === "today" && matches.length < 2)
-    matches = await pick(soon, new Date(now.getTime() + 36 * 3600_000));
+  // soirée finie ou trêve : on prend les prochains matchs cotés (jusqu'à 7 jours) plutôt que de ne rien proposer
+  if (scope !== "tomorrow" && matches.length < 2)
+    matches = await pick(soon, new Date(now.getTime() + 7 * 86400_000));
   if (!matches.length)
     return {
       ok: false,
       error:
-        "Aucun match à venir avec des cotes sur cette période. Essayez « 48 h ».",
+        "Aucun match à venir avec des cotes publiées pour le moment.",
     };
   return startDebate(matches.map((m) => m.id));
 }
