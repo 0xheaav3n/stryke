@@ -45,3 +45,11 @@ export function repeatSource(text: string, previous: string[], threshold = REPEA
   });
   return best;
 }
+
+/** Texte coupé par la limite de longueur : on revient à la dernière phrase complète (si elle n'est pas trop courte). */
+export function endAtSentence(text: string, minKeep = 80) {
+  const t = text.trim();
+  if (/[.!?…»)]$/.test(t)) return t;
+  const cut = Math.max(t.lastIndexOf(". "), t.lastIndexOf("! "), t.lastIndexOf("? "));
+  return cut >= minKeep ? t.slice(0, cut + 1) : `${t}…`;
+}

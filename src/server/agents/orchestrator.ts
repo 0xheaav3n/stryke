@@ -8,7 +8,7 @@ import { EngineError, EngineParseError, OLLAMA_MODEL, ollamaEngine, ollamaStatus
 import { legPick } from "@/features/bankroll/combo";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
-import { isRepeat, repeatSource } from "./repetition";
+import { endAtSentence, isRepeat, repeatSource } from "./repetition";
 import type { BriefNews } from "@/server/news/brief-text";
 
 /**
@@ -325,7 +325,7 @@ async function runDebateSteps(debateId: string) {
       const who = from.agentId === agentId ? "sa propre intervention" : `l'intervention de ${def(from.agentId).name}`;
       out = { ...out, message: `(Contrôle de l'application : intervention non publiée, elle reprenait presque mot pour mot ${who} du tour ${from.round}. Rien de nouveau à ajouter.)`, propose: false, legs: [] };
     }
-    let content = clip(out.message.trim(), 900);
+    let content = clip(endAtSentence(out.message), 900);
     let suggestionId: string | undefined;
     let finalStance = stance;
     if (canPropose && out.propose && out.legs.length) {
@@ -442,7 +442,7 @@ async function runDebateSteps(debateId: string) {
     await turn("SCOUT", 1, "OPENING", "Analyse le contexte : classement, forme, enjeu sportif, et les ACTUALITÉS du dossier (absences, compositions, déclarations, tactique) en citant N#, source, date et niveau. Si la section est vide ou la collecte indisponible, dis que tu ne sais rien des absences. Ne propose pas de pari.", "DATA_SCIENTIST");
     await turn("QUANT", 1, "OPENING", "Compare les probabilités estimées aux probabilités sans marge. Si un écart positif net existe, propose un pari simple ou combiné (propose=true ; legs avec match M#, market et selection recopiés exactement du dossier ; estimatedProbability = ta probabilité). Pour un combiné, tiens compte de la marge cumulée. Sinon propose=false et explique pourquoi.", "DATA_SCIENTIST");
     let decision = await chairWithRetry(1);
-    await say("CHAIRMAN", 1, "MODERATION", clip(decision.message.trim(), 600), null);
+    await say("CHAIRMAN", 1, "MODERATION", clip(endAtSentence(decision.message), 700), null);
     lastChairQuestion = decision.message;
     chairSaid.push(decision.message);
 
@@ -486,7 +486,7 @@ async function runDebateSteps(debateId: string) {
         await finalize(round, decision);
         return;
       }
-      await say("CHAIRMAN", round, "MODERATION", clip(decision.message.trim(), 600), null);
+      await say("CHAIRMAN", round, "MODERATION", clip(endAtSentence(decision.message), 700), null);
       lastChairQuestion = decision.message;
       chairSaid.push(decision.message);
     }

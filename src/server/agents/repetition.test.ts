@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRepeat, repeatSource, similarity } from "./repetition";
+import { endAtSentence, isRepeat, repeatSource, similarity } from "./repetition";
 
 // Phrases réellement produites par le modèle 3B lors du débat interrompu (tours 4 et 5).
 const T4 = "CONTRARIAN : Je débats sur l'approche proposée par CHAIRMAN. Bien que les estimations de Poisson soient basées sur des données précises, elles ignorent les composants internes des équipes, comme les joueurs en forme.";
@@ -28,5 +28,15 @@ describe("repeatSource", () => {
   });
   it("-1 quand rien n'est repris", () => {
     expect(repeatSource(SCOUT, [DS])).toBe(-1);
+  });
+});
+
+describe("endAtSentence", () => {
+  it("revient à la dernière phrase complète d'un message coupé", () => {
+    const cut = "Je n'ai rien à ajouter. Les objections précédentes ont déjà été formulées et discutées dans les tours précédents. Sans cotes";
+    expect(endAtSentence(cut)).toBe("Je n'ai rien à ajouter. Les objections précédentes ont déjà été formulées et discutées dans les tours précédents.");
+  });
+  it("laisse intact un message terminé", () => {
+    expect(endAtSentence("Aucun pari sans cote.")).toBe("Aucun pari sans cote.");
   });
 });
