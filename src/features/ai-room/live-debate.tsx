@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Square } from "lucide-react";
-import { DebateRoom, type RoomProps } from "./debate-room";
+import { DebateChat, type ChatAgent, type ChatMessage } from "./debate-chat";
 import { cancelDebateAction } from "@/server/actions/ai-room";
 
 interface LiveState {
@@ -11,8 +11,7 @@ interface LiveState {
   thinkingAgentId: string | null;
   error: string | null;
   verdict: string | null;
-  messages: RoomProps["messages"];
-  proposals: RoomProps["proposals"];
+  messages: ChatMessage[];
 }
 
 /**
@@ -21,7 +20,7 @@ interface LiveState {
  * `drive` (hébergement en ligne) : la page fait aussi avancer le débat, une intervention par requête,
  * et patiente quand le quota par minute du fournisseur d'IA est atteint.
  */
-export function LiveDebate({ debateId, initial, drive = false, ...room }: Omit<RoomProps, "messages" | "proposals" | "live"> & { debateId: string; initial: LiveState; drive?: boolean }) {
+export function LiveDebate({ debateId, initial, drive = false, agents }: { debateId: string; initial: LiveState; drive?: boolean; agents: ChatAgent[] }) {
   const router = useRouter();
   const [state, setState] = useState<LiveState>(initial);
   const [pause, setPause] = useState<string | null>(null);
@@ -91,12 +90,12 @@ export function LiveDebate({ debateId, initial, drive = false, ...room }: Omit<R
   }, [debateId, running, router]);
 
   return (
-    <div className="space-y-2">
-      <DebateRoom {...room} messages={state.messages} proposals={state.proposals} live={{ running, thinkingAgentId: state.thinkingAgentId }} />
+    <div className="space-y-4">
+      <DebateChat agents={agents} messages={state.messages} thinkingAgentId={running ? state.thinkingAgentId : null} />
       {running && (
         <form action={cancelDebateAction} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2">
           <p className="text-[11px] leading-snug text-ink-3">
-            {pause ?? (drive ? "Gardez cette page ouverte : le débat avance tant qu'elle est affichée, jusqu'à la décision du Chairman." : "Le débat continue jusqu'à la décision du Chairman. Les interventions s'affichent au fur et à mesure.")}
+            {pause ?? (drive ? "Gardez cette page ouverte : la discussion avance tant qu'elle est affichée (environ une minute)." : "Le débat continue jusqu'à la décision du Chairman. Les interventions s'affichent au fur et à mesure.")}
           </p>
           <input type="hidden" name="debateId" value={debateId} />
           <button className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 py-1.5 text-xs text-ink-2 hover:text-neg">

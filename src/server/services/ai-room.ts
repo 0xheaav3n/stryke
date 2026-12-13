@@ -44,7 +44,7 @@ export async function getAiRoom() {
     db.debate.findMany({
       where: debateWhere,
       orderBy: { createdAt: "desc" },
-      take: 5,
+      take: 10,
       include: {
         match: { include: { homeTeam: true, awayTeam: true, competition: true } },
         messages: { orderBy: { createdAt: "asc" }, include: { replyTo: { select: { agentId: true, content: true } } } },

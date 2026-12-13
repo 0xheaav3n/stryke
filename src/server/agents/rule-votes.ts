@@ -14,7 +14,6 @@ export interface RuleTurn {
 
 const pct = (p: number) => `${Math.round(p * 100)} %`;
 const pts = (x: number) => `${Math.round(Math.abs(x) * 100)} pts`;
-const ev = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1).replace(".", ",")} %`;
 const odds = (x: number) => x.toFixed(2).replace(".", ",");
 const gap = (c: Candidate) => (c.pModel === null ? null : c.pModel - c.pMarket);
 
@@ -24,17 +23,17 @@ export function ruleTurn(agentId: string, cands: Candidate[], prior: CastVote[],
     const agree = withModel.filter((c) => Math.abs(gap(c)!) <= 0.05).sort((a, b) => Math.abs(gap(a)!) - Math.abs(gap(b)!)).slice(0, 4);
     const diverge = withModel.filter((c) => Math.abs(gap(c)!) > 0.08).sort((a, b) => Math.abs(gap(b)!) - Math.abs(gap(a)!)).slice(0, 4);
     return {
-      headline: `${agree.length} sélections où modèle et marché concordent, ${diverge.length} où ils divergent`,
-      points: ["Règle : écart modèle-marché ≤ 5 pts = chiffres solides ; > 8 pts = chiffre douteux."],
+      headline: agree.length ? "Je garde les paris où notre calcul et les bookmakers sont d'accord" : "Notre calcul et les bookmakers ne s'accordent sur rien de net",
+      points: ["Règle : d'accord à 5 points près = solide ; plus de 8 points d'écart = douteux."],
       votes: [
-        ...agree.map((c) => ({ candidate: c.ref, vote: "POUR" as const, reason: `modèle ${pct(c.pModel!)} et marché ${pct(c.pMarket)} concordent (écart ${pts(gap(c)!)})` })),
-        ...diverge.map((c) => ({ candidate: c.ref, vote: "CONTRE" as const, reason: `le modèle s'écarte de ${pts(gap(c)!)} du marché : chiffre peu sûr` })),
+        ...agree.map((c) => ({ candidate: c.ref, vote: "POUR" as const, reason: `notre calcul et les bookmakers sont d'accord (${pct(c.pMarket)})` })),
+        ...diverge.map((c) => ({ candidate: c.ref, vote: "CONTRE" as const, reason: `notre calcul s'écarte de ${pts(gap(c)!)} des bookmakers : douteux` })),
       ],
     };
   }
   if (agentId === "SCOUT") {
     return {
-      headline: "Lecture des actualités impossible sans l'IA : aucun vote",
+      headline: "Sans l'IA, je ne peux pas lire les actus : je passe mon tour",
       points: [newsCount ? `${newsCount} article(s) rattaché(s) aux matchs, à lire dans « Articles lus par les agents ».` : "Aucune actualité rattachée à ces matchs."],
       votes: [],
     };
@@ -44,11 +43,11 @@ export function ruleTurn(agentId: string, cands: Candidate[], prior: CastVote[],
     const pour = byEv.filter((c) => c.ev > -0.04).slice(0, 4);
     const contre = byEv.filter((c) => c.ev < -0.06).slice(-2);
     return {
-      headline: pour.length ? `Les ${pour.length} meilleures espérances de la table` : "Aucune sélection à espérance correcte",
-      points: ["Règle : POUR les 4 meilleures EV (au-dessus de −4 %), CONTRE les EV sous −6 %."],
+      headline: pour.length ? "Je garde les cotes les plus justes au vu des chances" : "Aucune cote ne paie assez le risque",
+      points: ["Règle : je soutiens les 4 cotes les plus justes, je refuse les plus mal payées."],
       votes: [
-        ...pour.map((c) => ({ candidate: c.ref, vote: "POUR" as const, reason: `cote ${odds(c.odds)}, EV ${ev(c.ev)}` })),
-        ...contre.map((c) => ({ candidate: c.ref, vote: "CONTRE" as const, reason: `EV ${ev(c.ev)} : marge trop lourde` })),
+        ...pour.map((c) => ({ candidate: c.ref, vote: "POUR" as const, reason: c.ev > 0.03 ? `cote ${odds(c.odds)} : paie plus que le risque` : `cote ${odds(c.odds)} correcte au vu des chances` })),
+        ...contre.map((c) => ({ candidate: c.ref, vote: "CONTRE" as const, reason: `cote ${odds(c.odds)} trop basse pour le risque` })),
       ],
     };
   }
@@ -59,17 +58,17 @@ export function ruleTurn(agentId: string, cands: Candidate[], prior: CastVote[],
       if (!c) return [];
       const g = gap(c);
       const risks = [
-        g !== null && Math.abs(g) > 0.08 ? `le modèle s'écarte de ${pts(g)} du marché` : null,
-        c.margin > 0.07 ? `marge du marché ${pct(c.margin)}` : null,
-        !c.fresh ? "cote ancienne" : null,
+        g !== null && Math.abs(g) > 0.08 ? `notre calcul s'écarte trop des bookmakers` : null,
+        c.margin > 0.07 ? "les bookmakers se gardent une grosse marge" : null,
+        !c.fresh ? "cote pas mise à jour récemment" : null,
       ].filter(Boolean);
       return risks.length
         ? [{ candidate: ref, vote: "CONTRE" as const, reason: risks.join(", ") }]
-        : [{ candidate: ref, vote: "POUR" as const, reason: `résiste : ${g === null ? "pas de modèle" : `écart ${pts(g)}`}, marge ${pct(c.margin)}, cote récente` }];
+        : [{ candidate: ref, vote: "POUR" as const, reason: "rien d'inquiétant relevé" }];
     });
     return {
-      headline: `${votes.filter((v) => v.vote === "CONTRE").length} risque(s) relevé(s) sur les choix du Quant`,
-      points: ["Règle : CONTRE si écart modèle-marché > 8 pts, marge > 7 % ou cote ancienne."],
+      headline: votes.some((v) => v.vote === "CONTRE") ? "Attention, certains choix du Quant ont un défaut" : "Je cherche la faille, mais les choix du Quant tiennent",
+      points: ["Règle : je refuse si notre calcul diverge trop, si la marge est grosse ou si la cote est ancienne."],
       votes,
     };
   }

@@ -41,6 +41,7 @@ import { activeEngine, activeEngineStatus } from "./engines";
 import { isServerless } from "@/server/runtime";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { legPick } from "@/features/bankroll/combo";
+import { plainChance, plainPick, plainText, plainValue } from "./plain";
 import { flagUnverified } from "./guards";
 import { summarize } from "@/features/bankroll/calc";
 import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
@@ -509,7 +510,7 @@ async function citedSourcesNote(debateId: string, items: NewsRef[]) {
   );
   const list = items.filter((n) => cited.has(n.ref));
   if (!items.length) return "";
-  if (!list.length) return " (Aucune actualité citée par les agents.)";
+  if (!list.length) return "";
   const fmtDate = (d: string | null) =>
     d
       ? new Date(d).toLocaleDateString("fr-FR", {
@@ -518,7 +519,7 @@ async function citedSourcesNote(debateId: string, items: NewsRef[]) {
           month: "2-digit",
         })
       : "non daté";
-  return `\nSources d'actualité citées : ${list.map((n) => `${n.ref} ${n.source}, ${fmtDate(n.publishedAt)}, niveau ${n.level}`).join(" ; ")}.`;
+  return `\nActus citées : ${list.map((n) => `${n.source.split(" · ")[0]} (${fmtDate(n.publishedAt)}${n.level === "D" ? ", rumeur" : ""})`).join(", ")}.`;
 }
 
 
@@ -795,6 +796,8 @@ async function runStep(
     content: string,
     replyAgent: AgentId | null,
     suggestionId?: string,
+    /** version donnée aux spécialistes suivants (avec les références C#, N#) ; l'utilisateur lit `content` */
+    internal?: string,
   ) => {
     const replyTo = replyAgent
       ? [...st.said].reverse().find((m) => m.agentId === replyAgent)
@@ -810,8 +813,8 @@ async function runStep(
         suggestionId,
       },
     });
-    st.said.push({ id: msg.id, agentId, round, content });
-    await markCited(debateId, content);
+    st.said.push({ id: msg.id, agentId, round, content: internal ?? content });
+    await markCited(debateId, internal ?? content);
   };
 
   const context = (mission: string) =>
@@ -885,10 +888,13 @@ async function runStep(
       ? ruleTurn(task.agentId, st.candidates, st.votes, st.news.length)
       : await ask(def(task.agentId).instructions, context(task.mission), voteTurnJsonSchema(task.votes), VoteTurnSchema);
     const check = (t: string) => (rules ? t : flagUnverified(t, st.brief));
+    const plain = (t: string) => plainText(t, st.candidates, st.news);
     const lines = [
       rules ? `⚙ Règles de l'application (${rules}) — ${out.headline}` : check(out.headline),
       ...out.points.map((p) => `• ${check(p)}`),
     ];
+    // affichage : une phrase d'argument, au plus un point, références et sigles traduits
+    const shown = [rules ? `⚙ Avis automatique (${rules}) : ${plain(out.headline)}` : plain(check(out.headline)), ...out.points.slice(0, 1).map((p) => `• ${plain(check(p))}`)];
     const solidNews = new Set(st.news.filter((n) => ["A", "B", "C"].includes(n.level)).map((n) => n.ref));
     const seen = new Set<string>();
     for (const v of out.votes) {
@@ -900,8 +906,9 @@ async function runStep(
       if (vote === "VETO" && !(/\bN\d+\b/.exec(v.reason)?.[0] && solidNews.has(/\bN\d+\b/.exec(v.reason)![0]))) vote = "CONTRE";
       st.votes.push({ agentId: task.agentId, candidate: c.ref, vote, reason: v.reason });
       lines.push(`${VOTE_WORD[vote]} ${candLabel(c)} — ${check(v.reason)}`);
+      shown.push(`${VOTE_WORD[vote]} ${plainPick(c)} · ${c.matchLabel} · ${fmt(c.odds)} — ${plain(check(v.reason))}`);
     }
-    await say(task.agentId, round, task.stance, lines.join("\n"), task.defaultReply);
+    await say(task.agentId, round, task.stance, shown.join("\n"), task.defaultReply, undefined, lines.join("\n"));
   };
 
   /** Le ticket : construit par l'application à partir des chiffres et des votes, commenté par le Chairman. */
@@ -922,7 +929,7 @@ async function runStep(
         notes = await ask(
           def("CHAIRMAN").instructions,
           context(
-            `L'application a construit ces options à partir des chiffres et de vos votes (tu ne les modifies pas) :\n${options.map(describe).join("\n")}\nConclus en une phrase (headline : quelle option tu joues en priorité et pourquoi), puis une phrase par option qui résume qui la soutient, qui s'y oppose et le risque principal.`,
+            `L'application a construit ces options à partir des chiffres et de vos votes (tu ne les modifies pas) :\n${options.map(describe).join("\n")}\nConclus en une phrase simple (headline : ce que tu joues en priorité et pourquoi), puis une phrase courte par option : pourquoi y croire et le risque principal. Nomme les équipes en clair, sans code (C#, M#) ni sigle (EV).`,
           ),
           chairNotesJsonSchema,
           ChairNotesSchema,
@@ -940,7 +947,8 @@ async function runStep(
         contre: support.get(c.ref)?.contre ?? [],
         votes: st.votes.filter((v) => v.candidate === c.ref).map((v) => ({ agentId: v.agentId, vote: v.vote, reason: clip(v.reason, 160) })),
       }));
-      const note = notes.notes.find((n) => n.option.toUpperCase() === o.tier)?.text;
+      const rawNote = notes.notes.find((n) => n.option.toUpperCase() === o.tier)?.text;
+      const note = rawNote ? plainText(rawNote, st.candidates, st.news) : undefined;
       const pour = new Set(legsSupport.flatMap((l) => l.pour));
       const contre = new Set(legsSupport.flatMap((l) => l.contre));
       const fallback = `Construit par l'application : ${pour.size ? `soutenu par ${[...pour].map((a) => def(a as AgentId).name).join(", ")}` : "aucun soutien explicite"}${contre.size ? `, réserves de ${[...contre].map((a) => def(a as AgentId).name).join(", ")}` : ""}.`;
@@ -988,20 +996,19 @@ async function runStep(
   const finalize = async (round: number, result: Awaited<ReturnType<typeof ticket>>) => {
     const lines: string[] = [];
     if (result.saved.length) {
-      lines.push(result.headline || "Trois niveaux de risque, construits à partir des chiffres et des votes des spécialistes.");
-      for (const { o, text } of result.saved) {
+      lines.push(plainText(result.headline, st.candidates, st.news) || "Voici trois tickets, du plus sûr au plus osé.");
+      for (const { o } of result.saved) {
         const stake = kellyStake(o.p, o.odds, result.capital);
         lines.push(
-          `• ${TIER_LABEL[o.tier]} @${fmt(o.odds)} : ${o.legs.map((l) => legPick(l.matchLabel, l.market, l.selection)).join(" + ")} — probabilité ${pct0(o.p)}, EV ${signed(o.ev)}, ${stake > 0 ? `mise conseillée ${fmt(stake)} €` : "pas d'avantage mesuré : aucune mise conseillée"}. ${text}`,
+          `• ${TIER_LABEL[o.tier]} — ${o.legs.map((l) => plainPick(l)).join(" + ")} à ${fmt(o.odds)} : ${plainChance(o.p)} ; ${plainValue(o.ev)}${stake > 0 ? `, mise conseillée ${fmt(stake)} €` : ", donc pas de mise conseillée"}.`,
         );
       }
     } else {
       lines.push("Aucune option exploitable : les matchs choisis n'ont pas de cote utilisable.");
     }
-    if (st.oddsNote) lines.push(`(${st.oddsNote})`);
     if (st.ruleTurns)
       lines.push(
-        `(${st.ruleTurns} intervention${st.ruleTurns > 1 ? "s" : ""} jouée${st.ruleTurns > 1 ? "s" : ""} par les règles de l'application : IA indisponible.)`,
+        `(${st.ruleTurns} avis automatique${st.ruleTurns > 1 ? "s" : ""} : IA indisponible à ce moment-là.)`,
       );
     const message = lines.join("\n") + (await citedSourcesNote(debateId, st.news));
     const verdict: Verdict = !result.saved.length
@@ -1016,7 +1023,7 @@ async function runStep(
       data: {
         status: "CLOSED",
         verdict,
-        summary: clip(result.headline || lines[0]!, 600),
+        summary: clip(lines[0]!, 600),
         rounds: round,
         thinkingAgentId: null,
         finishedAt: new Date(),

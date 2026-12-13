@@ -39,7 +39,7 @@ export function DailyLauncher({ disabledReason }: { disabledReason: string | nul
         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-semibold text-bg transition-opacity disabled:opacity-40"
       >
         {pending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-        Lancer l&apos;analyse
+        Lancer le pronostic
       </button>
       {(disabledReason || state.message) && (
         <p role="status" className={cn("text-xs", state.ok ? "text-pos" : "text-ink-3")}>

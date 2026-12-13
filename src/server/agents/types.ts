@@ -234,8 +234,8 @@ export function voteTurnJsonSchema(allowed: readonly (typeof VOTES)[number][]) {
   return {
     type: "object",
     properties: {
-      headline: { type: "string", maxLength: 140, description: "Ton avis principal en une phrase courte (15 mots max)." },
-      points: { type: "array", maxItems: 3, items: { type: "string", maxLength: 160 }, description: "1 à 3 points concrets, dans ton domaine." },
+      headline: { type: "string", maxLength: 140, description: "Ton argument principal en une phrase simple (12 mots max), sans code ni sigle." },
+      points: { type: "array", maxItems: 1, items: { type: "string", maxLength: 120 }, description: "Au plus un fait nouveau, en mots simples." },
       votes: {
         type: "array",
         maxItems: 8,
@@ -244,7 +244,7 @@ export function voteTurnJsonSchema(allowed: readonly (typeof VOTES)[number][]) {
           properties: {
             candidate: { type: "string", description: "Référence d'un candidat de la table : C1, C2…" },
             vote: { type: "string", enum: [...allowed] },
-            reason: { type: "string", maxLength: 160, description: "Pourquoi, en une phrase, dans ton domaine." },
+            reason: { type: "string", maxLength: 110, description: "Pourquoi, en 10 mots max et en mots simples." },
           },
           required: ["candidate", "vote", "reason"],
         },
@@ -263,7 +263,7 @@ export type ChairNotes = z.infer<typeof ChairNotesSchema>;
 export const chairNotesJsonSchema = {
   type: "object",
   properties: {
-    headline: { type: "string", maxLength: 200, description: "Ta conclusion en une phrase : quelle option tu joues en priorité et pourquoi." },
+    headline: { type: "string", maxLength: 200, description: "Ta conclusion en une phrase simple (15 mots max), sans code ni sigle : ce que tu joues en priorité et pourquoi." },
     notes: {
       type: "array",
       maxItems: 3,
@@ -271,7 +271,7 @@ export const chairNotesJsonSchema = {
         type: "object",
         properties: {
           option: { type: "string", enum: ["PRUDENT", "EQUILIBRE", "AUDACIEUX"] },
-          text: { type: "string", maxLength: 220, description: "Une phrase : ce qui soutient cette option et le risque principal relevé par les spécialistes." },
+          text: { type: "string", maxLength: 220, description: "Une phrase simple (15 mots max) : pourquoi y croire et le risque principal, sans code ni sigle." },
         },
         required: ["option", "text"],
       },
