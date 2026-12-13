@@ -37,7 +37,7 @@ export function LiveDebate({ debateId, initial, drive = false, ...room }: Omit<R
         try {
           const res = await fetch(`/api/debates/${debateId}/advance`, { method: "POST", cache: "no-store" });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const r = (await res.json()) as { done: boolean; waitSeconds?: number; busy?: boolean };
+          const r = (await res.json()) as { done: boolean; waitSeconds?: number; busy?: boolean; daily?: boolean };
           failures = 0;
           if (r.done) {
             setPause(null);
@@ -46,7 +46,11 @@ export function LiveDebate({ debateId, initial, drive = false, ...room }: Omit<R
           }
           if (r.waitSeconds && r.waitSeconds > 1) {
             for (let s = r.waitSeconds; s > 0 && !stop; s--) {
-              setPause(`Quota gratuit de l'IA atteint pour la minute : reprise dans ${s} s…`);
+              setPause(
+                r.daily
+                  ? `Quota du jour de l'IA gratuite atteint : nouvel essai dans ${s} s (l'analyse reprend seule dès que le quota se libère).`
+                  : `Quota gratuit de l'IA atteint pour la minute : reprise dans ${s} s…`,
+              );
               await sleep(1000);
             }
             setPause(null);

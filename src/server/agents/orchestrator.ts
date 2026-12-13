@@ -607,7 +607,7 @@ async function initState(debateId: string): Promise<DebateState> {
 
 export type AdvanceResult =
   | { done: true }
-  | { done: false; waitSeconds?: number; busy?: boolean };
+  | { done: false; waitSeconds?: number; busy?: boolean; daily?: boolean };
 
 /** En ligne, une étape doit tenir dans le délai d'une fonction serverless (~26 s) : au-delà de ce budget, aucun nouvel essai n'est lancé. */
 const STEP_BUDGET_MS =
@@ -667,6 +667,7 @@ export async function advanceDebate(debateId: string): Promise<AdvanceResult> {
       return {
         done: false,
         waitSeconds: Math.min(Math.max(e.waitSeconds, 2), 90),
+        daily: /jour/i.test(e.message),
       };
     }
     if (e instanceof StepDeadline) return { done: false, waitSeconds: 1 };
