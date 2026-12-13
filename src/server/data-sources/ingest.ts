@@ -45,7 +45,7 @@ export async function ingestFromProvider(
 
 /** Fenêtre par défaut : 14 jours passés, 7 jours à venir. */
 export function defaultWindow(now = new Date()): FetchWindow {
-  return { from: new Date(now.getTime() - 14 * 86400_000), to: new Date(now.getTime() + 7 * 86400_000) };
+  return { from: new Date(now.getTime() - 14 * 86400_000), to: new Date(now.getTime() + 14 * 86400_000) }; // 14 jours à venir : tout le calendrier affiché
 }
 
 /**

@@ -9,6 +9,7 @@ const SCOPES = [
   { id: "today", label: "Aujourd'hui" },
   { id: "tomorrow", label: "Demain" },
   { id: "48h", label: "48 h" },
+  { id: "week", label: "7 jours" },
 ] as const;
 
 /** Un bouton : l'application choisit les matchs avec cotes, les agents en discutent brièvement, le Chairman sort 3 options. */

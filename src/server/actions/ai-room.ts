@@ -35,7 +35,7 @@ export async function cancelDebateAction(form: FormData) {
 export async function startDailyAction(_: StartDebateState, form: FormData): Promise<StartDebateState> {
   await requireAuth();
   const raw = String(form.get("scope") ?? "today");
-  const scope: DailyScope = raw === "tomorrow" || raw === "48h" ? raw : "today";
+  const scope: DailyScope = raw === "tomorrow" || raw === "48h" || raw === "week" ? raw : "today";
   const res = await startDailyAnalysis(scope);
   if (!res.ok) return { ok: false, message: res.error };
   revalidatePath("/", "layout");

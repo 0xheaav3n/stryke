@@ -332,7 +332,7 @@ export async function startDebate(
   return { ok: true, id: debate.id };
 }
 
-export type DailyScope = "today" | "tomorrow" | "48h";
+export type DailyScope = "today" | "tomorrow" | "48h" | "week";
 
 /** Bornes UTC d'un jour de Paris décalé de `offset` jours. */
 function parisDayBounds(now: Date, offset: number) {
@@ -366,9 +366,12 @@ export async function startDailyAnalysis(
       ? parisDayBounds(now, 1)
       : scope === "48h"
         ? { start: soon, end: new Date(now.getTime() + 48 * 3600_000) }
-        : { start: soon, end: parisDayBounds(now, 0).end };
-  const pick = (from: Date, to: Date) =>
-    db.match.findMany({
+        : scope === "week"
+          ? { start: soon, end: new Date(now.getTime() + 7 * 86400_000) }
+          : { start: soon, end: parisDayBounds(now, 0).end };
+  // au plus 2 matchs par jour : l'analyse couvre toute la période choisie, pas seulement les premiers matchs
+  const pick = async (from: Date, to: Date) => {
+    const rows = await db.match.findMany({
       where: {
         status: "SCHEDULED",
         ...followedMatchWhere(),
@@ -376,9 +379,19 @@ export async function startDailyAnalysis(
         odds: { some: {} },
       },
       orderBy: { kickoff: "asc" },
-      take: MAX_DEBATE_MATCHES,
-      select: { id: true },
+      take: 200,
+      select: { id: true, kickoff: true },
     });
+    const perDay = new Map<string, number>();
+    const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" });
+    const spread = rows.filter((m) => {
+      const n = perDay.get(day(m.kickoff)) ?? 0;
+      perDay.set(day(m.kickoff), n + 1);
+      return n < 2;
+    });
+    // complété avec les suivants si la période compte peu de jours
+    return [...spread, ...rows.filter((m) => !spread.includes(m))].slice(0, MAX_DEBATE_MATCHES);
+  };
   let matches = await pick(start, end);
   // soirée finie ou trêve : on prend les prochains matchs cotés (jusqu'à 7 jours) plutôt que de ne rien proposer
   if (scope !== "tomorrow" && matches.length < 2)

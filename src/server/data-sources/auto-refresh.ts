@@ -23,7 +23,7 @@ const CAL_HOURS = Number(process.env.CALENDAR_REFRESH_HOURS || 6);
 const ODDS_HOURS = Number(process.env.ODDS_AUTO_HOURS || 24);
 const ODDS_MIN_CREDITS = Number(process.env.ODDS_MIN_CREDITS || 40);
 const LIVE_HOT_MS = 60_000;
-const CAL_VERSION = 2;
+const CAL_VERSION = 3; // 3 : fenêtre de 14 jours et Championship
 const LIVE_CALM_MS = 15 * 60_000;
 
 interface CalendarState {
