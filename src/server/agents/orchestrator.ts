@@ -33,8 +33,10 @@ import {
 import {
   EngineError,
   EngineParseError,
+  EngineQuotaExhaustedError,
   EngineRateLimitError,
 } from "./engines/errors";
+import { ruleTurn } from "./rule-votes";
 import { activeEngine, activeEngineStatus } from "./engines";
 import { isServerless } from "@/server/runtime";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
@@ -474,6 +476,8 @@ interface DebateState {
   oddsNote: string;
   skippedTurns: number;
   failStreak: number;
+  /** interventions jouées par les règles de l'application faute d'IA disponible */
+  ruleTurns?: number;
 }
 
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
@@ -857,20 +861,21 @@ async function runStep(
    * Contrôles de l'application : candidat existant, vote autorisé pour ce rôle,
    * veto du Scout seulement s'il cite une actualité N# du dossier de niveau A à C (sinon il compte comme CONTRE).
    */
-  const speak = async (task: Extract<Task, { kind: "turn" }>, round: number) => {
+  const speak = async (task: Extract<Task, { kind: "turn" }>, round: number, rules?: string) => {
     await ensureRunning();
     await db.debate.update({
       where: { id: debateId },
       data: { thinkingAgentId: task.agentId },
     });
-    const out: VoteTurn = await ask(
-      def(task.agentId).instructions,
-      context(task.mission),
-      voteTurnJsonSchema(task.votes),
-      VoteTurnSchema,
-    );
-    const check = (t: string) => flagUnverified(t, st.brief);
-    const lines = [check(out.headline), ...out.points.map((p) => `• ${check(p)}`)];
+    // sans IA disponible : votes par règles explicites, présentés comme tels
+    const out: VoteTurn = rules
+      ? ruleTurn(task.agentId, st.candidates, st.votes, st.news.length)
+      : await ask(def(task.agentId).instructions, context(task.mission), voteTurnJsonSchema(task.votes), VoteTurnSchema);
+    const check = (t: string) => (rules ? t : flagUnverified(t, st.brief));
+    const lines = [
+      rules ? `⚙ Règles de l'application (${rules}) — ${out.headline}` : check(out.headline),
+      ...out.points.map((p) => `• ${check(p)}`),
+    ];
     const solidNews = new Set(st.news.filter((n) => ["A", "B", "C"].includes(n.level)).map((n) => n.ref));
     const seen = new Set<string>();
     for (const v of out.votes) {
@@ -910,8 +915,8 @@ async function runStep(
           ChairNotesSchema,
         );
       } catch (e) {
-        if (!(e instanceof EngineError) || e instanceof EngineRateLimitError) throw e;
-        // commentaire du Chairman inexploitable : le ticket reste, avec un texte de l'application
+        if (!(e instanceof EngineError) || (e instanceof EngineRateLimitError && !(e instanceof EngineQuotaExhaustedError))) throw e;
+        // commentaire du Chairman inexploitable ou IA épuisée : le ticket reste, avec un texte de l'application
       }
     }
     const saved: { id: string; o: TicketOption; text: string }[] = [];
@@ -981,14 +986,15 @@ async function runStep(
       lines.push("Aucune option exploitable : les matchs choisis n'ont pas de cote utilisable.");
     }
     if (st.oddsNote) lines.push(`(${st.oddsNote})`);
-    if (st.skippedTurns)
+    if (st.ruleTurns)
       lines.push(
-        `(${st.skippedTurns} intervention${st.skippedTurns > 1 ? "s" : ""} ignorée${st.skippedTurns > 1 ? "s" : ""} : réponse du modèle inexploitable.)`,
+        `(${st.ruleTurns} intervention${st.ruleTurns > 1 ? "s" : ""} jouée${st.ruleTurns > 1 ? "s" : ""} par les règles de l'application : IA indisponible.)`,
       );
     const message = lines.join("\n") + (await citedSourcesNote(debateId, st.news));
     const verdict: Verdict = !result.saved.length
       ? "NO_OPPORTUNITY"
-      : result.saved.some(({ o }) => o.ev > VALUE_MIN_EV)
+      : // « valeur » seulement si chaque sélection passe le test strict (EV > 3 %, modèle d'accord, cote récente)
+        result.saved.some(({ o }) => o.ev > VALUE_MIN_EV && o.legs.every((l) => l.value))
         ? "OPPORTUNITY"
         : "OPTIONS";
     await say("CHAIRMAN", round, "SYNTHESIS", message, null, result.saved[0]?.id);
@@ -1032,15 +1038,18 @@ async function runStep(
   const round = st.round;
 
   if (task.kind === "turn") {
-    // Une intervention inexploitable (après 3 essais) est sautée ; au-delà de 3 échecs consécutifs, l'analyse s'arrête.
-    // Un quota atteint n'est jamais un échec : l'étape est rejouée.
+    // IA indisponible (quota du jour épuisé sur tous les modèles) ou réponse inexploitable après 3 essais :
+    // l'intervention est jouée par les règles explicites de l'application, l'analyse va toujours au bout.
+    // Un simple quota par minute n'est pas un échec : l'étape est rejouée quelques secondes plus tard.
     try {
       await speak(task, round);
       st.failStreak = 0;
     } catch (e) {
-      if (!(e instanceof EngineError) || e instanceof EngineRateLimitError || ++st.failStreak >= 3) throw e;
-      st.skippedTurns++;
-      console.warn(`[lab] analyse ${debateId} : intervention ${task.agentId} ignorée — ${e.message}`);
+      const exhausted = e instanceof EngineQuotaExhaustedError;
+      if (!(e instanceof EngineError) || (e instanceof EngineRateLimitError && !exhausted)) throw e;
+      console.warn(`[lab] analyse ${debateId} : ${task.agentId} par règles — ${e.message}`);
+      await speak(task, round, exhausted ? "IA indisponible : quota du jour épuisé" : "réponse de l'IA inexploitable");
+      st.ruleTurns = (st.ruleTurns ?? 0) + 1;
     }
     st.queue.shift();
     return false;

@@ -1,6 +1,6 @@
 import "server-only";
 import type { AgentEngine, EngineStatus } from "../types";
-import { EngineError, EngineParseError, EngineRateLimitError } from "./errors";
+import { EngineError, EngineParseError, EngineQuotaExhaustedError, EngineRateLimitError } from "./errors";
 import { describeNetworkError } from "@/server/net/describe-error";
 
 /**
@@ -15,6 +15,17 @@ export const GROQ_MODEL =
 /** Modèle léger, avec son propre quota chez Groq : résumés d'actualité, et relais du Lab quand le quota du jour du modèle principal est épuisé. */
 export const GROQ_LIGHT_MODEL =
   process.env.GROQ_LIGHT_MODEL?.trim() || "openai/gpt-oss-20b";
+/**
+ * Chaîne de modèles : chacun a son propre quota gratuit chez Groq. Quand un modèle atteint sa limite
+ * (minute ou jour), la requête passe immédiatement au suivant au lieu d'attendre.
+ */
+export const GROQ_CHAIN = [
+  ...new Set(
+    (process.env.GROQ_MODELS?.split(",") ?? [GROQ_MODEL, "qwen/qwen3.8-27b", GROQ_LIGHT_MODEL])
+      .map((m) => m.trim())
+      .filter(Boolean),
+  ),
+];
 const TIMEOUT_MS = Number(process.env.GROQ_TIMEOUT_SECONDS || 25) * 1000;
 
 const key = () => process.env.GROQ_API_KEY?.trim() || "";
@@ -69,9 +80,9 @@ export async function groqStatus(): Promise<EngineStatus> {
     connected: ready,
     ready,
     model: GROQ_MODEL,
-    models: [GROQ_MODEL],
+    models: GROQ_CHAIN,
     detail: ready
-      ? `Groq connecté · modèle ${GROQ_MODEL} (hébergé). Offre gratuite : un débat prend quelques minutes à cause du quota par minute.`
+      ? `Groq connecté · modèles ${GROQ_CHAIN.join(", ")} (hébergés, quotas séparés : relais automatique quand l'un est épuisé).`
       : "Clé Groq absente : ajoutez GROQ_API_KEY dans les variables d'environnement.",
   };
 }
@@ -80,31 +91,34 @@ export const groqEngine: AgentEngine = {
   status: groqStatus,
   async completeJson({ system, prompt, schema, temperature = 0.4, light }) {
     if (!key()) throw new EngineError("Clé Groq absente (GROQ_API_KEY).");
-    const primaryOut = primaryDailyExhaustedUntil > Date.now();
-    const model = light || primaryOut ? GROQ_LIGHT_MODEL : GROQ_MODEL;
-    try {
-      return await request(model, { system, prompt, schema, temperature });
-    } catch (e) {
-      // quota du JOUR du modèle principal épuisé : on passe sur le modèle léger jusqu'à sa remise à zéro
-      if (
-        e instanceof DailyQuotaError &&
-        model === GROQ_MODEL &&
-        GROQ_LIGHT_MODEL !== GROQ_MODEL
-      ) {
-        primaryDailyExhaustedUntil = Date.now() + e.waitSeconds * 1000;
-        return request(GROQ_LIGHT_MODEL, {
-          system,
-          prompt,
-          schema,
-          temperature,
-        });
+    const order = light ? [GROQ_LIGHT_MODEL, ...GROQ_CHAIN.filter((m) => m !== GROQ_LIGHT_MODEL)] : GROQ_CHAIN;
+    let wait = Infinity;
+    let allDaily = true;
+    for (const model of order) {
+      const until = blocked.get(model);
+      if (until && until.at > Date.now()) {
+        wait = Math.min(wait, (until.at - Date.now()) / 1000);
+        if (!until.daily) allDaily = false;
+        continue;
       }
-      throw e;
+      try {
+        return await request(model, { system, prompt, schema, temperature });
+      } catch (e) {
+        if (!(e instanceof EngineRateLimitError)) throw e;
+        const daily = e instanceof DailyQuotaError;
+        blocked.set(model, { at: Date.now() + e.waitSeconds * 1000, daily });
+        wait = Math.min(wait, e.waitSeconds);
+        if (!daily) allDaily = false;
+      }
     }
+    const secs = Math.max(1, Math.ceil(Number.isFinite(wait) ? wait : 60));
+    if (allDaily) throw new EngineQuotaExhaustedError(secs, `Quota Groq du jour atteint sur tous les modèles (${order.length}).`);
+    throw new EngineRateLimitError(secs, "Quota Groq atteint pour la minute en cours sur tous les modèles.");
   },
 };
 
-let primaryDailyExhaustedUntil = 0;
+/** Modèles momentanément indisponibles (quota), mémorisés par instance pour ne pas les solliciter en vain. */
+const blocked = new Map<string, { at: number; daily: boolean }>();
 class DailyQuotaError extends EngineRateLimitError {}
 
 async function request(

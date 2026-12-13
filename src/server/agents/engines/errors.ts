@@ -8,3 +8,5 @@ export class EngineRateLimitError extends EngineError {
     super(message);
   }
 }
+/** Quota du JOUR épuisé sur tous les modèles disponibles : inutile d'attendre quelques secondes. */
+export class EngineQuotaExhaustedError extends EngineRateLimitError {}
