@@ -59,10 +59,14 @@ export type ChairOut = z.infer<typeof ChairOutSchema>;
 
 const agentList = [...AGENT_IDS];
 
+/** Longueur maximale d'une intervention imposée au modèle (≈ 4 phrases). */
+export const MESSAGE_MAX = 700;
+
 /** Schémas JSON passés à Ollama (`format`), alignés sur les schémas Zod ci-dessus. */
 export function turnJsonSchema(canPropose: boolean) {
   const base: Record<string, unknown> = {
-    message: { type: "string", description: "Ton intervention en français, 2 à 4 phrases, chiffres tirés du dossier uniquement." },
+    // maxLength est appliqué par Ollama pendant la génération : la réponse ne peut plus s'emballer jusqu'à la coupure.
+    message: { type: "string", maxLength: MESSAGE_MAX, description: "Ton intervention en français, 2 à 4 phrases, chiffres tirés du dossier uniquement." },
     replyTo: { type: "string", enum: [...agentList, "NONE"] },
     confidence: { type: "number", minimum: 0, maximum: 1 },
   };
@@ -76,14 +80,14 @@ export function turnJsonSchema(canPropose: boolean) {
         type: "object",
         properties: {
           match: { type: "string", description: "Référence du match : M1, M2…" },
-          market: { type: "string" },
-          selection: { type: "string" },
+          market: { type: "string", maxLength: 80 },
+          selection: { type: "string", maxLength: 80 },
           estimatedProbability: { type: "number", minimum: 0, maximum: 1 },
         },
         required: ["match", "market", "selection", "estimatedProbability"],
       },
     };
-    base.rationale = { type: "string" };
+    base.rationale = { type: "string", maxLength: 500 };
     required.push("propose", "legs", "rationale");
   }
   return { type: "object", properties: base, required };
@@ -93,7 +97,7 @@ export const chairJsonSchema = {
   type: "object",
   properties: {
     decision: { type: "string", enum: ["CONTINUE", "CONCLUDE"] },
-    message: { type: "string" },
+    message: { type: "string", maxLength: MESSAGE_MAX },
     nextSpeakers: { type: "array", items: { type: "string", enum: ["DATA_SCIENTIST", "SCOUT", "QUANT"] } },
     verdict: { type: "string", enum: ["OPPORTUNITY", "NO_OPPORTUNITY", "INCONCLUSIVE", "SUSPENDED"] },
     retained: { type: "array", items: { type: "string", description: "Référence d'une proposition sur la table : P1, P2…" } },
