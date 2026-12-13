@@ -101,16 +101,17 @@ async function DashboardContent() {
         <FadeIn index={2}>
           <Card className="h-full">
             <CardHeader
-              title="Matchs du jour"
+              title="Prochains matchs"
               icon={<CalendarDays className="size-4" />}
               action={<Link href="/matches" className="text-xs text-ink-2 hover:text-ink">Tout voir</Link>}
               hint={<Provenance source={freshness.provider.name} fetchedAt={freshness.lastSync?.finishedAt ?? null} isDemo={freshness.provider.isFictional} />}
             />
             <div className="mt-3 divide-y divide-line border-t border-line">
-              {today.length === 0 ? (
-                <div className="p-4"><EmptyState icon={<CalendarDays className="size-4" />} title="Aucun match aujourd'hui">Le fournisseur actif n&apos;a pas de rencontre prévue ce jour.</EmptyState></div>
+              {/* les matchs en cours et terminés sont dans « En direct » : ici, seulement ce qui arrive */}
+              {today.filter((m) => m.status === "SCHEDULED").length === 0 ? (
+                <p className="p-4 text-sm text-ink-3">Plus de match à venir aujourd&apos;hui. <Link href="/matches" className="text-accent">Voir le calendrier</Link></p>
               ) : (
-                today.map((m) => <MatchRow key={m.id} match={m} now={now} />)
+                today.filter((m) => m.status === "SCHEDULED").slice(0, 6).map((m) => <MatchRow key={m.id} match={m} now={now} />)
               )}
             </div>
           </Card>

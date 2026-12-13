@@ -220,11 +220,11 @@ async function AiRoomContent() {
 
                 {d.suggestions.some((x) => x.risk) && <TicketOptions suggestions={d.suggestions.filter((x) => x.risk)} studied={d.suggestions.filter((x) => !x.risk).length} />}
 
-                {d.suggestions.length > 0 && !d.suggestions.some((x) => x.risk) && (
+                {d.suggestions.some((x) => x.status !== "REJECTED" && x.status !== "DRAFT") && !d.suggestions.some((x) => x.risk) && (
                   <div className="rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5">
                     <p className="mb-2 text-xs text-ink-3">Suggestions — jamais enregistrées sans votre validation</p>
                     <ul className="space-y-2">
-                      {[...d.suggestions].sort((x, y) => Number(x.status === "REJECTED") - Number(y.status === "REJECTED")).map((s) => {
+                      {d.suggestions.filter((x) => x.status !== "REJECTED" && x.status !== "DRAFT").map((s) => {
                         const agent = byId.get(s.agentId)!;
                         const rejected = s.status === "REJECTED";
                         const draft = s.status === "DRAFT";

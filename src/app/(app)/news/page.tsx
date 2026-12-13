@@ -153,7 +153,7 @@ async function NewsContent({ searchParams }: { searchParams: Promise<SP> }) {
               )}
             </div>
           </form>
-          <Feed filters={filters} now={now} reachable={reachable} />
+          <Feed filters={filters} now={now} reachable={reachable} more={one(sp.n) === "all"} moreHref={qs({ n: "all" })} />
         </>
       )}
     </div>
@@ -173,8 +173,17 @@ async function Essentials() {
   );
 }
 
-async function Feed({ filters, now, reachable }: { filters: NewsFilters; now: Date; reachable: number }) {
-  const items = await getNewsFeed(filters, now);
+async function Feed({ filters, now, reachable, more, moreHref }: { filters: NewsFilters; now: Date; reachable: number; more: boolean; moreHref: string }) {
+  const all = await getNewsFeed(filters, now);
+  // même information reprise par plusieurs flux : un seul article
+  const seen = new Set<string>();
+  const unique = all.filter((a) => {
+    const k = a.title.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, " ").trim().slice(0, 60);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const items = more ? unique : unique.slice(0, 12);
   if (!items.length)
     return (
       <EmptyState icon={<Newspaper className="size-4" />} title={reachable ? "Aucune actualité pertinente" : "Aucune actualité collectée"}>
@@ -188,6 +197,11 @@ async function Feed({ filters, now, reachable }: { filters: NewsFilters; now: Da
       {items.map((a) => (
         <ArticleCard key={a.id} a={a} now={now} />
       ))}
+      {!more && unique.length > items.length && (
+        <Link href={moreHref} className="rounded-xl border border-line bg-surface py-3 text-center text-xs font-medium text-ink-2 lg:col-span-2">
+          Voir plus d&apos;articles ({unique.length - items.length})
+        </Link>
+      )}
     </div>
   );
 }
