@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { StrykeLogo } from "@/components/brand/stryke-logo";
 import { LoginForm } from "@/features/auth/login-form";
+import { InstallApp } from "@/features/install/install-app";
 
 export const metadata = { title: "Connexion" };
 
@@ -19,6 +20,7 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<Reco
             <Form searchParams={searchParams} />
           </Suspense>
         </div>
+        <InstallApp variant="card" />
       </div>
     </div>
   );

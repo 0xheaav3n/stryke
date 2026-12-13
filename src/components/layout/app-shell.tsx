@@ -6,6 +6,7 @@ import { BottomTabs, LiveBottomTabs, LiveSidebarLinks, SidebarLinks } from "./na
 import { ProviderPill } from "./provider-pill";
 import { LogOut } from "lucide-react";
 import { logoutAction } from "@/server/actions/auth";
+import { InstallApp } from "@/features/install/install-app";
 
 function LogoutButton({ withLabel = false }: { withLabel?: boolean }) {
   return (
@@ -39,7 +40,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="mt-auto space-y-3">
           <ProviderPill />
-          <LogoutButton withLabel />
+          <div className="flex flex-col items-start">
+            <InstallApp variant="row" />
+            <LogoutButton withLabel />
+          </div>
           <p className="px-1 text-[11px] leading-relaxed text-ink-3">
             Usage privé. Bankroll fictive : aucun pari réel, aucune transaction.
           </p>
@@ -54,7 +58,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-line bg-bg/85 px-4 pb-3 pt-[calc(var(--safe-top)+0.75rem)] backdrop-blur-xl lg:hidden">
         <div className="flex items-center justify-between gap-3">
           <Logo />
-          <LogoutButton />
+          <div className="flex items-center">
+            <InstallApp variant="icon" />
+            <LogoutButton />
+          </div>
         </div>
       </header>
 
