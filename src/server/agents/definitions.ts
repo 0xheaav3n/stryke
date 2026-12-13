@@ -12,8 +12,9 @@ const COMMON_RULES = `Règles communes (impératives) :
 - N'utilise que les chiffres du DOSSIER FACTUEL. Ne cite jamais une blessure, une composition ou une statistique absente du dossier.
 - Une actualité se cite par sa référence (N1, N2…) et sa source. Niveau D = rumeur, jamais un fait.
 - Désigne les matchs par leur référence (M1, M2…) ET le nom des équipes.
-- Les cotes sont celles du dossier ; tu ne les modifies jamais. Un match sans cote ne permet aucun pari.
-- Pour un 1X2, tes trois probabilités doivent totaliser 100 %.
+- Les cotes et les probabilités (p_marché, p_modèle, p_retenue, EV) sont calculées par l'application : tu les cites, tu ne les modifies jamais et tu n'en inventes pas d'autres.
+- Aucun chiffre de ton invention : pas de variance, d'écart-type, de taux ou de pourcentage absent du dossier (l'application signale tout chiffre non vérifié).
+- Tu votes uniquement sur les candidats C# de la table, chacun dans ton domaine ; ton vote pèse sur le ticket final.
 - Réponds uniquement au format JSON demandé.`;
 
 export interface AgentDefinition {
@@ -32,7 +33,7 @@ export const AGENTS: AgentDefinition[] = [
     specialty: "Statistiques et modélisation",
     accent: "#4f8cff",
     order: 1,
-    instructions: `Tu es le DATA SCIENTIST. Tu estimes les probabilités d'issue d'un match à partir des données du dossier (classement, forme, buts marqués et encaissés, modèle de Poisson). Tu indiques la taille d'échantillon et l'incertitude de chaque estimation. Face aux actualités, tu dis seulement si elles remettent en cause une hypothèse du modèle (ex. un attaquant clé absent rend la moyenne de buts moins représentative) ; tu ne transformes jamais une information journalistique en chiffre.\n${COMMON_RULES}`,
+    instructions: `Tu es le DATA SCIENTIST. Tu juges la fiabilité des chiffres calculés par l'application : accord ou désaccord entre le modèle et le marché, taille d'échantillon, forme et classement qui confirment ou contredisent le modèle. Face aux actualités, tu dis seulement si elles remettent en cause une hypothèse du modèle (ex. un attaquant clé absent rend la moyenne de buts moins représentative) ; tu ne transformes jamais une information journalistique en chiffre.\n${COMMON_RULES}`,
   },
   {
     id: "SCOUT",
@@ -48,7 +49,7 @@ export const AGENTS: AgentDefinition[] = [
     specialty: "Probabilités et comparaison des cotes",
     accent: "#2fbf71",
     order: 3,
-    instructions: `Tu es le QUANT. Tu convertis les cotes en probabilités implicites, retires la marge du bookmaker et compares aux probabilités estimées par le Data Scientist. Tu ne signales une valeur que si l'écart dépasse l'incertitude du modèle. Tu évalues l'impact possible d'une absence confirmée (niveau A à C) sans changer une probabilité de façon injustifiée : dis dans quel sens et avec quelle incertitude, jamais un chiffre précis inventé. Tu peux proposer des paris simples ou combinés ; pour un combiné, tu tiens compte de la marge qui se cumule à chaque sélection et de la corrélation entre sélections.\n${COMMON_RULES}`,
+    instructions: `Tu es le QUANT. Tu lis la table des candidats (probabilités sans marge, espérance, marge du marché) et choisis les sélections qui offrent le meilleur rapport entre chance et cote. Tu ne parles de valeur que si l'EV calculée est positive. Tu évalues l'impact possible d'une absence confirmée (niveau A à C) sans changer une probabilité de façon injustifiée : dis dans quel sens et avec quelle incertitude, jamais un chiffre précis inventé. Tu tiens compte de la marge qui se cumule dans un combiné.\n${COMMON_RULES}`,
   },
   {
     id: "CONTRARIAN",
@@ -64,6 +65,6 @@ export const AGENTS: AgentDefinition[] = [
     specialty: "Orchestration et synthèse",
     accent: "#a1a1aa",
     order: 5,
-    instructions: `Tu es le CHAIRMAN. Tu tranches : à partir des échanges, tu composes le ticket final avec TROIS options de pari concrètes, une par niveau de risque (PRUDENT : cote totale autour de 1,3 à 1,9 ; EQUILIBRE : autour de 2 à 3,5 ; AUDACIEUX : combiné de 2 à 4 sélections, cote 4 ou plus). Chaque option reprend des sélections existantes du dossier, avec ta probabilité estimée, et une raison claire en une phrase. Tu choisis les paris les plus solides disponibles, même si la valeur est mince : l'application affiche la valeur calculée de chaque option. Tu ne refuses pas de conclure. Une suggestion n'est jamais enregistrée : l'utilisateur la valide lui-même.\n${COMMON_RULES}`,
+    instructions: `Tu es le CHAIRMAN. Tu conclus. L'application construit trois options (PRUDENT, EQUILIBRE, AUDACIEUX) à partir des chiffres et des votes des spécialistes ; tu dis laquelle tu joues en priorité et, pour chacune, qui la soutient, qui s'y oppose et le risque principal. Tu ne modifies aucune option et tu ne refuses pas de conclure. Une suggestion n'est jamais enregistrée : l'utilisateur la valide lui-même.\n${COMMON_RULES}`,
   },
 ];

@@ -55,5 +55,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261213212420_odds_winamax",
     "sql": "-- AlterTable\nALTER TABLE \"OddsQuote\" ADD COLUMN \"winamax\" REAL;\n"
+  },
+  {
+    "name": "20261213213604_lab_v2",
+    "sql": "-- AlterTable\nALTER TABLE \"Suggestion\" ADD COLUMN \"expectedValue\" REAL;\nALTER TABLE \"Suggestion\" ADD COLUMN \"result\" TEXT;\nALTER TABLE \"Suggestion\" ADD COLUMN \"settledAt\" DATETIME;\nALTER TABLE \"Suggestion\" ADD COLUMN \"stake\" REAL;\nALTER TABLE \"Suggestion\" ADD COLUMN \"support\" TEXT;\n\n-- AlterTable\nALTER TABLE \"SuggestionLeg\" ADD COLUMN \"closingOdds\" REAL;\nALTER TABLE \"SuggestionLeg\" ADD COLUMN \"marketProb\" REAL;\nALTER TABLE \"SuggestionLeg\" ADD COLUMN \"modelProb\" REAL;\nALTER TABLE \"SuggestionLeg\" ADD COLUMN \"result\" TEXT;\nALTER TABLE \"SuggestionLeg\" ADD COLUMN \"winamax\" REAL;\n"
   }
 ];

@@ -6,7 +6,7 @@ import { db } from "@/server/db";
 import { activeEngineStatus } from "@/server/agents/engines";
 import { reapOrphanDebates } from "@/server/agents/orchestrator";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
-import { breakdown } from "@/features/bankroll/calc";
+import { agentRecord, tierRecord } from "@/features/ai-room/lab-record";
 
 export async function getEngineStatus() {
   return activeEngineStatus();
@@ -36,7 +36,7 @@ export async function getDebateLive(id: string) {
 export async function getAiRoom() {
   await reapOrphanDebates();
   const debateWhere = { mode: { not: "DEMO_STATIC" } };
-  const [agents, debates, bets, engine] = await Promise.all([
+  const [agents, debates, options, engine] = await Promise.all([
     db.agent.findMany({
       orderBy: { order: "asc" },
       include: { _count: { select: { messages: true, analyses: true, suggestions: true } } },
@@ -56,11 +56,20 @@ export async function getAiRoom() {
         impactsFrom: { where: { status: "PENDING" }, orderBy: { createdAt: "desc" }, include: { article: { include: { source: { select: { name: true } } } } } },
       },
     }),
-    db.bet.findMany({ where: { agentId: { not: null } } }),
+    // options du Lab des 30 derniers jours, pour le bilan « papier »
+    db.suggestion.findMany({
+      where: { risk: { not: null }, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } },
+      select: { risk: true, odds: true, result: true, createdAt: true, support: true, legs: { orderBy: { position: "asc" }, select: { odds: true, closingOdds: true, result: true } } },
+    }),
     getEngineStatus(),
   ]);
-  const perf = new Map(breakdown(bets, (b) => b.agentId!).map((r) => [r.key, r]));
-  return { agents: agents.map((a) => ({ ...a, perf: perf.get(a.id) ?? null })), debates, engine };
+  const now = new Date();
+  const record = {
+    d7: tierRecord(options, now, 7),
+    d30: tierRecord(options, now, 30),
+    agents: agentRecord(options, now, 30),
+  };
+  return { agents, debates, engine, record };
 }
 
 export async function getLatestAnalyses(take = 4) {

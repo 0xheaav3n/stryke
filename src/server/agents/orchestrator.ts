@@ -4,26 +4,31 @@ import { db } from "@/server/db";
 import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
 import {
-  RISK_RANGES,
-  checkProposal,
-  comboKey,
-  composeForTier,
-  proposalEdge,
-  riskOf,
-  type CheckedLeg,
-  type TableMatch,
-} from "./proposals";
+  VALUE_MIN_EV,
+  buildCandidates,
+  buildTicket,
+  kellyStake,
+  leagueBase,
+  scoreModel,
+  tallyVotes,
+  teamRates,
+  type Candidate,
+  type CastVote,
+  type MatchIn,
+  type PastMatch,
+  type TicketOption,
+  type Tier,
+} from "./quant-engine";
 import {
-  ShortTurnSchema,
-  TicketSchema,
-  shortTurnJsonSchema,
-  ticketJsonSchema,
-  type ChairOut,
-  type Risk,
-  type ShortTurn,
+  ChairNotesSchema,
+  VoteTurnSchema,
+  chairNotesJsonSchema,
+  voteTurnJsonSchema,
+  type ChairNotes,
   type Stance,
-  type Ticket,
   type Verdict,
+  type VoteTurn,
+  VOTES,
 } from "./types";
 import {
   EngineError,
@@ -34,16 +39,22 @@ import { activeEngine, activeEngineStatus } from "./engines";
 import { isServerless } from "@/server/runtime";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { legPick } from "@/features/bankroll/combo";
+import { flagUnverified } from "./guards";
+import { summarize } from "@/features/bankroll/calc";
+import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
+import { refreshOddsForAnalysis } from "@/server/data-sources/auto-refresh";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
 
 /**
- * Débat ouvert entre les cinq agents, exécuté en tâche de fond et enregistré intervention par intervention.
- *  - Tour 1 : Data Scientist, Scout, Quant ouvrent ; le Chairman relance (il ne peut pas conclure au tour 1).
- *  - Tours suivants : le Contrarian objecte, les agents désignés par le Chairman répondent, le Chairman décide.
- *  - Le débat s'arrête quand le Chairman conclut. Seule borne : un garde-fou technique (DEBATE_SAFETY_MAX_ROUNDS)
- *    qui force un verdict INCONCLUSIVE, jamais OPPORTUNITY.
- * Chaque proposition est contrôlée contre les cotes réelles en base ; rien n'est enregistré dans la bankroll.
+ * Lab v2 — analyse menée par des spécialistes, chacun dans son domaine, sur des chiffres calculés par l'application :
+ *  1. l'application calcule, pour chaque sélection cotée, la probabilité du marché (cotes françaises, marge retirée),
+ *     celle du modèle (Poisson attaque/défense, récence, saison, avantage du terrain, Dixon-Coles) et la probabilité retenue (75/25), puis l'espérance ;
+ *  2. Data Scientist (fiabilité des chiffres), Scout (actualités), Quant (valeur) et Contrarian (risques) débattent
+ *     à tour de rôle et votent POUR / CONTRE / VETO sur ces candidats ;
+ *  3. l'application construit les trois options (prudent, équilibré, audacieux) à partir des chiffres ET des votes,
+ *     avec une mise conseillée (quart de Kelly, 2 % max) ; le Chairman conclut et commente chaque option.
+ * Le modèle de langage ne fixe jamais une probabilité ni une cote. Rien n'est enregistré dans la bankroll.
  */
 
 export const DEBATE_SAFETY_MAX_ROUNDS = Number(
@@ -128,6 +139,37 @@ async function recentResults(
   });
 }
 
+
+const pct0 = (p: number) => `${Math.round(p * 100)} %`;
+const signed = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1).replace(".", ",")} %`;
+
+/** Libellé lisible d'un candidat : « C3 Bayern gagne @1,45 ». */
+const candLabel = (c: Candidate) =>
+  `${c.ref} ${legPick(c.matchLabel, c.market, c.selection)} (${c.matchRef}) @${c.odds.toFixed(2).replace(".", ",")}`;
+
+/** Table des candidats transmise aux spécialistes : tous les chiffres viennent de l'application. */
+function candidateTable(matches: MatchIn[], cands: Candidate[], now: Date) {
+  const out: string[] = [
+    "",
+    "TABLE DES CANDIDATS (calculée par l'application ; tu ne modifies aucun chiffre et tu ne proposes rien d'autre) :",
+    "p_marché = cotes moyennes des bookmakers agréés en France, marge retirée ; p_modèle = modèle de buts (Poisson) calculé sur les matchs en base et le bilan de la saison (récence, avantage du terrain de la ligue, Dixon-Coles) ; il reste souvent à 5-10 points du marché ; p_retenue = 75 % marché + 25 % modèle ; EV = espérance par euro misé à la meilleure cote. [VALEUR] = EV > 3 %, modèle dans le même sens et cote récente.",
+  ];
+  for (const m of matches) {
+    const mine = cands.filter((c) => c.matchId === m.id);
+    const fetched = m.odds.reduce<Date | null>((a, o) => (o.fetchedAt && (!a || o.fetchedAt < a) ? o.fetchedAt : a), null);
+    const ageH = fetched ? Math.round((now.getTime() - fetched.getTime()) / 3600_000) : null;
+    out.push(
+      `[${m.ref}] ${m.label} · ${m.model ? `modèle : buts attendus ${m.model.lambdaHome.toFixed(2).replace(".", ",")} – ${m.model.lambdaAway.toFixed(2).replace(".", ",")} (données : ${m.model.sampleHome} et ${m.model.sampleAway} matchs)` : "modèle non calculable (trop peu de matchs en base) : p_retenue = p_marché"}${ageH !== null ? ` · cotes d'il y a ${ageH} h` : ""}`,
+    );
+    if (!mine.length) out.push("  aucun candidat (pas de cote exploitable).");
+    for (const c of mine)
+      out.push(
+        `  ${c.ref} ${legPick(c.matchLabel, c.market, c.selection)} [${c.market} « ${c.selection} »] : cote ${c.odds.toFixed(2).replace(".", ",")} (${c.bookmaker})${c.winamax ? `, Winamax ${c.winamax.toFixed(2).replace(".", ",")}` : ""} ; p_marché ${pct0(c.pMarket)} ; p_modèle ${c.pModel === null ? "—" : `${pct0(c.pModel)} (écart ${c.pModel - c.pMarket >= 0 ? "+" : ""}${Math.round((c.pModel - c.pMarket) * 100)} pts)`} ; p_retenue ${pct0(c.pFinal)} ; EV ${signed(c.ev)}${c.value ? " [VALEUR]" : ""}`,
+      );
+  }
+  return out.join("\n");
+}
+
 async function loadTable(debateId: string, now: Date) {
   const links = await db.debateMatch.findMany({
     where: { debateId },
@@ -143,25 +185,42 @@ async function loadTable(debateId: string, now: Date) {
       },
     },
   });
-  const table: TableMatch[] = [];
+  // historique des matchs terminés (un an) : ligues concernées et équipes du dossier, toutes compétitions
+  const teamIds = links.flatMap((l) => [l.match.homeTeamId, l.match.awayTeamId]);
+  const compIds = [...new Set(links.map((l) => l.match.competitionId))];
+  const pastRows = await db.match.findMany({
+    where: {
+      status: "FINISHED",
+      isDemo: false,
+      kickoff: { gte: new Date(now.getTime() - 365 * 86400_000), lt: now },
+      homeScore: { not: null },
+      awayScore: { not: null },
+      OR: [
+        { competitionId: { in: compIds } },
+        { homeTeamId: { in: teamIds } },
+        { awayTeamId: { in: teamIds } },
+      ],
+    },
+    select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true, competitionId: true },
+  });
+  const past: (PastMatch & { competitionId: string })[] = pastRows.map((r) => ({
+    date: r.kickoff,
+    homeId: r.homeTeamId,
+    awayId: r.awayTeamId,
+    homeGoals: r.homeScore ?? 0,
+    awayGoals: r.awayScore ?? 0,
+    competitionId: r.competitionId,
+  }));
+
   const brief: BriefMatch[] = [];
+  const matchesIn: MatchIn[] = [];
   for (const { ref, match: m } of links) {
     const [hs, as, league] = await Promise.all([
       db.standing.findUnique({
-        where: {
-          competitionId_teamId: {
-            competitionId: m.competitionId,
-            teamId: m.homeTeamId,
-          },
-        },
+        where: { competitionId_teamId: { competitionId: m.competitionId, teamId: m.homeTeamId } },
       }),
       db.standing.findUnique({
-        where: {
-          competitionId_teamId: {
-            competitionId: m.competitionId,
-            teamId: m.awayTeamId,
-          },
-        },
+        where: { competitionId_teamId: { competitionId: m.competitionId, teamId: m.awayTeamId } },
       }),
       db.standing.aggregate({
         where: { competitionId: m.competitionId },
@@ -171,16 +230,19 @@ async function loadTable(debateId: string, now: Date) {
     const gf = league._sum.goalsFor ?? 0;
     const pl = league._sum.played ?? 0;
     const label = `${m.homeTeam.name} – ${m.awayTeam.name}`;
-    table.push({
+    const base = leagueBase(past.filter((p) => p.competitionId === m.competitionId));
+    const hr = teamRates(m.homeTeamId, past, base, now, hs);
+    const ar = teamRates(m.awayTeamId, past, base, now, as);
+    matchesIn.push({
       ref,
       id: m.id,
       label,
       home: m.homeTeam.name,
       away: m.awayTeam.name,
       competition: m.competition.name,
-      status: m.status,
       kickoff: m.kickoff,
-      odds: m.odds,
+      odds: m.status === "SCHEDULED" && m.kickoff.getTime() > now.getTime() + 5 * 60_000 ? m.odds : [],
+      model: hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null,
     });
     brief.push({
       ref,
@@ -198,36 +260,11 @@ async function loadTable(debateId: string, now: Date) {
       oddsFetchedAt: m.oddsFetchedAt,
     });
   }
-  return { table, brief: buildBrief(brief, now) };
-}
-
-/** Table légère (matchs + cotes réelles) rechargée à chaque étape pour contrôler les propositions. */
-async function loadTableLight(debateId: string): Promise<TableMatch[]> {
-  const links = await db.debateMatch.findMany({
-    where: { debateId },
-    orderBy: { ref: "asc" },
-    include: {
-      match: {
-        include: {
-          homeTeam: true,
-          awayTeam: true,
-          competition: true,
-          odds: true,
-        },
-      },
-    },
-  });
-  return links.map(({ ref, match: m }) => ({
-    ref,
-    id: m.id,
-    label: `${m.homeTeam.name} – ${m.awayTeam.name}`,
-    home: m.homeTeam.name,
-    away: m.awayTeam.name,
-    competition: m.competition.name,
-    status: m.status,
-    kickoff: m.kickoff,
-    odds: m.odds,
-  }));
+  const candidates = buildCandidates(matchesIn, now);
+  return {
+    candidates,
+    brief: buildBrief(brief, now, { withOdds: false }) + "\n" + candidateTable(matchesIn, candidates, now),
+  };
 }
 
 /* ------------------------------------------------------------------ démarrage */
@@ -387,20 +424,12 @@ async function failDebate(
   });
 }
 
+
 /* ------------------------------------------------------------------ état sauvegardé entre deux étapes */
 
 class Cancelled extends Error {}
 /** Le budget de temps de l'étape est épuisé : l'étape est rejouée telle quelle à l'appel suivant. */
 class StepDeadline extends Error {}
-
-interface OnTable {
-  ref: string;
-  suggestionId: string;
-  agentId: AgentId;
-  round: number;
-  legs: CheckedLeg[];
-  totalOdds: number;
-}
 
 interface Said {
   id: string;
@@ -409,6 +438,8 @@ interface Said {
   content: string;
 }
 
+type VoteKind = (typeof VOTES)[number];
+
 type Task =
   | {
       kind: "turn";
@@ -416,6 +447,7 @@ type Task =
       stance: Stance;
       mission: string;
       defaultReply: AgentId | null;
+      votes: VoteKind[];
     }
   | { kind: "ticket" };
 
@@ -427,43 +459,26 @@ interface NewsRef {
 }
 
 /**
- * Tout ce qu'il faut pour reprendre le débat à l'étape suivante. Enregistré (JSON) dans Debate.state
+ * Tout ce qu'il faut pour reprendre l'analyse à l'étape suivante. Enregistré (JSON) dans Debate.state
  * uniquement quand une étape réussit : une étape interrompue (quota, délai) est rejouée à l'identique.
  */
 interface DebateState {
-  v: 1;
+  v: 2;
   brief: string;
   news: NewsRef[];
   round: number;
   queue: Task[];
-  proposals: OnTable[];
+  candidates: Candidate[];
+  votes: CastVote[];
   said: Said[];
-  lastChairQuestion: string;
-  chairSaid: string[];
-  decision: ChairOut | null;
+  oddsNote: string;
   skippedTurns: number;
-  roundRepeats: number;
-  stalledRounds: number;
   failStreak: number;
 }
 
-const pct = (p: number) => `${(p * 100).toFixed(0)} %`;
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
 const clip = (s: string, n: number) =>
   s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
-
-function describeProposal(p: OnTable) {
-  const legs = p.legs.map(
-    (l) =>
-      `${l.ref} ${l.market} "${l.selection}" (${legPick(l.matchLabel, l.market, l.selection)}) @${fmt(l.odds)} ${l.bookmaker}${l.estimatedProbability !== null ? `, proba estimée ${pct(l.estimatedProbability)}` : ""}`,
-  );
-  const edge = proposalEdge(p.legs);
-  return `${p.ref} (${NAME[p.agentId]}, tour ${p.round}) : ${p.legs.length > 1 ? `combiné ×${p.legs.length}` : "simple"} — ${legs.join(" + ")} ; cote totale ${fmt(p.totalOdds)}${
-    edge
-      ? ` ; probabilité estimée ${pct(edge.probability)}, espérance calculée ${edge.expectedValue >= 0 ? "+" : ""}${(edge.expectedValue * 100).toFixed(1).replace(".", ",")} % par euro misé`
-      : " ; espérance non calculable (probabilité manquante)"
-  }.`;
-}
 
 /** Sources d'actualité réellement citées, ajoutées par l'application (source, date, niveau, lien). */
 async function citedSourcesNote(debateId: string, items: NewsRef[]) {
@@ -489,9 +504,10 @@ async function citedSourcesNote(debateId: string, items: NewsRef[]) {
   return `\nSources d'actualité citées : ${list.map((n) => `${n.ref} ${n.source}, ${fmtDate(n.publishedAt)}, niveau ${n.level}`).join(" ; ")}.`;
 }
 
+
 /**
- * Déroulé court et lisible (« analyse du jour ») : quatre interventions brèves puis le ticket du Chairman,
- * qui propose trois options de pari à niveaux de risque différents. Pas de tours sans fin.
+ * Déroulé : quatre spécialistes, chacun dans son domaine, débattent et votent sur la table des candidats ;
+ * chacun voit les interventions précédentes et peut y répondre. Puis l'application construit le ticket et le Chairman conclut.
  */
 function dailyPlan(): Task[] {
   return [
@@ -500,44 +516,56 @@ function dailyPlan(): Task[] {
       agentId: "DATA_SCIENTIST",
       stance: "OPENING",
       defaultReply: null,
+      votes: ["POUR", "CONTRE"],
       mission:
-        "Donne, match par match, l'issue la plus probable selon le dossier et sa probabilité (ex. « M1 Arsenal gagne : 58 % »). Repère les 2 ou 3 matchs les plus lisibles. Tu peux proposer des sélections (propose=true) si ta probabilité dépasse nettement celle des bookmakers.",
+        "Ton domaine : la fiabilité des chiffres. Lis l'écart modèle-marché indiqué pour chaque candidat : moins de 5 points = chiffres concordants (POUR possible) ; plus de 8 points = le modèle diverge du marché, c'est un doute, pas une preuve de valeur. Tiens compte du nombre de matchs du modèle, de la forme et du classement. Vote POUR sur les candidats aux chiffres solides, CONTRE sur ceux dont les chiffres sont douteux (4 à 8 votes). Ne parle ni d'actualité ni de cote.",
     },
     {
       kind: "turn",
       agentId: "SCOUT",
       stance: "OPENING",
       defaultReply: "DATA_SCIENTIST",
+      votes: ["POUR", "CONTRE", "VETO"],
       mission:
-        "Donne les 2 ou 3 éléments de contexte qui comptent vraiment (actualités N# avec leur source, enjeu, forme, série). Si les actualités sont vides, dis-le en une ligne et appuie-toi sur la forme et le classement. Ne propose pas de pari.",
+        "Ton domaine : le terrain. Confronte les candidats aux ACTUALITÉS (absences, rotation, enjeu, calendrier) et à la forme récente. VETO uniquement si une actualité N# de niveau A, B ou C contredit directement la sélection : cite N# et la source dans la raison. Sans actualité pertinente, dis-le en une ligne et vote seulement POUR/CONTRE sur la forme (3 à 6 votes).",
     },
     {
       kind: "turn",
       agentId: "QUANT",
       stance: "PROPOSAL",
-      defaultReply: "DATA_SCIENTIST",
+      defaultReply: "SCOUT",
+      votes: ["POUR", "CONTRE"],
       mission:
-        "Propose 3 à 5 sélections concrètes parmi les cotes du dossier (propose=true ; legs : match M#, market et selection recopiés exactement, estimatedProbability = ta probabilité). Mélange des sélections sûres (cote 1,3 à 1,8) et des sélections plus payantes. Dans tes points, donne pour chacune la cote et pourquoi.",
+        "Ton domaine : la valeur. En tenant compte de l'avis du Data Scientist et du Scout, vote POUR sur les 3 à 6 candidats que tu jouerais (EV la moins négative ou positive, marge faible, cote juste, un mélange de sélections sûres et payantes) et CONTRE sur les pièges (EV très négative, marge élevée). Chaque raison cite la cote et l'EV de la table.",
     },
     {
       kind: "turn",
       agentId: "CONTRARIAN",
       stance: "OBJECTION",
       defaultReply: "QUANT",
+      votes: ["POUR", "CONTRE"],
       mission:
-        "Dis quelle sélection du Quant est la plus fragile et pourquoi, et laquelle te paraît la plus solide. Une phrase par sélection, chiffres à l'appui.",
+        "Ton domaine : les risques. Pour chaque candidat soutenu par le Quant, donne le risque principal en une phrase, chiffres de la table à l'appui. Risques recevables : écart modèle-marché important (le modèle peut se tromper), petit échantillon, marge élevée, cote ancienne, actualité N#, combiné qui cumule la marge. Aucun chiffre de ton invention (pas de « variance » ni de pourcentage absent de la table). Vote CONTRE si le risque est sérieux, POUR si la sélection résiste à ton examen. Signale aussi un candidat oublié qui te paraît plus solide, s'il y en a un.",
     },
     { kind: "ticket" },
   ];
 }
 
-/** Étape 0 : prépare le dossier (données, forme, actualités, version précédente). */
+/** Étape 0 : cotes rafraîchies si besoin, puis dossier (données, modèle, candidats, actualités, version précédente). */
 async function initState(debateId: string): Promise<DebateState> {
+  const links = await db.debateMatch.findMany({
+    where: { debateId },
+    select: { match: { select: { competition: { select: { sourceRef: true } } } } },
+  });
+  const odds = await refreshOddsForAnalysis(
+    links.map((l) => l.match.competition.sourceRef),
+    new Date(),
+  ).catch((e) => `Cotes non rafraîchies : ${e instanceof Error ? e.message : e}.`);
   const now = new Date();
-  const { table, brief: factual } = await loadTable(debateId, now);
+  const { brief: factual, candidates } = await loadTable(debateId, now);
   const news = await attachNewsToDebate(
     debateId,
-    table.map((t) => ({ ref: t.ref, matchId: t.id })),
+    (await db.debateMatch.findMany({ where: { debateId }, select: { ref: true, matchId: true } })),
     now,
   );
   const self = await db.debate.findUnique({
@@ -556,7 +584,7 @@ async function initState(debateId: string): Promise<DebateState> {
       ].join("\n")
     : "";
   return {
-    v: 1,
+    v: 2,
     brief: factual + "\n" + news.text + versionText,
     news: news.items.map((n) => ({
       ref: n.ref,
@@ -566,14 +594,11 @@ async function initState(debateId: string): Promise<DebateState> {
     })),
     round: 1,
     queue: dailyPlan(),
-    proposals: [],
+    candidates,
+    votes: [],
     said: [],
-    lastChairQuestion: "",
-    chairSaid: [],
-    decision: null,
+    oddsNote: odds,
     skippedTurns: 0,
-    roundRepeats: 0,
-    stalledRounds: 0,
     failStreak: 0,
   };
 }
@@ -628,16 +653,22 @@ export async function advanceDebate(debateId: string): Promise<AdvanceResult> {
       return { done: false };
     }
     const st = JSON.parse(row.state) as DebateState;
+    if (st.v !== 2) {
+      await failDebate(debateId, "Analyse lancée avec l'ancienne version du Lab : relancez-la.", "ERROR");
+      return { done: true };
+    }
     const deadline = isServerless() ? Date.now() + STEP_BUDGET_MS : null;
     const finished = await runStep(debateId, st, deadline);
     if (!finished) await saveState(debateId, st);
     return { done: finished };
   } catch (e) {
-    if (e instanceof EngineRateLimitError)
+    if (e instanceof EngineRateLimitError) {
+      console.warn(`[lab] analyse ${debateId} : quota du moteur, nouvel essai dans ${e.waitSeconds} s (${e.message})`);
       return {
         done: false,
         waitSeconds: Math.min(Math.max(e.waitSeconds, 2), 90),
       };
+    }
     if (e instanceof StepDeadline) return { done: false, waitSeconds: 1 };
     if (e instanceof Cancelled) {
       await failDebate(
@@ -703,7 +734,25 @@ async function runDebateJob(debateId: string) {
   }
 }
 
-/** Joue la prochaine tâche de la file. Modifie `st` ; renvoie true si le débat est clos. */
+
+const VOTE_WORD: Record<VoteKind, string> = { POUR: "Pour", CONTRE: "Contre", VETO: "Veto" };
+const TIER_LABEL: Record<Tier, string> = { PRUDENT: "Prudent", EQUILIBRE: "Équilibré", AUDACIEUX: "Audacieux" };
+const TIER_TITLE: Record<Tier, string> = {
+  PRUDENT: "Le plus sûr",
+  EQUILIBRE: "Le meilleur rapport risque / gain",
+  AUDACIEUX: "Le coup à tenter",
+};
+
+/** Capital fictif actuel (bankroll de l'utilisateur), pour la mise conseillée. */
+async function currentCapital() {
+  const [settings, bets] = await Promise.all([
+    db.bankrollSettings.findUnique({ where: { id: 1 } }),
+    db.bet.findMany({ select: { status: true, stake: true, odds: true, settledOdds: true } }),
+  ]);
+  return summarize(settings?.initialCapital ?? DEFAULT_INITIAL_CAPITAL, bets as Parameters<typeof summarize>[1]).currentCapital;
+}
+
+/** Joue la prochaine tâche de la file. Modifie `st` ; renvoie true si l'analyse est close. */
 async function runStep(
   debateId: string,
   st: DebateState,
@@ -711,7 +760,7 @@ async function runStep(
 ): Promise<boolean> {
   const { engine } = activeEngine();
   const engineId = activeEngine().id;
-  const table = await loadTableLight(debateId);
+  const byRef = new Map(st.candidates.map((c) => [c.ref, c]));
 
   const ensureRunning = async () => {
     const d = await db.debate.findUnique({
@@ -747,24 +796,20 @@ async function runStep(
     await markCited(debateId, content);
   };
 
-  const context = (round: number, mission: string) =>
+  const context = (mission: string) =>
     [
       st.brief,
       "",
-      "PROPOSITIONS SUR LA TABLE (cotes réelles, contrôlées par l'application) :",
-      st.proposals.length
-        ? st.proposals.map(describeProposal).join("\n")
-        : "aucune pour l'instant.",
-      "",
-      "DÉBAT JUSQU'ICI :",
+      "DISCUSSION JUSQU'ICI :",
       st.said.length
         ? st.said
             .slice(-TRANSCRIPT_WINDOW)
-            .map((m) => `[Tour ${m.round}] ${NAME[m.agentId]} : ${m.content}`)
+            .map((m) => `${NAME[m.agentId]} : ${m.content}`)
             .join("\n")
-        : "(début du débat)",
+        : "(tu ouvres la discussion)",
       "",
-      `TA MISSION (tour ${round}) : ${mission}`,
+      `TA MISSION : ${mission}`,
+      "Réfère-toi aux candidats par leur référence C# (exactement comme dans la table). Réponds à ce qu'ont dit les spécialistes précédents quand c'est utile.",
     ].join("\n");
 
   async function ask<T extends z.ZodTypeAny>(
@@ -806,364 +851,172 @@ async function runStep(
     );
   }
 
-  /** Enregistre une proposition contrôlée contre les cotes réelles ; renvoie sa référence P#. */
-  const saveProposal = async (
-    agentId: AgentId,
-    round: number,
-    legs: CheckedLeg[],
-    totalOdds: number,
-    rationale: string,
-    confidence: number | null,
-    status: "DRAFT" | "PROPOSED",
-    risk?: Risk,
-  ) => {
-    const ref = `P${st.proposals.length + 1}`;
-    const kind = legs.length > 1 ? "COMBO" : "SINGLE";
-    const edge = proposalEdge(legs);
-    const s = await db.suggestion.create({
-      data: {
-        debateId,
-        agentId,
-        kind,
-        market: kind === "COMBO" ? `Combiné ×${legs.length}` : legs[0].market,
-        selection: legs.map((l) => l.selection).join(" + "),
-        odds: totalOdds,
-        rationale: clip(rationale, 600),
-        confidence: edge?.probability ?? confidence ?? null,
-        status,
-        risk: risk ?? null,
-        legs: {
-          create: legs.map((l, i) => ({
-            matchId: l.matchId,
-            matchLabel: l.matchLabel,
-            competition: l.competition,
-            market: l.market,
-            selection: l.selection,
-            odds: l.odds,
-            bookmaker: l.bookmaker,
-            estimatedProbability: l.estimatedProbability,
-            position: i,
-          })),
-        },
-      },
-    });
-    st.proposals.push({
-      ref,
-      suggestionId: s.id,
-      agentId,
-      round,
-      legs,
-      totalOdds,
-    });
-    return { ref, id: s.id };
-  };
-
-  /** Intervention courte : un titre + 1 à 3 points. Les sélections proposées deviennent des propositions simples. */
-  const speak = async (
-    agentId: AgentId,
-    round: number,
-    stance: Stance,
-    mission: string,
-    defaultReply: AgentId | null,
-  ) => {
+  /**
+   * Intervention d'un spécialiste : un titre, 1 à 3 points, et ses votes sur les candidats.
+   * Contrôles de l'application : candidat existant, vote autorisé pour ce rôle,
+   * veto du Scout seulement s'il cite une actualité N# du dossier de niveau A à C (sinon il compte comme CONTRE).
+   */
+  const speak = async (task: Extract<Task, { kind: "turn" }>, round: number) => {
     await ensureRunning();
     await db.debate.update({
       where: { id: debateId },
-      data: { thinkingAgentId: agentId },
+      data: { thinkingAgentId: task.agentId },
     });
-    const canPropose = agentId === "QUANT" || agentId === "DATA_SCIENTIST";
-    const out: ShortTurn = await ask(
-      def(agentId).instructions,
-      context(round, mission),
-      shortTurnJsonSchema(canPropose),
-      ShortTurnSchema,
+    const out: VoteTurn = await ask(
+      def(task.agentId).instructions,
+      context(task.mission),
+      voteTurnJsonSchema(task.votes),
+      VoteTurnSchema,
     );
-    const lines = [out.headline, ...out.points.map((p) => `• ${p}`)];
-    let firstSuggestion: string | undefined;
-    const refused: string[] = [];
-    if (canPropose && out.propose && out.legs.length) {
-      for (const leg of out.legs.slice(0, 5)) {
-        const chk = checkProposal([leg], table, new Date());
-        if (!chk.ok) {
-          refused.push(chk.reason);
-          continue;
-        }
-        if (
-          st.proposals.some(
-            (p) =>
-              p.legs.length === 1 &&
-              p.legs[0].matchId === chk.legs[0].matchId &&
-              p.legs[0].market === chk.legs[0].market &&
-              p.legs[0].selection === chk.legs[0].selection,
-          )
-        )
-          continue;
-        const saved = await saveProposal(
-          agentId,
-          round,
-          chk.legs,
-          chk.totalOdds,
-          out.points.join(" ") || out.headline,
-          out.confidence ?? null,
-          "DRAFT",
-        );
-        firstSuggestion ??= saved.id;
-      }
+    const check = (t: string) => flagUnverified(t, st.brief);
+    const lines = [check(out.headline), ...out.points.map((p) => `• ${check(p)}`)];
+    const solidNews = new Set(st.news.filter((n) => ["A", "B", "C"].includes(n.level)).map((n) => n.ref));
+    const seen = new Set<string>();
+    for (const v of out.votes) {
+      const ref = /\bC\d+\b/i.exec(v.candidate)?.[0]?.toUpperCase();
+      const c = ref ? byRef.get(ref) : undefined;
+      if (!c || seen.has(c.ref)) continue;
+      seen.add(c.ref);
+      let vote: VoteKind = task.votes.includes(v.vote) ? v.vote : "CONTRE";
+      if (vote === "VETO" && !(/\bN\d+\b/.exec(v.reason)?.[0] && solidNews.has(/\bN\d+\b/.exec(v.reason)![0]))) vote = "CONTRE";
+      st.votes.push({ agentId: task.agentId, candidate: c.ref, vote, reason: v.reason });
+      lines.push(`${VOTE_WORD[vote]} ${candLabel(c)} — ${check(v.reason)}`);
     }
-    if (refused.length && !firstSuggestion)
-      lines.push(`⚠ Sélection écartée par le contrôle : ${refused[0]}.`);
-    await say(
-      agentId,
-      round,
-      firstSuggestion ? "PROPOSAL" : stance,
-      lines.join("\n"),
-      defaultReply,
-      firstSuggestion,
-    );
+    await say(task.agentId, round, task.stance, lines.join("\n"), task.defaultReply);
   };
 
-  /** Toutes les sélections cotées du dossier (1X2 et plus/moins), contrôlées comme les autres, sans probabilité d'agent. */
-  const tableLegs = () =>
-    table
-      .flatMap((m) =>
-        m.odds.flatMap((o) => {
-          const chk = checkProposal(
-            [
-              {
-                match: m.ref,
-                market: o.market,
-                selection: o.selection,
-                estimatedProbability: null,
-              },
-            ],
-            table,
-            new Date(),
-          );
-          return chk.ok ? chk.legs : [];
-        }),
-      )
-      .sort((a, b) => a.odds - b.odds);
-
-  /** Ticket final : trois options (prudent, équilibré, audacieux), chacune contrôlée contre les cotes réelles. */
+  /** Le ticket : construit par l'application à partir des chiffres et des votes, commenté par le Chairman. */
   const ticket = async (round: number) => {
     await ensureRunning();
     await db.debate.update({
       where: { id: debateId },
       data: { thinkingAgentId: "CHAIRMAN" },
     });
-    const mission =
-      "Compose le ticket final : exactement 3 options, une PRUDENT (cote totale 1,3 à 1,9 : simple très probable ou petit combiné sûr), une EQUILIBRE (2 à 3,5) et une AUDACIEUX (combiné de 2 à 4 sélections, cote 4 ou plus). Réutilise de préférence les sélections proposées et la plus solide selon le Contrarian. Chaque sélection : match M#, market et selection recopiés exactement du dossier, estimatedProbability = ta probabilité. headline = ta conclusion en une phrase (quel pari tu jouerais en priorité).";
-    let lastError = "";
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt && deadline && Date.now() > deadline)
-        throw new StepDeadline();
-      const out: Ticket = await ask(
-        def("CHAIRMAN").instructions,
-        context(
-          round,
-          attempt
-            ? `${mission}\nATTENTION : ${lastError}. Corrige en recopiant exactement des sélections existantes du dossier.`
-            : mission,
-        ),
-        ticketJsonSchema,
-        TicketSchema,
-      );
-      type Opt = {
-        risk: Risk;
-        title: string;
-        reason: string;
-        legs: CheckedLeg[];
-        totalOdds: number;
-      };
-      const byTier = new Map<Risk, Opt>();
-      const pool: CheckedLeg[] = st.proposals.flatMap((p) => p.legs);
-      const errors: string[] = [];
-      for (const o of out.options) {
-        const chk = checkProposal(o.legs, table, new Date());
-        if (!chk.ok) {
-          errors.push(`option « ${o.title} » : ${chk.reason}`);
-          continue;
-        }
-        pool.push(...chk.legs);
-        // le niveau de risque découle de la cote réelle, pas de l'étiquette du modèle ; une cote hors fourchette
-        // (ex. 1,15) n'est pas gardée telle quelle : ses sélections servent à composer les niveaux manquants
-        const risk = riskOf(chk.totalOdds);
-        if (!risk) continue;
-        const prob = proposalEdge(chk.legs)?.probability ?? 1 / chk.totalOdds;
-        const prev = byTier.get(risk);
-        if (
-          !prev ||
-          prob > (proposalEdge(prev.legs)?.probability ?? 1 / prev.totalOdds)
-        )
-          byTier.set(risk, {
-            risk,
-            title: o.title,
-            reason: o.reason,
-            legs: chk.legs,
-            totalOdds: chk.totalOdds,
-          });
+    const support = tallyVotes(st.votes);
+    const options = buildTicket(st.candidates, support);
+    const capital = await currentCapital();
+    const describe = (o: TicketOption) =>
+      `${o.tier} : ${o.legs.map((c) => `${candLabel(c)} [pour : ${(support.get(c.ref)?.pour ?? []).map((a) => NAME[a]).join(", ") || "personne"} ; contre : ${(support.get(c.ref)?.contre ?? []).map((a) => NAME[a]).join(", ") || "personne"}]`).join(" + ")} ; cote totale ${fmt(o.odds)} ; probabilité ${pct0(o.p)} ; EV ${signed(o.ev)}${o.relaxed ? " (seuil de probabilité non atteint : option faute de mieux)" : ""}`;
+    let notes: ChairNotes = { headline: "", notes: [] };
+    if (options.length) {
+      try {
+        notes = await ask(
+          def("CHAIRMAN").instructions,
+          context(
+            `L'application a construit ces options à partir des chiffres et de vos votes (tu ne les modifies pas) :\n${options.map(describe).join("\n")}\nConclus en une phrase (headline : quelle option tu joues en priorité et pourquoi), puis une phrase par option qui résume qui la soutient, qui s'y oppose et le risque principal.`,
+          ),
+          chairNotesJsonSchema,
+          ChairNotesSchema,
+        );
+      } catch (e) {
+        if (!(e instanceof EngineError) || e instanceof EngineRateLimitError) throw e;
+        // commentaire du Chairman inexploitable : le ticket reste, avec un texte de l'application
       }
-      if (pool.length) {
-        // niveau manquant : l'application compose le combiné le plus probable dans la fourchette, avec les sélections du débat
-        const used = new Set([...byTier.values()].map((v) => comboKey(v.legs)));
-        for (const tier of ["PRUDENT", "EQUILIBRE", "AUDACIEUX"] as const) {
-          if (byTier.has(tier)) continue;
-          // d'abord avec les sélections des agents ; à défaut, avec les autres cotes réelles du dossier (sans probabilité inventée)
-          const legs =
-            composeForTier(pool, tier, used) ??
-            composeForTier([...pool, ...tableLegs()], tier, used);
-          if (!legs) continue;
-          used.add(comboKey(legs));
-          const [lo, hi] = RISK_RANGES[tier];
-          byTier.set(tier, {
-            risk: tier,
-            title: legs.every((l) => l.estimatedProbability !== null)
-              ? legs.length > 1
-                ? `Combiné de ${legs.length} sélections du débat`
-                : "Sélection du débat"
-              : legs.length > 1
-                ? `Combiné de ${legs.length} cotes sûres`
-                : "Cote la plus sûre du dossier",
-            reason: legs.every((l) => l.estimatedProbability !== null)
-              ? `Composé par l'application avec les sélections des agents (cote visée ${fmt(lo)} à ${fmt(hi)}).`
-              : `Composé par l'application avec les cotes les plus sûres du dossier (cote visée ${fmt(lo)} à ${fmt(hi)}).`,
-            legs,
-            totalOdds: legs.reduce((a, l) => a * l.odds, 1),
-          });
-        }
-      }
-      const valid = (["PRUDENT", "EQUILIBRE", "AUDACIEUX"] as const).flatMap(
-        (r) => (byTier.has(r) ? [byTier.get(r)!] : []),
-      );
-      if (valid.length >= 2 || (valid.length && attempt)) {
-        const saved: { ref: string; id: string; v: Opt }[] = [];
-        for (const v of valid)
-          saved.push({
-            ...(await saveProposal(
-              "CHAIRMAN",
-              round,
-              v.legs,
-              v.totalOdds,
-              `${v.title} — ${v.reason}`,
-              null,
-              "PROPOSED",
-              v.risk,
-            )),
-            v,
-          });
-        // la conclusion du Chairman n'est gardée que si l'option qu'il met en avant figure bien dans le ticket
-        const first = out.options[0]
-          ? checkProposal(out.options[0].legs, table, new Date())
-          : null;
-        const headlineKept =
-          first?.ok &&
-          valid.some((v) => comboKey(v.legs) === comboKey(first.legs));
-        return {
-          headline: headlineKept
-            ? out.headline
-            : "Trois niveaux de risque, du plus sûr au plus payant.",
-          saved,
-        };
-      }
-      lastError = errors.slice(0, 2).join(" ; ") || "aucune option valide";
     }
-    return {
-      headline: "",
-      saved: [] as {
-        ref: string;
-        id: string;
-        v: {
-          risk: Risk;
-          title: string;
-          reason: string;
-          legs: CheckedLeg[];
-          totalOdds: number;
-        };
-      }[],
-    };
+    const saved: { id: string; o: TicketOption; text: string }[] = [];
+    for (const o of options) {
+      const legsSupport = o.legs.map((c) => ({
+        ref: c.ref,
+        pour: support.get(c.ref)?.pour ?? [],
+        contre: support.get(c.ref)?.contre ?? [],
+        votes: st.votes.filter((v) => v.candidate === c.ref).map((v) => ({ agentId: v.agentId, vote: v.vote, reason: clip(v.reason, 160) })),
+      }));
+      const note = notes.notes.find((n) => n.option.toUpperCase() === o.tier)?.text;
+      const pour = new Set(legsSupport.flatMap((l) => l.pour));
+      const contre = new Set(legsSupport.flatMap((l) => l.contre));
+      const fallback = `Construit par l'application : ${pour.size ? `soutenu par ${[...pour].map((a) => def(a as AgentId).name).join(", ")}` : "aucun soutien explicite"}${contre.size ? `, réserves de ${[...contre].map((a) => def(a as AgentId).name).join(", ")}` : ""}.`;
+      const text = `${note ?? fallback}${o.relaxed ? " Aucune combinaison n'atteignait le seuil de probabilité de ce niveau : c'est la moins risquée disponible." : ""}`;
+      const stake = kellyStake(o.p, o.odds, capital);
+      const kind = o.legs.length > 1 ? "COMBO" : "SINGLE";
+      const s = await db.suggestion.create({
+        data: {
+          debateId,
+          agentId: "CHAIRMAN",
+          kind,
+          market: kind === "COMBO" ? `Combiné ×${o.legs.length}` : o.legs[0]!.market,
+          selection: o.legs.map((l) => l.selection).join(" + "),
+          odds: Math.round(o.odds * 100) / 100,
+          rationale: clip(`${TIER_TITLE[o.tier]} — ${text}`, 600),
+          confidence: o.p,
+          status: "PROPOSED",
+          risk: o.tier,
+          stake,
+          expectedValue: o.ev,
+          support: JSON.stringify({ legs: legsSupport, relaxed: o.relaxed, capital }),
+          legs: {
+            create: o.legs.map((l, i) => ({
+              matchId: l.matchId,
+              matchLabel: l.matchLabel,
+              competition: l.competition,
+              market: l.market,
+              selection: l.selection,
+              odds: l.odds,
+              bookmaker: l.bookmaker,
+              winamax: l.winamax,
+              estimatedProbability: l.pFinal,
+              marketProb: l.pMarket,
+              modelProb: l.pModel,
+              position: i,
+            })),
+          },
+        },
+      });
+      saved.push({ id: s.id, o, text });
+    }
+    return { headline: notes.headline, saved, capital };
   };
 
-  const finalize = async (
-    round: number,
-    result: Awaited<ReturnType<typeof ticket>>,
-  ) => {
-    const RISK_LABEL: Record<Risk, string> = {
-      PRUDENT: "Prudent",
-      EQUILIBRE: "Équilibré",
-      AUDACIEUX: "Audacieux",
-    };
+  const finalize = async (round: number, result: Awaited<ReturnType<typeof ticket>>) => {
     const lines: string[] = [];
     if (result.saved.length) {
-      lines.push(result.headline || "Voici les options retenues.");
-      for (const { v } of result.saved) {
-        const edge = proposalEdge(v.legs);
+      lines.push(result.headline || "Trois niveaux de risque, construits à partir des chiffres et des votes des spécialistes.");
+      for (const { o, text } of result.saved) {
+        const stake = kellyStake(o.p, o.odds, result.capital);
         lines.push(
-          `• ${RISK_LABEL[v.risk]} @${fmt(v.totalOdds)} : ${v.legs.map((l) => legPick(l.matchLabel, l.market, l.selection)).join(" + ")}${edge ? ` (proba. estimée ${pct(edge.probability)})` : ""}`,
+          `• ${TIER_LABEL[o.tier]} @${fmt(o.odds)} : ${o.legs.map((l) => legPick(l.matchLabel, l.market, l.selection)).join(" + ")} — probabilité ${pct0(o.p)}, EV ${signed(o.ev)}, ${stake > 0 ? `mise conseillée ${fmt(stake)} €` : "pas d'avantage mesuré : aucune mise conseillée"}. ${text}`,
         );
       }
     } else {
-      lines.push(
-        "Aucune option n'a passé le contrôle des cotes réelles : les matchs choisis n'ont pas de cote exploitable.",
-      );
+      lines.push("Aucune option exploitable : les matchs choisis n'ont pas de cote utilisable.");
     }
+    if (st.oddsNote) lines.push(`(${st.oddsNote})`);
     if (st.skippedTurns)
       lines.push(
         `(${st.skippedTurns} intervention${st.skippedTurns > 1 ? "s" : ""} ignorée${st.skippedTurns > 1 ? "s" : ""} : réponse du modèle inexploitable.)`,
       );
-    const message =
-      lines.join("\n") + (await citedSourcesNote(debateId, st.news));
-    const positive = result.saved.some(
-      ({ v }) => (proposalEdge(v.legs)?.expectedValue ?? -1) > 0,
-    );
+    const message = lines.join("\n") + (await citedSourcesNote(debateId, st.news));
     const verdict: Verdict = !result.saved.length
       ? "NO_OPPORTUNITY"
-      : positive
+      : result.saved.some(({ o }) => o.ev > VALUE_MIN_EV)
         ? "OPPORTUNITY"
         : "OPTIONS";
-    await db.suggestion.updateMany({
-      where: { debateId, status: "DRAFT" },
-      data: { status: "REJECTED" },
-    });
-    await say(
-      "CHAIRMAN",
-      round,
-      "SYNTHESIS",
-      message,
-      null,
-      result.saved[0]?.id,
-    );
+    await say("CHAIRMAN", round, "SYNTHESIS", message, null, result.saved[0]?.id);
     await db.debate.update({
       where: { id: debateId },
       data: {
         status: "CLOSED",
         verdict,
-        summary: clip(result.headline || lines[0], 600),
+        summary: clip(result.headline || lines[0]!, 600),
         rounds: round,
         thinkingAgentId: null,
         finishedAt: new Date(),
         state: null,
       },
     });
+    const firstMatch = st.candidates[0]?.matchId;
     await db.analysis.create({
       data: {
         agentId: "CHAIRMAN",
-        matchId: table[0]?.id,
+        matchId: firstMatch,
         debateId,
         mode: engineId,
         headline: result.saved.length
-          ? `${result.saved.length} option${result.saved.length > 1 ? "s" : ""} de pari · ${result.headline}`.slice(
-              0,
-              200,
-            )
+          ? `${result.saved.length} option${result.saved.length > 1 ? "s" : ""} de pari · ${result.headline}`.slice(0, 200)
           : "Aucune option exploitable",
         confidence: null,
         payload: JSON.stringify({
           verdict,
-          options: result.saved.map((x) => ({
-            ref: x.ref,
-            risk: x.v.risk,
-            odds: x.v.totalOdds,
-          })),
+          options: result.saved.map((x) => ({ id: x.id, risk: x.o.tier, odds: x.o.odds, p: x.o.p, ev: x.o.ev })),
         }),
       },
     });
@@ -1172,34 +1025,21 @@ async function runStep(
 
   const task = st.queue[0];
   if (!task) {
-    await finalize(st.round, { headline: "", saved: [] });
+    await finalize(st.round, { headline: "", saved: [], capital: 0 });
     return true;
   }
   const round = st.round;
 
   if (task.kind === "turn") {
-    // Une intervention inexploitable (après 3 essais) est sautée ; au-delà de 3 échecs consécutifs, le débat s'arrête.
+    // Une intervention inexploitable (après 3 essais) est sautée ; au-delà de 3 échecs consécutifs, l'analyse s'arrête.
     // Un quota atteint n'est jamais un échec : l'étape est rejouée.
     try {
-      await speak(
-        task.agentId,
-        round,
-        task.stance,
-        task.mission,
-        task.defaultReply,
-      );
+      await speak(task, round);
       st.failStreak = 0;
     } catch (e) {
-      if (
-        !(e instanceof EngineError) ||
-        e instanceof EngineRateLimitError ||
-        ++st.failStreak >= 3
-      )
-        throw e;
+      if (!(e instanceof EngineError) || e instanceof EngineRateLimitError || ++st.failStreak >= 3) throw e;
       st.skippedTurns++;
-      console.warn(
-        `[lab] débat ${debateId} : intervention ${task.agentId} ignorée — ${e.message}`,
-      );
+      console.warn(`[lab] analyse ${debateId} : intervention ${task.agentId} ignorée — ${e.message}`);
     }
     st.queue.shift();
     return false;

@@ -283,6 +283,13 @@ model Suggestion {
   status     String // PROPOSED | ACCEPTED | REJECTED
   /// Analyse du jour : PRUDENT | EQUILIBRE | AUDACIEUX (d'après la cote totale réelle)
   risk       String?
+  /// Lab v2 : mise conseillée (quart de Kelly, 2 % max du capital ; 0 sans avantage), espérance calculée,
+  /// soutien des spécialistes (JSON) et suivi « papier » automatique (WON | LOST, sans pari réel)
+  stake         Float?
+  expectedValue Float?
+  support       String?
+  result        String?
+  settledAt     DateTime?
   createdAt  DateTime @default(now())
   bet        Bet?
   legs       SuggestionLeg[]
@@ -302,6 +309,12 @@ model SuggestionLeg {
   bookmaker    String?
   /// Probabilité estimée par l'agent (distincte de la probabilité implicite)
   estimatedProbability Float?
+  /// Lab v2 : probabilité marché (marge retirée) et du modèle, cote Winamax, résultat et cote de clôture
+  marketProb   Float?
+  modelProb    Float?
+  winamax      Float?
+  result       String?
+  closingOdds  Float?
   position     Int
 }
 

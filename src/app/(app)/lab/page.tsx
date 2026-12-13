@@ -10,7 +10,7 @@ import { AgentAvatar } from "@/features/ai-room/agent-avatar";
 import { DebateRoom } from "@/features/ai-room/debate-room";
 import { DebateTabs } from "@/features/ai-room/debate-tabs";
 import { legPick } from "@/features/bankroll/combo";
-import { formatDateTime, formatOdds, formatPct } from "@/lib/format";
+import { formatDateTime, formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getAiRoom, getDebatableMatches } from "@/server/services/ai-room";
 import { DebateNews, DebateVersion, ImpactAlerts } from "@/features/news/debate-news";
@@ -19,6 +19,7 @@ import { isServerless } from "@/server/runtime";
 import { NewDebateForm } from "@/features/ai-room/new-debate-form";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
+import { LabRecord } from "@/features/ai-room/lab-record-card";
 import { formatDay, formatTime } from "@/lib/format";
 
 export const metadata = { title: "Lab" };
@@ -51,7 +52,7 @@ export default function AiRoomPage() {
           <p className="mb-1 text-xs font-medium uppercase tracking-[0.14em] text-accent/80">Stryke Lab · multi-agents</p>
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            Les agents étudient les matchs et sortent 3 paris : prudent, équilibré, audacieux.
+            Quatre spécialistes débattent sur des chiffres calculés par l&apos;application et votent ; le ticket (prudent, équilibré, audacieux) découle de leurs votes.
           </p>
         </div>
         <Suspense
@@ -72,7 +73,7 @@ export default function AiRoomPage() {
 
 async function AiRoomContent() {
   await connection();
-  const [{ agents, debates, engine }, debatable] = await Promise.all([getAiRoom(), getDebatableMatches()]);
+  const [{ agents, debates, engine, record }, debatable] = await Promise.all([getAiRoom(), getDebatableMatches()]);
   const running = debates.some((d) => d.status === "RUNNING");
   const launchBlocked = !engine.ready
     ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
@@ -218,7 +219,7 @@ async function AiRoomContent() {
 
                 <DebateNews used={d.newsUsed} />
 
-                {d.suggestions.some((x) => x.risk) && <TicketOptions suggestions={d.suggestions.filter((x) => x.risk)} studied={d.suggestions.filter((x) => !x.risk).length} />}
+                {d.suggestions.some((x) => x.risk) && <TicketOptions suggestions={d.suggestions.filter((x) => x.risk)} agents={agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }))} />}
 
                 {d.suggestions.some((x) => x.status !== "REJECTED" && x.status !== "DRAFT") && !d.suggestions.some((x) => x.risk) && (
                   <div className="rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5">
@@ -292,50 +293,7 @@ async function AiRoomContent() {
           </DebateTabs>
         )}
       </section>
-      {/* Agents */}
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-ink-2">Performances des agents</h2>
-        <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-5">
-          {agents.map((a, i) => (
-            <FadeIn key={a.id} index={i} className="w-[72%] shrink-0 snap-start sm:w-auto">
-              <div className="h-full rounded-2xl border border-line bg-surface/80 p-4 backdrop-blur">
-                <div className="flex items-center gap-3">
-                  <AgentAvatar id={a.id} accent={a.accent} size="lg" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold uppercase tracking-wide">{a.name}</p>
-                    <p className="text-xs text-ink-3">{a.specialty}</p>
-                  </div>
-                </div>
-                <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
-                  <div>
-                    <dt className="text-[10px] text-ink-3">Interv.</dt>
-                    <dd className="tabular text-sm font-medium">{a._count.messages}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] text-ink-3">Paris</dt>
-                    <dd className="tabular text-sm font-medium">{a.perf?.bets ?? 0}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] text-ink-3">Yield</dt>
-                    <dd
-                      className={cn(
-                        "tabular text-sm font-medium",
-                        (a.perf?.yield ?? 0) > 0 ? "text-pos" : (a.perf?.yield ?? 0) < 0 ? "text-neg" : "",
-                      )}
-                    >
-                      {formatPct(a.perf?.yield ?? null)}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            </FadeIn>
-          ))}
-        </div>
-        <p className="mt-2 text-[11px] text-ink-3">
-          Performances calculées sur les paris fictifs attribués à chaque agent (dont paris DEMO).
-        </p>
-      </section>
-
+      <LabRecord record={record} agents={agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }))} />
     </div>
   );
 }

@@ -53,7 +53,8 @@ function recentLine(name: string, r: RecentResult[]) {
 }
 
 /** Dossier factuel transmis aux agents. Aucun chiffre n'y est inventé : tout vient de la base ou d'un calcul explicite. */
-export function buildBrief(matches: BriefMatch[], now: Date) {
+export function buildBrief(matches: BriefMatch[], now: Date, opts: { withOdds?: boolean } = {}) {
+  const withOdds = opts.withOdds ?? true;
   const out: string[] = [];
   out.push(`DOSSIER FACTUEL (généré le ${when(now)}, heure de Paris).`);
   if (matches.some((m) => m.isDemo)) out.push("ATTENTION : données DEMO fictives.");
@@ -76,6 +77,7 @@ export function buildBrief(matches: BriefMatch[], now: Date) {
       if (market === "Plus/Moins 2,5") return selection === "Plus de 2,5" ? model.over25 : selection === "Moins de 2,5" ? 1 - model.over25 : null;
       return null;
     };
+    if (!withOdds) continue; // cotes et probabilités : table des candidats calculée par l'application (Lab v2)
     if (!m.odds.length) {
       out.push("Cotes : aucune cote disponible. Aucun pari ne peut être proposé sur ce match.");
     } else {

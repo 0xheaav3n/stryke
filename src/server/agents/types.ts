@@ -206,3 +206,76 @@ export interface AgentEngine {
   /** `light` : tâche simple (résumé d'actualité) confiée au modèle léger quand le moteur en a un. */
   completeJson(input: { system: string; prompt: string; schema: object; temperature?: number; attempt?: number; light?: boolean }): Promise<unknown>;
 }
+
+/* ------------------------------------------------------------------
+ * Lab v2 : les spécialistes votent sur les candidats C# calculés par l'application,
+ * puis le Chairman commente les options construites à partir de ces votes. Aucune probabilité n'est demandée au modèle.
+ * ------------------------------------------------------------------ */
+
+export const VOTES = ["POUR", "CONTRE", "VETO"] as const;
+
+export const VoteTurnSchema = z.object({
+  headline: Short(140).refine((m) => !/^[\s{"]*[a-zA-Z_]+\s*[=:]\s*\S+[\s}"]*$/.test(m), "titre invalide"),
+  points: z.array(Short(160)).max(4).default([]),
+  votes: z
+    .array(
+      z.object({
+        candidate: z.string().trim(),
+        vote: z.enum(VOTES).catch("CONTRE"),
+        reason: Short(160),
+      }),
+    )
+    .max(10)
+    .default([]),
+});
+export type VoteTurn = z.infer<typeof VoteTurnSchema>;
+
+export function voteTurnJsonSchema(allowed: readonly (typeof VOTES)[number][]) {
+  return {
+    type: "object",
+    properties: {
+      headline: { type: "string", maxLength: 140, description: "Ton avis principal en une phrase courte (15 mots max)." },
+      points: { type: "array", maxItems: 3, items: { type: "string", maxLength: 160 }, description: "1 à 3 points concrets, dans ton domaine." },
+      votes: {
+        type: "array",
+        maxItems: 8,
+        items: {
+          type: "object",
+          properties: {
+            candidate: { type: "string", description: "Référence d'un candidat de la table : C1, C2…" },
+            vote: { type: "string", enum: [...allowed] },
+            reason: { type: "string", maxLength: 160, description: "Pourquoi, en une phrase, dans ton domaine." },
+          },
+          required: ["candidate", "vote", "reason"],
+        },
+      },
+    },
+    required: ["headline", "points", "votes"],
+  };
+}
+
+export const ChairNotesSchema = z.object({
+  headline: Short(200),
+  notes: z.array(z.object({ option: z.string().trim(), text: Short(220) })).max(4).default([]),
+});
+export type ChairNotes = z.infer<typeof ChairNotesSchema>;
+
+export const chairNotesJsonSchema = {
+  type: "object",
+  properties: {
+    headline: { type: "string", maxLength: 200, description: "Ta conclusion en une phrase : quelle option tu joues en priorité et pourquoi." },
+    notes: {
+      type: "array",
+      maxItems: 3,
+      items: {
+        type: "object",
+        properties: {
+          option: { type: "string", enum: ["PRUDENT", "EQUILIBRE", "AUDACIEUX"] },
+          text: { type: "string", maxLength: 220, description: "Une phrase : ce qui soutient cette option et le risque principal relevé par les spécialistes." },
+        },
+        required: ["option", "text"],
+      },
+    },
+  },
+  required: ["headline", "notes"],
+};

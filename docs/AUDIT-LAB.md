@@ -8,6 +8,23 @@ qui calcule mal ; la « valeur » affichée est donc le plus souvent un artefact
 
 ---
 
+## Mise en œuvre (Lab v2, 13 décembre 2026)
+
+| Proposition | État |
+|---|---|
+| Moteur de calcul (marché sans marge 75 % + modèle 25 %, EV, valeur stricte) | **Fait** — `src/server/agents/quant-engine.ts` |
+| Modèle amélioré (récence, bilan de saison, avantage du terrain de la ligue, rapprochement de la moyenne, Dixon-Coles) | **Fait** — écart moyen au marché 6,9 pts contre 7,3 (150 sélections 1X2). Gain modeste : un modèle fondé sur les seuls buts reste loin du marché, d'où son poids limité à 25 % |
+| Spécialistes qui votent (POUR / CONTRE / VETO du Scout avec actualité N# de niveau A–C), chacun dans son domaine | **Fait** — 4 interventions + conclusion du Chairman ; l'IA ne fixe plus aucun chiffre |
+| Garde-fou : tout pourcentage absent du dossier est marqué « chiffre non vérifié » | **Fait** — `src/server/agents/guards.ts` |
+| Ticket construit par l'application à partir des chiffres et des votes (Prudent 1,40–1,95 p ≥ 55 %, Équilibré 1,95–3,6 p ≥ 30 %, Audacieux 3,6–10, 2 à 4 sélections) | **Fait** |
+| Mise conseillée ¼ Kelly plafonnée à 2 % du capital, « aucune mise » sans avantage | **Fait** |
+| Cotes rafraîchies au lancement si elles ont plus de 3 h (et s'il reste plus de 40 crédits) | **Fait** |
+| Lignes Plus/Moins 1,5 et 3,5 | **Partiel** — 2,5 / 3,5 / 4,5 quand les bookmakers les publient dans le marché principal ; la ligne 1,5 demande l'endpoint « alternate_totals » (une requête par match), trop coûteux pour l'offre gratuite |
+| Suivi automatique des options (réussite, ROI, CLV par niveau, votes des spécialistes) | **Fait** — carte « Bilan du Lab » |
+| API-Football (Europa League, compositions, blessures, minute du direct) | **En attente** d'une clé `API_FOOTBALL_KEY` |
+
+---
+
 ## 1. Ce que fait le Lab aujourd'hui
 
 1. Choix de 2 à 6 matchs cotés (Aujourd'hui / Demain / 48 h).

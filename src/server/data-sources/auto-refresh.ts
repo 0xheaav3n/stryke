@@ -5,7 +5,7 @@ import { planSync, runSyncStep, finishSync, type SyncStep } from "./real/steps";
 import { realConfig } from "./real/provider";
 import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
-import { BANKROLL_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
+import { BANKROLL_TAG, LAB_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
 import { isServerless } from "@/server/runtime";
 import { followedMatchWhere } from "@/server/services/scope";
 
@@ -204,6 +204,7 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
   if (changed) {
     invalidateFootball();
     invalidateTag(BANKROLL_TAG); // sélections réglées à partir des scores finaux
+    invalidateTag(LAB_TAG); // suivi des options du Lab
   }
   if (newsChanged) invalidateNews();
   return { ran, changed, error: st.lastError };
@@ -276,4 +277,40 @@ async function nextOddsCompetition(st: RefreshState, now: Date) {
 export async function dataFreshness() {
   const st = await getJson<RefreshState>(KEY);
   return { liveAt: st?.liveAt ?? null, calendarAt: st?.calendar?.completedAt ?? null, error: st?.lastError ?? null };
+}
+
+/** Âge maximal des cotes au lancement d'une analyse du Lab. */
+const ANALYSIS_ODDS_MS = Number(process.env.ANALYSIS_ODDS_HOURS || 3) * 3600_000;
+
+/**
+ * Avant une analyse du Lab : rafraîchit les cotes des compétitions concernées si elles ont plus de 3 h,
+ * tant qu'il reste des crédits The Odds API. Renvoie une note lisible (vide s'il n'y avait rien à faire).
+ */
+export async function refreshOddsForAnalysis(competitionRefs: string[], now = new Date()): Promise<string> {
+  const cfg = realConfig();
+  if (ACTIVE_PROVIDER_ID !== "real" || !cfg.oddsKey) return "";
+  const codes = [...new Set(competitionRefs.map((r) => r.replace(/^fd-c-/, "")))].filter((c) => SPORT_KEYS[c] && cfg.competitions.includes(c));
+  const st = { oddsAt: {} as Record<string, string>, oddsRemaining: null as number | null, ...(await getJson<RefreshState>(KEY)) };
+  const updated: Record<string, string> = {};
+  let remaining = st.oddsRemaining;
+  let lowCredits = false;
+  for (const code of codes) {
+    if (age(st.oddsAt[code], now) < ANALYSIS_ODDS_MS) continue;
+    if (remaining !== null && remaining <= ODDS_MIN_CREDITS) {
+      lowCredits = true;
+      break;
+    }
+    const r = await runSyncStep(db, { kind: "odds", code }, now);
+    if (!r.ok) continue;
+    updated[code] = now.toISOString();
+    if (r.oddsRemaining !== undefined) remaining = r.oddsRemaining;
+  }
+  if (Object.keys(updated).length) {
+    // on relit l'état pour ne modifier que les cotes (un tick a pu l'écrire entre-temps)
+    const cur = await getJson<RefreshState>(KEY);
+    if (cur) await setJson(KEY, { ...cur, oddsAt: { ...cur.oddsAt, ...updated }, oddsRemaining: remaining });
+    invalidateFootball();
+  }
+  if (lowCredits) return "Cotes non rafraîchies : crédits The Odds API presque épuisés ce mois-ci.";
+  return Object.keys(updated).length ? `Cotes rafraîchies juste avant l'analyse : ${Object.keys(updated).join(", ")}.` : "";
 }

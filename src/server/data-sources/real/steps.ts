@@ -113,7 +113,8 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
     const candidates: Candidate[] = upcoming.map((m) => ({ key: m.sourceRef, kickoff: m.kickoff, home: names(m.homeTeam), away: names(m.awayTeam) }));
     try {
       const part = await fetchOddsPart(cfg, step.code, candidates, { noWait: true });
-      await runStatements(db, oddsStatements(upcoming.map((m) => ({ matchId: m.id, odds: part.odds.get(m.sourceRef) ?? [] })), { isDemo: false, fetchedAt: now }));
+      // cotes en cours de match ignorées : la dernière cote d'avant-match sert de cote de clôture (suivi du Lab)
+      await runStatements(db, oddsStatements(upcoming.filter((m) => m.kickoff > now).map((m) => ({ matchId: m.id, odds: part.odds.get(m.sourceRef) ?? [] })), { isDemo: false, fetchedAt: now }));
       const left = Number(part.remaining);
       return {
         ok: true,
