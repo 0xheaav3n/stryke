@@ -25,7 +25,11 @@ export interface DigestItem {
   publishedAt: string | null;
   teamIds: string[];
 }
+/** Incrémenté quand les règles changent : le résumé est alors refait sans attendre. */
+const DIGEST_VERSION = 2;
+
 export interface Digest {
+  v?: number;
   generatedAt: string;
   basedOn: number;
   items: DigestItem[];
@@ -70,7 +74,9 @@ const SYSTEM = `Tu rédiges « L'essentiel » d'une application de football pour
 Règles impératives :
 - Chaque point reprend UNIQUEMENT ce que dit l'article cité (ref A#). N'ajoute aucun nom, chiffre ou durée absent du titre ou de l'extrait.
 - Une rumeur reste une rumeur : écris « selon <média> » ou « pourrait ».
-- Une phrase courte, en français, sans jargon. Pas de doublon : un même fait ne figure qu'une fois.
+- Une phrase courte, TOUJOURS en français (traduis les articles en anglais ou en espagnol), sans jargon. Pas de doublon : un même fait ne figure qu'une fois.
+- « team » = le club concerné, tel qu'indiqué dans « clubs : » de l'article cité. Si l'article ne précise pas le club du fait, ignore-le.
+- Uniquement des faits concrets (qui est absent, qui revient, qui joue, qui signe, résultat marquant). Ignore les opinions, chroniques et titres vagues.
 - Ignore les articles sans intérêt sportif (vidéos, jeux, publicité, autres sports).
 Réponds uniquement au format JSON demandé.`;
 
@@ -93,7 +99,7 @@ export async function refreshDigest(minAgeMs = 2 * 60 * 60_000): Promise<boolean
   const prev = await getDigest();
   const latest = await db.newsArticle.findFirst({ where: { classifiedBy: { not: null } }, orderBy: { fetchedAt: "desc" }, select: { fetchedAt: true } });
   if (!latest) return false;
-  if (prev && (latest.fetchedAt <= new Date(prev.generatedAt) || now.getTime() - new Date(prev.generatedAt).getTime() < minAgeMs)) return false;
+  if (prev && prev.v === DIGEST_VERSION && (latest.fetchedAt <= new Date(prev.generatedAt) || now.getTime() - new Date(prev.generatedAt).getTime() < minAgeMs)) return false;
 
   const rows = await db.newsArticle.findMany({
     where: { mediaType: "ARTICLE", OR: [{ publishedAt: { gte: since } }, { publishedAt: null, fetchedAt: { gte: since } }] },
@@ -130,6 +136,11 @@ export async function refreshDigest(minAgeMs = 2 * 60 * 60_000): Promise<boolean
   for (const it of parsed.data.items) {
     const a = refs.get(it.ref.trim().toUpperCase());
     if (!a) continue; // point sans article réel : écarté
+    // le club du point doit être l'un de ceux que l'article cite (pas de fait attribué au mauvais club)
+    const clubs = a.entities.flatMap((e) => (e.team ? [e.team.name] : []));
+    const t = fold(it.team);
+    const club = clubs.find((c) => fold(c).includes(t) || t.includes(fold(c)) || significant(c).has(t.split(" ")[0] ?? ""));
+    if (!club) continue;
     const key = `${it.team.toLowerCase()}|${it.text.toLowerCase().slice(0, 40)}`;
     if (seen.has(key)) continue;
     // même fait repris par deux médias : même club, même type, au moins 3 mots significatifs en commun
@@ -138,7 +149,7 @@ export async function refreshDigest(minAgeMs = 2 * 60 * 60_000): Promise<boolean
     seen.add(key);
     items.push({
       kind: it.kind,
-      team: it.team,
+      team: club,
       text: it.text,
       articleId: a.id,
       source: a.source.name,
@@ -147,10 +158,12 @@ export async function refreshDigest(minAgeMs = 2 * 60 * 60_000): Promise<boolean
       teamIds: [...new Set(a.entities.flatMap((e) => (e.teamId ? [e.teamId] : [])))],
     });
   }
-  const digest: Digest = { generatedAt: now.toISOString(), basedOn: scored.length, items };
+  const digest: Digest = { v: DIGEST_VERSION, generatedAt: now.toISOString(), basedOn: scored.length, items };
   const value = JSON.stringify(digest);
   await db.appState.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
   return true;
 }
 
 const significant = (t: string) => new Set(t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter((w) => w.length > 4));
+
+const fold = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
