@@ -245,10 +245,11 @@ function UpcomingRow({ m, now }: { m: LiveMatchDto; now: number }) {
 }
 
 function DoneRow({ m }: { m: LiveMatchDto }) {
-  const played = m.status === "FINISHED";
+  const unconfirmed = m.status === "UNCONFIRMED";
+  const played = m.status === "FINISHED" || (unconfirmed && m.homeScore != null);
   return (
     <Link href={href(m.id)} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-surface-2">
-      <span className="w-12 shrink-0 text-center text-[10px] uppercase tracking-wide text-ink-3">{played ? "Fin" : m.status === "POSTPONED" ? "Reporté" : "Annulé"}</span>
+      <span className="w-12 shrink-0 text-center text-[10px] uppercase tracking-wide text-ink-3">{unconfirmed ? "Fin ?" : played ? "Fin" : m.status === "POSTPONED" ? "Reporté" : "Annulé"}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 text-sm">
           <TeamCrest src={m.home.crest} short={m.home.short} name={m.home.name} size="xs" />
@@ -257,7 +258,7 @@ function DoneRow({ m }: { m: LiveMatchDto }) {
           <span className={cn("min-w-0 flex-1 truncate text-right", played && (m.awayScore ?? 0) > (m.homeScore ?? 0) ? "font-semibold" : "text-ink-2")}>{m.away.name}</span>
           <TeamCrest src={m.away.crest} short={m.away.short} name={m.away.name} size="xs" />
         </span>
-        <span className="block truncate text-[11px] text-ink-3">{m.competition}</span>
+        <span className="block truncate text-[11px] text-ink-3">{m.competition}{unconfirmed ? " · dernier score connu, fin pas encore confirmée par la source" : ""}</span>
       </span>
     </Link>
   );

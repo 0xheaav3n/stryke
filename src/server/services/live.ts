@@ -58,7 +58,22 @@ export interface LiveBoardDto {
 /** Matchs du jour (et ceux encore en cours d'hier soir), du plus « chaud » au plus calme. */
 export async function getLiveBoard(): Promise<LiveBoardDto> {
   const { start } = todayBounds();
-  return liveBoardFrom(start.toISOString());
+  return withoutStaleLive(await liveBoardFrom(start.toISOString()), Date.now());
+}
+
+/**
+ * Garde-fou : si la source n'a pas confirmé la fin d'un match bien au-delà de sa durée possible,
+ * il n'est plus affiché « en cours » mais « fin non confirmée », avec le dernier score connu.
+ */
+export function withoutStaleLive(board: LiveBoardDto, now: number): LiveBoardDto {
+  return {
+    ...board,
+    matches: board.matches.map((m) => {
+      if (m.status !== "LIVE") return m;
+      const maxMs = (m.livePhase === "EXTRA_TIME" || m.livePhase === "PENALTY_SHOOTOUT" ? 3 * 60 + 20 : 2 * 60 + 40) * 60_000;
+      return now - new Date(m.kickoff).getTime() > maxMs ? { ...m, status: "UNCONFIRMED", livePhase: null, minute: null } : m;
+    }),
+  };
 }
 
 async function liveBoardFrom(startIso: string): Promise<LiveBoardDto> {

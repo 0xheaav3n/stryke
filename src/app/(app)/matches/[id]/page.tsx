@@ -47,8 +47,10 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   if (!m) notFound();
   const now = new Date();
   const finished = m.status === "FINISHED";
-  const isLive = m.status === "LIVE";
-  const hasScore = m.homeScore != null && m.awayScore != null && (finished || isLive);
+  // fin non confirmée par la source bien après la durée possible du match : plus affiché « en cours »
+  const staleLive = m.status === "LIVE" && now.getTime() - m.kickoff.getTime() > (m.livePhase === "EXTRA_TIME" || m.livePhase === "PENALTY_SHOOTOUT" ? 200 : 160) * 60_000;
+  const isLive = m.status === "LIVE" && !staleLive;
+  const hasScore = m.homeScore != null && m.awayScore != null && (finished || m.status === "LIVE");
   const watch = isLive || (m.status === "SCHEDULED" && Math.abs(m.kickoff.getTime() - now.getTime()) < 6 * 3600_000);
   const kickedOffNoLive = m.status === "SCHEDULED" && m.kickoff < now;
   const home = m.lineups.filter((p) => p.side === "HOME");
@@ -65,7 +67,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex items-center gap-1.5">
               {m.isDemo && <DemoBadge />}
               <Badge tone={finished ? "neutral" : "accent"}>
-                {isLive ? <><span className="inline-block size-1.5 animate-pulse rounded-full bg-accent" /> <span className="data">{liveLabel(m)}</span></> : kickedOffNoLive ? "Coup d'envoi · en attente de la source" : STATUS_LABEL[m.status]}
+                {isLive ? <><span className="inline-block size-1.5 animate-pulse rounded-full bg-accent" /> <span className="data">{liveLabel(m)}</span></> : staleLive ? "Fin non confirmée · dernier score connu" : kickedOffNoLive ? "Coup d'envoi · en attente de la source" : STATUS_LABEL[m.status]}
               </Badge>
             </div>
           </div>
