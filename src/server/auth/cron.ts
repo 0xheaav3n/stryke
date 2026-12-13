@@ -10,9 +10,17 @@ export function cronToken(): string | null {
   return base ? createHash("sha256").update(`stryke-cron|${base}`).digest("hex") : null;
 }
 
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * Accepte le jeton dérivé (fonction Netlify) ou CRON_SECRET : secret choisi par l'utilisateur, envoyé
+ * par les tâches planifiées Vercel ou par un service de rappel externe (en-tête Authorization: Bearer …).
+ */
 export function isCronRequest(req: Request) {
-  const expected = cronToken();
-  const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!expected || got.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+  const got = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!got) return false;
+  const secret = process.env.CRON_SECRET?.trim();
+  if (secret && secret.length >= 16 && same(got, secret)) return true;
+  const derived = cronToken();
+  return Boolean(derived && same(got, derived));
 }

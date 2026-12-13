@@ -117,3 +117,14 @@ prisma                  schéma, migrations, seed
 - Une source indisponible est signalée comme telle ; une donnée ancienne n'est jamais présentée comme du direct.
 - Une rumeur n'est jamais présentée comme un fait confirmé (niveaux de confirmation A à E).
 - Une suggestion d'agent n'est jamais enregistrée sans validation de l'utilisateur.
+
+## Déploiement sur Vercel (gratuit)
+
+1. vercel.com → *Continue with GitHub* → **Add New… › Project** → importer le dépôt `stryke`.
+2. *Environment Variables* : `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `FOOTBALL_DATA_TOKEN`, `ODDS_API_KEY`,
+   `GROQ_API_KEY`, et `CRON_SECRET` (une longue phrase aléatoire, 16 caractères minimum, que vous inventez).
+3. **Deploy**. `vercel.json` place les fonctions à Dublin (`dub1`), à côté de la base Turso (Irlande).
+4. Mise à jour automatique toutes les 5 minutes, application fermée : l'offre gratuite de Vercel ne lance
+   une tâche planifiée qu'une fois par jour, donc on utilise un service de rappel gratuit (ex. cron-job.org) :
+   URL `https://<votre-site>.vercel.app/api/cron/refresh`, méthode GET, toutes les 5 minutes,
+   en-tête `Authorization: Bearer <CRON_SECRET>`. Application ouverte, le rafraîchissement se fait aussi tout seul.
