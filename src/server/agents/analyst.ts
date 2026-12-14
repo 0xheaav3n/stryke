@@ -273,12 +273,22 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
     const notes: string[] = [];
     if (oddsNote) notes.push(oddsNote);
     if (blockedBy.size) notes.push(`Contrôle de cohérence : ${blockedBy.size} match${blockedBy.size > 1 ? "s" : ""} bloqué${blockedBy.size > 1 ? "s" : ""} après ${firstIssues === -1 ? "une seule tentative (quota)" : "deux tentatives"}.`);
+    // idée mauvaise au prix : alternative la plus proche qui a de la valeur (même marché d'abord), choisie par l'application
+    // si le modèle n'en propose pas
+    const ideaBad = !!ideaLabel && (!ideaCand || !!playRefusal(ideaCand));
+    const playable = candidates.filter((c) => c.matchRef === m0.ref && !playRefusal(c) && c.ref !== ideaCand?.ref);
+    const alternative = checked.alternative ?? (ideaBad ? (playable.sort((a, b) => Number(b.market === ideaIn?.market) - Number(a.market === ideaIn?.market) || b.ev - a.ev)[0] ?? null) : null);
+    const ideaFallback = ideaBad
+      ? alternative
+        ? "Au prix proposé, cette idée perd de l'argent sur la durée : l'alternative ci-dessous a de la valeur."
+        : "Au prix proposé, cette idée perd de l'argent sur la durée, et aucun autre pari de ce match n'a de valeur aux cotes françaises actuelles."
+      : "L'idée tient au prix proposé.";
     const report: AnalystReportV2 = {
       v: 2,
       kind: runState.kind,
       createdAt: now.toISOString(),
       resume,
-      idea: ideaLabel ? { label: ideaLabel, bet: rb(ideaCand), avis: checked.idee || "Pas d'avis de l'analyste sur cette idée.", alternative: rb(checked.alternative) } : null,
+      idea: ideaLabel ? { label: ideaLabel, bet: rb(ideaCand), avis: checked.idee || ideaFallback, alternative: rb(alternative) } : null,
       capital,
       matches,
       notes,
