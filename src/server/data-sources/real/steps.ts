@@ -8,7 +8,7 @@ import { dateChunks, fdCompRef } from "./football-data";
 import { SPORT_KEYS } from "./odds-api";
 import type { Candidate } from "./names";
 import { RateLimitError, SourceError } from "./http";
-import { fetchAfDay, fetchMatchesChunk, fetchOddsPart, fetchScorersPart, fetchStandingsPart, realConfig } from "./provider";
+import { fetchAfDay, fetchEspnMonth, fetchEspnStandings, fetchMatchesChunk, fetchOddsPart, fetchScorersPart, fetchStandingsPart, realConfig } from "./provider";
 import type { KnownTeam } from "./api-football";
 
 /**
@@ -24,7 +24,11 @@ export type SyncStep =
   /** meilleurs buteurs de la saison (football-data.org) : alimentent les paris « buteur » du Lab */
   | { kind: "scorers"; code: string }
   /** API-Football : tous les matchs d'une date (Ligue 2, Europa League) ; seulement en mise à jour automatique */
-  | { kind: "af-day"; date: string };
+  | { kind: "af-day"; date: string }
+  /** ESPN : tous les matchs d'un mois d'une compétition (Belgique, Ligue 2, coupes d'Europe) */
+  | { kind: "espn-month"; code: string; month: string }
+  /** ESPN : classement d'un championnat */
+  | { kind: "espn-standings"; code: string };
 
 export type StepResult =
   | { ok: true; matches: number; note?: string; /** requêtes API-Football restantes aujourd'hui */ afRemaining?: number | null; /** pause avant l'étape suivante (limite de débit) */ cooldown?: number; /** crédits The Odds API restants */ oddsRemaining?: number }
@@ -79,6 +83,12 @@ function validated(snap: ProviderSnapshot) {
   return parsed.data;
 }
 
+/** Clubs suivis par football-data (championnats) : candidats au rattachement des équipes de coupe d'Europe. */
+async function knownTeams(db: PrismaClient): Promise<KnownTeam[]> {
+  const rows = await db.team.findMany({ where: { source: SRC, sourceRef: { startsWith: "fd-t-" } }, select: { sourceRef: true, name: true, shortName: true, country: true, aliases: true, crestUrl: true } });
+  return rows.map((t) => ({ ref: t.sourceRef, name: t.name, shortName: t.shortName, country: t.country, aliases: t.aliases?.split("|") ?? [], crest: t.crestUrl }));
+}
+
 export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Date()): Promise<StepResult> {
   const cfg = realConfig();
   try {
@@ -96,11 +106,29 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
       return { ok: true, matches: snap.matches.length, cooldown: cooldownFrom(part.headers) };
     }
 
+    if (step.kind === "espn-month") {
+      const known = await knownTeams(db);
+      const part = await fetchEspnMonth(cfg, step.code, step.month, known);
+      const snap = validated({
+        competitions: [...part.competitions.values()],
+        teams: [...part.teams.values()],
+        matches: [...part.matches.values()].map((m) => ({ ...m, odds: null })),
+        standings: [],
+      } as ProviderSnapshot);
+      await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
+      return { ok: true, matches: snap.matches.length };
+    }
+
+    if (step.kind === "espn-standings") {
+      const part = await fetchEspnStandings(cfg, step.code);
+      const snap = validated({ competitions: [part.competition], teams: part.teams, matches: [], standings: part.rows } as ProviderSnapshot);
+      await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
+      return { ok: true, matches: 0 };
+    }
+
     if (step.kind === "af-day") {
       if (!cfg.afKey) throw new SourceError("Clé API-Football manquante : renseignez API_FOOTBALL_KEY.");
-      // clubs suivis par football-data (championnats) : candidats au rattachement des équipes de coupe d'Europe
-      const rows = await db.team.findMany({ where: { source: SRC, sourceRef: { startsWith: "fd-t-" } }, select: { sourceRef: true, name: true, shortName: true, country: true, aliases: true, crestUrl: true } });
-      const known: KnownTeam[] = rows.map((t) => ({ ref: t.sourceRef, name: t.name, shortName: t.shortName, country: t.country, aliases: t.aliases?.split("|") ?? [], crest: t.crestUrl }));
+      const known = await knownTeams(db);
       const part = await fetchAfDay(cfg, step.date, known);
       const snap = validated({
         competitions: [...part.competitions.values()],

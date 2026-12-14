@@ -6,6 +6,7 @@ import { EXTENDED_KEYS, ODDS_BASE, SPORT_KEYS, aggregateExtended, aggregateOdds,
 import { matchEvent, type Candidate } from "./names";
 import { RateLimitError, SourceError, getJson } from "./http";
 import { AF_BASE, afError, afLeagues, afMatch, type AfResponse, type KnownTeam } from "./api-football";
+import { ESPN_BASE, espnLeagues, espnMatch, espnStandingRows, type EspnScoreboard, type EspnStandings } from "./espn";
 
 const env = (k: string) => process.env[k]?.trim() || undefined;
 
@@ -13,19 +14,23 @@ export function realConfig() {
   return {
     fdToken: env("FOOTBALL_DATA_TOKEN"),
     oddsKey: env("ODDS_API_KEY"),
-    competitions: (env("FOOTBALL_COMPETITIONS") ?? "PL,ELC,PD,SA,BL1,FL1,CL").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
+    competitions: (env("FOOTBALL_COMPETITIONS") ?? "PL,ELC,PD,SA,BL1,FL1,DED,PPL,CL").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean),
     // bookmakers agréés en France (Winamax, Betclic, Unibet, PMU, NetBet)
     oddsRegions: env("ODDS_REGIONS") ?? "fr",
     oddsRefreshMinutes: Number(env("ODDS_REFRESH_MINUTES") ?? 360),
     pastDays: Number(env("REAL_PAST_DAYS") ?? 56),
     /** API-Football : compétitions absentes de l'offre gratuite football-data.org (Ligue 2, Europa League) */
     afKey: env("API_FOOTBALL_KEY"),
-    afLeagues: env("API_FOOTBALL_KEY") ? afLeagues() : [],
+    // API-Football seulement pour ce qu'ESPN ne couvre pas
+    afLeagues: env("API_FOOTBALL_KEY") ? afLeagues().filter((l) => !espnLeagues().some((e) => e.code === l.code)) : [],
+    espnLeagues: env("ESPN_DISABLED") ? [] : espnLeagues(),
   };
 }
 
 /** Codes de toutes les compétitions suivies, toutes sources confondues. */
-export const followedCodes = (cfg = realConfig()) => [...cfg.competitions, ...cfg.afLeagues.map((l) => l.code).filter((c) => !cfg.competitions.includes(c))];
+export const followedCodes = (cfg = realConfig()) => [
+  ...new Set([...cfg.competitions, ...cfg.espnLeagues.map((l) => l.code), ...cfg.afLeagues.map((l) => l.code)]),
+];
 
 type RealConfig = ReturnType<typeof realConfig>;
 const FD_SOURCE = { source: "football-data.org", retryAfterHeader: "x-requestcounter-reset" } as const;
@@ -75,6 +80,33 @@ export async function fetchAfDay(cfg: RealConfig, date: string, known: KnownTeam
   }
   const left = Number(headers.get("x-ratelimit-requests-remaining"));
   return { competitions, teams, matches, remaining: Number.isFinite(left) ? left : null };
+}
+
+/** Tous les matchs d'un mois d'une compétition suivie via ESPN (`month` : AAAA-MM). */
+export async function fetchEspnMonth(cfg: RealConfig, code: string, month: string, known: KnownTeam[]) {
+  const league = cfg.espnLeagues.find((l) => l.code === code);
+  if (!league) throw new SourceError(`Compétition ${code} non suivie via ESPN.`);
+  const { data } = await getJson<EspnScoreboard>(`${ESPN_BASE}/site/v2/sports/soccer/${league.slug}/scoreboard?dates=${month.replace("-", "")}`, { source: "ESPN", noWait: true });
+  const competitions = new Map<string, ProviderCompetition>();
+  const teams = new Map<string, ProviderTeam>();
+  const matches = new Map<string, Omit<ProviderMatch, "odds">>();
+  for (const e of data.events ?? []) {
+    // rattachement aux clubs déjà suivis seulement en coupe d'Europe
+    const conv = espnMatch(e, code, league.cup ? known : []);
+    if (!conv) continue;
+    competitions.set(conv.competition.ref, conv.competition);
+    for (const t of conv.teams) teams.set(t.ref, t);
+    matches.set(conv.match.ref, conv.match);
+  }
+  return { competitions, teams, matches };
+}
+
+/** Classement d'un championnat suivi via ESPN. */
+export async function fetchEspnStandings(cfg: RealConfig, code: string) {
+  const league = cfg.espnLeagues.find((l) => l.code === code);
+  if (!league || league.cup) throw new SourceError(`Pas de classement ESPN pour ${code}.`);
+  const { data } = await getJson<EspnStandings>(`${ESPN_BASE}/v2/sports/soccer/${league.slug}/standings`, { source: "ESPN", noWait: true });
+  return espnStandingRows(data, code);
 }
 
 /** Classement d'une compétition (une requête). */

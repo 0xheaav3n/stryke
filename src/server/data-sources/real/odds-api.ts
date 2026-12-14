@@ -20,6 +20,8 @@ export const SPORT_KEYS: Record<string, string> = {
   PPL: "soccer_portugal_primeira_liga",
   CL: "soccer_uefa_champs_league",
   EL: "soccer_uefa_europa_league",
+  ECL: "soccer_uefa_europa_conference_league",
+  BE1: "soccer_belgium_first_div",
   BSA: "soccer_brazil_campeonato",
 };
 

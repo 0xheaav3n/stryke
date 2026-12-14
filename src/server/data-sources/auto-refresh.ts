@@ -27,7 +27,7 @@ const CAL_HOURS = Number(process.env.CALENDAR_REFRESH_HOURS || 6);
 const ODDS_HOURS = Number(process.env.ODDS_AUTO_HOURS || 24);
 const ODDS_MIN_CREDITS = Number(process.env.ODDS_MIN_CREDITS || 40);
 const LIVE_HOT_MS = 60_000;
-const CAL_VERSION = 4; // 3 : fenêtre de 14 jours et Championship ; 4 : meilleurs buteurs
+const CAL_VERSION = 5; // 3 : fenêtre de 14 jours et Championship ; 4 : meilleurs buteurs
 const LIVE_CALM_MS = 15 * 60_000;
 
 interface CalendarState {
@@ -65,6 +65,55 @@ interface RefreshState {
   extAt?: Record<string, string>;
   /** rattrapage de la saison : plus ancienne date déjà récupérée (les matchs terminés ne changent plus) */
   historyFrom?: string | null;
+  /** compétitions couvertes par ce rattrapage : un ajout (ex. Pays-Bas) le relance */
+  historyComps?: string;
+  /** ESPN : dernière récupération par clé (« BE1|2026-12 », « table|BE1 ») et mois passés déjà rattrapés */
+  es?: { at: Record<string, string>; hist: string[] };
+}
+
+const ESPN_HOT_MS = 2 * 60_000;
+const ESPN_MONTH_MS = 3 * 3600_000;
+const ESPN_TABLE_MS = 6 * 3600_000;
+const month = (d: Date) => d.toISOString().slice(0, 7);
+
+/**
+ * Prochaine requête ESPN : mois en cours d'une compétition dont un match est en direct ou imminent (toutes les 2 min),
+ * sinon mois en cours / suivant (toutes les 3 h), classements (6 h), puis rattrapage des mois passés de la saison (une fois).
+ */
+async function nextEspnStep(st: RefreshState, now: Date): Promise<{ step: SyncStep; key: string; hot: boolean; hist?: string } | null> {
+  const leagues = realConfig().espnLeagues;
+  if (!leagues.length) return null;
+  const es = (st.es ??= { at: {}, hist: [] });
+  const cur = month(now);
+  const hotComps = await db.match.groupBy({
+    by: ["competitionId"],
+    where: {
+      source: "real",
+      competitionId: { in: leagues.map((l) => `real:${fdCompRef(l.code)}`) },
+      OR: [{ status: "LIVE" }, { status: "SCHEDULED", kickoff: { gte: new Date(now.getTime() - 3 * 3600_000), lte: new Date(now.getTime() + 15 * 60_000) } }],
+    },
+  });
+  for (const l of leagues) {
+    const key = `${l.code}|${cur}`;
+    if (hotComps.some((h) => h.competitionId === `real:${fdCompRef(l.code)}`) && age(es.at[key], now) > ESPN_HOT_MS) return { step: { kind: "espn-month", code: l.code, month: cur }, key, hot: true };
+  }
+  const months = [cur, ...(now.getUTCDate() >= 20 ? [month(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)))] : [])];
+  for (const l of leagues)
+    for (const m of months) {
+      const key = `${l.code}|${m}`;
+      if (age(es.at[key], now) > ESPN_MONTH_MS) return { step: { kind: "espn-month", code: l.code, month: m }, key, hot: false };
+    }
+  for (const l of leagues.filter((x) => !x.cup)) {
+    const key = `table|${l.code}`;
+    if (age(es.at[key], now) > ESPN_TABLE_MS) return { step: { kind: "espn-standings", code: l.code }, key, hot: false };
+  }
+  // mois passés de la saison, du plus récent au plus ancien
+  for (let d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)); d >= seasonStart(now); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)))
+    for (const l of leagues) {
+      const key = `${l.code}|${month(d)}`;
+      if (!es.hist.includes(key)) return { step: { kind: "espn-month", code: l.code, month: month(d) }, key, hot: false, hist: key };
+    }
+  return null;
 }
 
 /** Début de la saison en cours (1er août), pour le rattrapage de l'historique. */
@@ -78,7 +127,12 @@ export function seasonStart(now: Date) {
  * donne les séries « 7 derniers matchs à domicile / à l'extérieur » du Lab. Une seule fois : ~10 requêtes par saison.
  */
 function nextHistoryChunk(st: RefreshState, now: Date): { from: string; to: string } | null {
-  const pastDays = realConfig().pastDays;
+  const { pastDays, competitions } = realConfig();
+  const comps = [...competitions].sort().join(",");
+  if (st.historyComps !== comps) {
+    st.historyComps = comps;
+    st.historyFrom = null;
+  }
   const top = st.historyFrom ? new Date(st.historyFrom) : new Date(now.getTime() - pastDays * 86400_000);
   const start = seasonStart(now);
   if (top <= start) return null;
@@ -188,11 +242,15 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
       let step: SyncStep | null = null;
       let label = "";
       const af = await nextAfDay(st, now);
+      const espn = await nextEspnStep(st, now);
 
       const urgent = cfg.oddsKey && (st.oddsRemaining === null || st.oddsRemaining > ODDS_MIN_CREDITS) ? await urgentOddsCompetition(st, now) : null;
       if (fdReady && age(st.liveAt, now) > ((await liveIsHot(now)) ? LIVE_HOT_MS : LIVE_CALM_MS)) {
         step = { kind: "matches", from: day(new Date(now.getTime() - 86400_000)), to: day(now) };
         label = "live";
+      } else if (espn?.hot) {
+        step = espn.step;
+        label = "espn";
       } else if (urgent) {
         // un match des 36 prochaines heures sans cote passe avant le calendrier (sinon il attend la fin des 20 étapes)
         step = { kind: "odds", code: urgent };
@@ -217,6 +275,10 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
             label = "history";
           }
         }
+      }
+      if (!step && espn) {
+        step = espn.step;
+        label = "espn";
       }
       if (!step && af) {
         step = { kind: "af-day", date: af.date };
@@ -244,6 +306,17 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
 
       const r = await runSyncStep(db, step, now);
       ran.push(`${label}:${step.kind}${"code" in step ? `:${step.code}` : "date" in step ? `:${step.date}` : ""}`);
+      if (label === "espn") {
+        // ESPN : compteur à part ; un échec est réessayé au prochain passage (pas avant 3 h hors direct)
+        st.es!.at[espn!.key] = now.toISOString();
+        if (r.ok) {
+          changed = true;
+          if (espn!.hist) st.es!.hist.push(espn!.hist);
+          if (espn!.hot) await finishSync(db); // règle les sélections des matchs terminés
+        } else st.lastError = r.error;
+        await setJson(KEY, st);
+        continue;
+      }
       if (label === "af") {
         // API-Football : compteur et pauses à part (n'affecte pas football-data.org)
         const a = st.af!;
