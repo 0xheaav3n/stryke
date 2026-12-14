@@ -65,6 +65,12 @@ describe("checkAnalysis", () => {
     expect(checkAnalysis(out, C, refs).combos).toHaveLength(0);
   });
 
+  it("remplace les codes internes qui fuient dans les textes", () => {
+    const out = AnalystOutput.parse({ resume: "Seul C3 (M2) passe ; M1 est trop serré.", matchs: [], simples: [], combines: [] });
+    const r = checkAnalysis(out, C, refs, { M1: "Lens – Lille" });
+    expect(r.resume).toBe("Seul Match M2 passe ; Lens – Lille est trop serré.");
+  });
+
   it("classe les combinés par niveau", () => {
     expect(comboTier(0.45)).toBe("PRUDENT");
     expect(comboTier(0.3)).toBe("EQUILIBRE");

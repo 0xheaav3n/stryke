@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Candidate } from "./quant-engine";
+import { legPick } from "@/features/bankroll/combo";
 
 /**
  * L'analyste du Lab : un seul appel au modèle de langage pour tous les matchs du jour.
@@ -11,11 +12,11 @@ import type { Candidate } from "./quant-engine";
 export const MAX_ANALYST_MATCHES = 16;
 
 /** Contrôle des simples : chance minimale et rentabilité minimale (la marge Betclic rend souvent l'espérance un peu négative). */
-export const SINGLE_MIN_P = 0.4;
-export const SINGLE_MIN_EV = -0.05;
+export const SINGLE_MIN_P = 0.5;
+export const SINGLE_MIN_EV = -0.08;
 /** Contrôle des combinés : chaque pari doit être solide, et l'ensemble garder une chance raisonnable. */
 export const COMBO_LEG_MIN_P = 0.55;
-export const COMBO_LEG_MIN_EV = -0.06;
+export const COMBO_LEG_MIN_EV = -0.08;
 export const COMBO_MIN_P = 0.2;
 export const MAX_SINGLES = 6;
 export const MAX_COMBOS = 3;
@@ -127,8 +128,21 @@ function legRefusal(c: Candidate): string | null {
  * Contrôle de la réponse du modèle : références existantes, paris cotés chez Betclic, seuils de chance et de prix,
  * un pari par match dans les simples, matchs différents dans un combiné. Les écarts sont expliqués dans `notes`.
  */
-export function checkAnalysis(out: AnalystOutput, candidates: Candidate[], matchRefs: string[]) {
+export function checkAnalysis(out: AnalystOutput, candidates: Candidate[], matchRefs: string[], matchLabels: Record<string, string> = {}) {
   const byRef = new Map(candidates.map((c) => [c.ref, c]));
+  // codes internes (C12, M3) qui auraient fui dans les textes : remplacés par le pari ou le match en clair
+  const plain = (t: string) =>
+    t
+      .replace(/\s*\((C\d+|M\d+)\)/g, "")
+      .replace(/\b(M\d+)\b/g, (_, r: string) => matchLabels[r] ?? "ce match")
+      .replace(/\b(C\d+)\b/g, (_, r: string) => (byRef.get(r) ? legPick(byRef.get(r)!.matchLabel, byRef.get(r)!.market, byRef.get(r)!.selection) : "ce pari"));
+  out = {
+    ...out,
+    resume: plain(out.resume),
+    matchs: out.matchs.map((m) => ({ ...m, avis: plain(m.avis), raisons: m.raisons.map(plain), risque: plain(m.risque) })),
+    simples: out.simples.map((x) => ({ ...x, pourquoi: plain(x.pourquoi) })),
+    combines: out.combines.map((x) => ({ ...x, pourquoi: plain(x.pourquoi) })),
+  };
   const label = (c: Candidate) => `${c.matchLabel} : ${c.market} « ${c.selection} »`;
   const notes: string[] = [];
 

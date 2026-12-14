@@ -27,8 +27,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 const SYSTEM = `Tu es l'analyste football de Stryke. Chaque jour, tu étudies tous les matchs et tu composes LE BILLET DU JOUR, joué chez Betclic.
 Méthode :
 - Pour CHAQUE match du dossier, donne ton avis : ce qui va probablement se passer et pourquoi, en croisant forme, classement, bilan à domicile / à l'extérieur, buts, confrontations, actualité.
-- Pour chaque match, désigne le pari le plus solide parmi SES candidats C# (champ pari = « C12 ») dès qu'un candidat a au moins 50 % de chance, une rentabilité d'au moins -5 % et que les chiffres le soutiennent. Laisse pari = "" seulement si aucun candidat ne remplit ces conditions ou si les chiffres se contredisent nettement.
-- Rentabilité (calculée par l'application à la cote Betclic) : entre -5 % et 0 %, c'est la marge habituelle du bookmaker, le pari reste jouable mais sans avantage ; au-dessus de 0 %, c'est une bonne affaire à mettre en avant ; sous -5 %, l'application refuse le pari.
+- Pour chaque match, désigne le pari le plus solide parmi SES candidats C# (champ pari = « C12 ») dès qu'un candidat a au moins 50 % de chance, une rentabilité d'au moins -8 % et que les chiffres le soutiennent. Laisse pari = "" seulement si aucun candidat ne remplit ces conditions ou si les chiffres se contredisent nettement.
+- Rentabilité (calculée par l'application à la cote Betclic) : entre -8 % et 0 %, c'est la marge habituelle de Betclic (il paie un peu moins que la moyenne du marché) : le pari reste jouable, sans avantage mathématique ; au-dessus de 0 %, c'est une bonne affaire à mettre en avant ; sous -8 %, l'application refuse le pari.
 - Billet : « simples » = 2 à 5 de tes paris les plus solides (confiance forte d'abord, puis les bonnes affaires) ; « combines » = 1 à 3 combinés de 2 ou 3 paris de matchs DIFFÉRENTS, chacun avec au moins 55 % de chance. Ne laisse le billet vide que si aucun candidat ne passe les seuils.
 - confiance : forte = tout converge ; moyenne = un signal contraire ; faible = possible mais fragile.
 Écriture : français courant, phrases courtes, lisibles sur un téléphone. Nomme les équipes et les paris en clair ; aucun code C# ou M# dans les textes (seulement dans les champs ref, pari, paris). Pas de sigle (EV, xG, Poisson). Chaque raison s'appuie sur un chiffre du dossier ; ne recopie pas la rentabilité comme raison.
@@ -168,7 +168,7 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
         });
         const r = AnalystOutput.safeParse(raw);
         // diagnostic : dernière réponse brute et modèle qui l'a produite (lisibles dans /api/health)
-        const value = JSON.stringify({ at: new Date().toISOString(), debateId, model: lastServedModel(), promptChars: prompt.length, raw });
+        const value = JSON.stringify({ at: new Date().toISOString(), debateId, model: lastServedModel(), promptChars: prompt.length, prompt, raw });
         await db.appState.upsert({ where: { key: "analyst-raw" }, create: { key: "analyst-raw", value }, update: { value } }).catch(() => {});
         if (r.success && r.data.matchs.length) parsed = r.data;
         else lastError = r.success ? "aucun match analysé" : r.error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join(" ; ");
@@ -188,7 +188,7 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
     }
     if (!parsed) throw new EngineError(`L'IA n'a pas produit d'analyse valide (${lastError}).`);
 
-    const checked = checkAnalysis(parsed, candidates, base.map((b) => b.ref));
+    const checked = checkAnalysis(parsed, candidates, base.map((b) => b.ref), Object.fromEntries(base.map((b) => [b.ref, b.label])));
     const byRef = new Map(checked.matches.map((m) => [m.ref, m]));
     const report: AnalystReport = {
       v: 1,
