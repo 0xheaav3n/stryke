@@ -549,7 +549,8 @@ async function citedSourcesNote(debateId: string, items: NewsRef[]) {
           month: "2-digit",
         })
       : "non daté";
-  return `\nActus citées : ${list.map((n) => `${n.source.split(" · ")[0]} (${fmtDate(n.publishedAt)}${n.level === "D" ? ", rumeur" : ""})`).join(", ")}.`;
+  const cites = [...new Set(list.map((n) => `${n.source.split(" · ")[0]} (${fmtDate(n.publishedAt)}${n.level === "D" ? ", rumeur" : ""})`))];
+  return `\nActus citées : ${cites.join(", ")}.`;
 }
 
 
@@ -1059,8 +1060,15 @@ async function runStep(
         return true;
       })
       .slice(0, 5);
+    // joueur décisif : le buteur le plus probable selon les données de la saison, s'il n'a pas été écarté
+    if (!picks.some((c) => c.market === "Buteur")) {
+      const star = st.candidates
+        .filter((c) => c.market === "Buteur" && c.pModel !== null && !used.has(c.ref) && !support.get(c.ref)?.veto && (support.get(c.ref)?.score ?? 0) >= 0)
+        .sort((a, b) => b.pFinal - a.pFinal)[0];
+      if (star) picks.push(star);
+    }
     for (const c of picks) {
-      const sup = support.get(c.ref)!;
+      const sup = support.get(c.ref) ?? { score: 0, veto: false, pour: [], contre: [] };
       const votes = st.votes.filter((v) => v.candidate === c.ref).map((v) => ({ agentId: v.agentId, vote: v.vote, reason: clip(v.reason, 160) }));
       const pourNames = sup.pour.map((a) => def(a as AgentId).name);
       await db.suggestion.create({
@@ -1071,7 +1079,7 @@ async function runStep(
           market: c.market,
           selection: c.selection,
           odds: c.odds,
-          rationale: clip(`À la carte — Soutenu par ${pourNames.join(", ")}${sup.contre.length ? `, réserves de ${sup.contre.map((a) => def(a as AgentId).name).join(", ")}` : ""}.${c.info ? ` ${c.info.charAt(0).toUpperCase()}${c.info.slice(1)}.` : ""}${c.bookmaker.endsWith("(UK)") ? " Cote d'un bookmaker britannique : à vérifier chez un opérateur français." : ""}`, 600),
+          rationale: clip(`À la carte — ${pourNames.length ? `Soutenu par ${pourNames.join(", ")}` : "Joueur décisif proposé par l'application (buteur le plus probable selon la saison)"}${sup.contre.length ? `, réserves de ${sup.contre.map((a) => def(a as AgentId).name).join(", ")}` : ""}.${c.info ? ` ${c.info.charAt(0).toUpperCase()}${c.info.slice(1)}.` : ""}${c.bookmaker.endsWith("(UK)") ? " Cote d'un bookmaker britannique : à vérifier chez un opérateur français." : ""}`, 600),
           confidence: c.pFinal,
           status: "PROPOSED",
           risk: "CARTE",
@@ -1093,7 +1101,7 @@ async function runStep(
       for (const { o } of result.saved) {
         const stake = kellyStake(o.p, o.odds, result.capital);
         lines.push(
-          `• ${TIER_LABEL[o.tier]} — ${o.legs.map((l) => plainPick(l)).join(" + ")} à ${fmt(o.odds)} : ${plainChance(o.p)} ; ${plainValue(o.ev)}${stake > 0 ? `, mise conseillée ${fmt(stake)} €` : ", donc pas de mise conseillée"}.`,
+          `• ${TIER_LABEL[o.tier]} — ${o.legs.map((l) => (l.market === "1X2" && l.selection !== "X" ? plainPick(l) : `${plainPick(l)} (${l.matchLabel})`)).join(" + ")} à ${fmt(o.odds)} : ${plainChance(o.p)} ; ${plainValue(o.ev)}${stake > 0 ? `, mise conseillée ${fmt(stake)} €` : ", donc pas de mise conseillée"}.`,
         );
       }
     } else {
