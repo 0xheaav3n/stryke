@@ -19,6 +19,8 @@ import {
   type PlayerIn,
   type TicketOption,
   type Tier,
+  decisivePlayers,
+  type DecisivePlayer,
 } from "./quant-engine";
 import {
   ChairNotesSchema,
@@ -294,9 +296,17 @@ async function loadTable(debateId: string, now: Date) {
     });
   }
   const candidates = buildCandidates(matchesIn, now);
+  const watch = decisivePlayers(matchesIn, candidates);
   return {
     candidates,
-    brief: buildBrief(brief, now, { withOdds: false }) + "\n" + candidateTable(matchesIn, candidates, now),
+    watch,
+    brief:
+      buildBrief(brief, now, { withOdds: false }) +
+      "\n" +
+      candidateTable(matchesIn, candidates, now) +
+      (watch.length
+        ? `\nJoueurs décisifs sans cote buteur publiée (information, pas un pari) : ${watch.map((w) => `${w.name} (${w.team}, ${w.matchLabel}) ${w.goals} buts, environ ${Math.round(w.p * 100)} % de marquer selon le modèle`).join(" ; ")}.`
+        : ""),
   };
 }
 
@@ -522,6 +532,8 @@ interface DebateState {
   failStreak: number;
   /** interventions jouées par les règles de l'application faute d'IA disponible */
   ruleTurns?: number;
+  /** joueurs décisifs des matchs sans cote buteur publiée */
+  watch?: DecisivePlayer[];
 }
 
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
@@ -614,7 +626,7 @@ async function initState(debateId: string): Promise<DebateState> {
     (await db.debateMatch.findMany({ where: { debateId }, select: { matchId: true } })).map((l) => l.matchId),
   ).catch(() => "");
   const now = new Date();
-  const { brief: factual, candidates } = await loadTable(debateId, now);
+  const { brief: factual, candidates, watch } = await loadTable(debateId, now);
   const news = await attachNewsToDebate(
     debateId,
     (await db.debateMatch.findMany({ where: { debateId }, select: { ref: true, matchId: true } })),
@@ -650,6 +662,7 @@ async function initState(debateId: string): Promise<DebateState> {
     votes: [],
     said: [],
     oddsNote: [odds, ext].filter(Boolean).join(" "),
+    watch,
     skippedTurns: 0,
     failStreak: 0,
   };
@@ -1107,6 +1120,10 @@ async function runStep(
     } else {
       lines.push("Aucune option exploitable : les matchs choisis n'ont pas de cote utilisable.");
     }
+    for (const w of st.watch ?? [])
+      lines.push(
+        `• Joueur décisif à surveiller — ${w.name} (${w.team}, ${w.matchLabel}) : ${w.goals} buts cette saison${w.penalties ? ` dont ${w.penalties} sur penalty` : ""}, environ ${Math.round(w.p * 100)} % de chances de marquer selon nos calculs. Pas encore de cote buteur chez les bookmakers (elle sort en général 1 à 2 jours avant le match) : relancez l'analyse la veille pour la comparer.`,
+      );
     if (st.ruleTurns)
       lines.push(
         `(${st.ruleTurns} avis automatique${st.ruleTurns > 1 ? "s" : ""} : IA indisponible à ce moment-là.)`,

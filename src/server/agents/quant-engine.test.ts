@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCandidates,
+  decisivePlayers,
   buildTicket,
   devig,
   kellyStake,
@@ -164,5 +165,25 @@ describe("marchés étendus", () => {
     expect(sc.pMarket).toBeCloseTo(0.4, 6);
     expect(sc.pModel).toBeNull(); // pas de modèle de match : pas de probabilité modèle
     expect(sc.info).toMatch(/8 buts/);
+  });
+});
+
+describe("decisivePlayers", () => {
+  const model = { lambdaHome: 1.6, lambdaAway: 1.0 } as Parameters<typeof scorerProbability>[0];
+  const m = {
+    ref: "M1", id: "m1", label: "A – B", home: "A", away: "B", competition: "X", kickoff: new Date(), odds: [], model,
+    scorers: [
+      { name: "Star A", side: "home" as const, goals: 10, penalties: 2, share: 0.4 },
+      { name: "Rare", side: "away" as const, goals: 2, penalties: 0, share: 0.9 },
+    ],
+  };
+  it("propose le buteur le plus probable quand aucune cote buteur n'existe, sans cote inventée", () => {
+    const out = decisivePlayers([m], []);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ name: "Star A", team: "A", goals: 10 });
+    expect(out[0].p).toBeCloseTo(1 - Math.exp(-1.6 * 0.4), 5);
+  });
+  it("ne propose rien si le marché buteur est déjà ouvert pour ce match", () => {
+    expect(decisivePlayers([m], [{ matchId: "m1", market: "Buteur" } as never])).toEqual([]);
   });
 });

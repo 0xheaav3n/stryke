@@ -476,3 +476,32 @@ export function kellyStake(p: number, odds: number, capital: number) {
   if (f <= 0) return 0;
   return Math.round(Math.min(0.25 * f, 0.02) * capital * 100) / 100;
 }
+
+/** Joueur décisif d'un match dont le marché « Buteur » n'est pas encore ouvert chez les bookmakers. */
+export interface DecisivePlayer {
+  matchLabel: string;
+  team: string;
+  name: string;
+  goals: number;
+  penalties: number;
+  /** probabilité de marquer selon le modèle (buts attendus de l'équipe × part des buts du joueur) */
+  p: number;
+}
+
+/**
+ * Pour chaque match sans cote buteur : le buteur le plus probable selon les données de la saison
+ * (3 buts au moins, modèle de score disponible). Aucune cote n'est inventée : c'est une information à surveiller.
+ */
+export function decisivePlayers(matches: MatchIn[], candidates: Candidate[]): DecisivePlayer[] {
+  const out: DecisivePlayer[] = [];
+  for (const m of matches) {
+    if (!m.model || !m.scorers?.length || candidates.some((c) => c.matchId === m.id && c.market === "Buteur")) continue;
+    const best = m.scorers
+      .filter((p) => p.goals >= 3)
+      .map((p) => ({ p, prob: scorerProbability(m.model!, p) }))
+      .sort((a, b) => b.prob - a.prob)[0];
+    if (best)
+      out.push({ matchLabel: m.label, team: best.p.side === "home" ? m.home : m.away, name: best.p.name, goals: best.p.goals, penalties: best.p.penalties, p: best.prob });
+  }
+  return out;
+}
