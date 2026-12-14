@@ -1122,7 +1122,7 @@ async function runStep(
     }
     for (const w of st.watch ?? [])
       lines.push(
-        `• Joueur décisif à surveiller — ${w.name} (${w.team}, ${w.matchLabel}) : ${w.goals} buts cette saison${w.penalties ? ` dont ${w.penalties} sur penalty` : ""}, environ ${Math.round(w.p * 100)} % de chances de marquer selon nos calculs. Pas encore de cote buteur chez les bookmakers (elle sort en général 1 à 2 jours avant le match) : relancez l'analyse la veille pour la comparer.`,
+        `• Joueur décisif à surveiller — ${w.name} (${w.team}, ${w.matchLabel}) : ${w.goals} buts cette saison${w.penalties ? ` dont ${w.penalties} sur penalty` : ""}, environ ${Math.round(w.p * 100)} % de chances de marquer selon nos calculs. Pas de cote buteur disponible pour l'instant (elle sort en général 1 à 2 jours avant le match, et certains championnats n'en ont pas chez nos bookmakers) : relancez l'analyse la veille pour la comparer.`,
       );
     if (st.ruleTurns)
       lines.push(
