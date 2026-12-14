@@ -56,7 +56,7 @@ export function FeaturedHero({ m }: { m: FeaturedMatch | null }) {
         <Link href={`/matches/${encodeURIComponent(m.id)}`} className="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-2 hover:text-ink">
           Fiche du match
         </Link>
-        {!done && (
+        {m.status === "SCHEDULED" && (
           <Link href={`/lab?match=${encodeURIComponent(m.id)}`} className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-bg">
             Analyser
           </Link>

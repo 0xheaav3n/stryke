@@ -22,9 +22,11 @@ export function MatchAnalysisForm({ matches, initialMatch, disabledReason }: { m
   const [idea, setIdea] = useState("");
   const current = useMemo(() => matches.find((m) => m.id === matchId) ?? null, [matches, matchId]);
   if (!matches.length) return <p className="text-sm text-ink-2">Aucun match à venir avec des cotes dans les 48 prochaines heures.</p>;
+  const missed = !!initialMatch && !matches.some((m) => m.id === initialMatch);
   const field = "w-full rounded-xl border border-line-strong bg-surface-2 px-3 py-2.5 text-sm text-ink";
   return (
     <form action={action} className="space-y-3">
+      {missed && <p className="rounded-lg border border-warn/30 bg-warn/[0.06] px-3 py-2 text-xs text-warn">Ce match a déjà commencé ou n&apos;a pas de cote : il ne peut plus être analysé. Choisis-en un autre.</p>}
       <label className="block space-y-1">
         <span className="text-[11px] font-medium text-ink-2">Match</span>
         <select

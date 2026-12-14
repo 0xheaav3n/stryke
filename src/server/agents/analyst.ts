@@ -157,7 +157,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
 
     const engine = activeEngine().engine;
     const schema = analystSchemaFor(ordered.map((m) => m.ref), [...bets.values()].flat().map((c) => c.ref));
-    const rule = `\n\nRéponds pour les ${ordered.length} matchs, dans l'ordre (${ordered.map((m) => m.ref).join(", ")}) : un élément de « matchs » par match.`;
+    const rule = `${runState.kind === "match" ? "\n\nANALYSE D'UN SEUL MATCH : resume = ta conclusion sur ce match en une ou deux phrases (n'écris pas « rien à jouer aujourd'hui »)." : ""}\n\nRéponds pour les ${ordered.length} matchs, dans l'ordre (${ordered.map((m) => m.ref).join(", ")}) : un élément de « matchs » par match.`;
     let waited = false;
     const ask = async (extra: string): Promise<AnalystOutput> => {
       let lastError = "";
@@ -257,7 +257,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
         bets: bets.get(m.ref)!.map((b) => rb(b)!),
       };
     });
-    let resume = checked.resume;
+    let resume = runState.kind === "match" ? checked.resume.replace(/^rien à jouer aujourd'hui[ .:!,–-]*/i, "") : checked.resume;
     if (runState.kind === "daily" && !ticket.length) {
       resume = resume.replace(/^rien à jouer aujourd'hui[ .:!,–-]*/i, "").trim();
       // explication de secours, calculée par l'application : le pari jouable qui s'approche le plus du bon prix
