@@ -42,7 +42,17 @@ export async function GET(req: Request) {
       }),
     );
     const extended = Object.fromEntries((await db.oddsQuote.groupBy({ by: ["market"], where: { market: { in: ["Buteur", "Double chance", "Les deux équipes marquent"] } }, _count: true })).map((g) => [g.market, g._count]));
-    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0, scorers, extended };
+    // mise à jour automatique : avancement du calendrier, dernières cotes par compétition, crédits (aucune clé)
+    const rs = await db.appState.findUnique({ where: { key: "auto-refresh" } });
+    const r = rs ? (JSON.parse(rs.value) as { liveAt?: string; calendar?: { idx: number; steps: { kind: string; code?: string }[]; startedAt: string; completedAt: string | null } | null; oddsAt?: Record<string, string>; oddsRemaining?: number | null; lastError?: string | null }) : null;
+    const refresh = r && {
+      liveAt: r.liveAt,
+      calendar: r.calendar && { idx: r.calendar.idx, total: r.calendar.steps.length, next: r.calendar.steps[r.calendar.idx] ?? null, startedAt: r.calendar.startedAt, completedAt: r.calendar.completedAt },
+      oddsAt: r.oddsAt,
+      oddsRemaining: r.oddsRemaining,
+      lastError: r.lastError,
+    };
+    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0, scorers, extended, refresh };
   } catch (e) {
     database = { ok: false, error: e instanceof Error ? e.message.slice(0, 300) : String(e) };
   }
