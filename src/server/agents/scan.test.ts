@@ -44,6 +44,15 @@ describe("scanMatch", () => {
     expect(r.headline).toEqual({ value: "6", context: "Benfica", label: "victoires de suite" });
   });
 
+  it("met en avant le côté qui porte l'avis : Celta ne perd pas, car Espanyol gagne peu chez lui", () => {
+    const esp = [g("esp", "H", 0, 1), g("esp", "H", 1, 1), g("esp", "H", 2, 1), g("esp", "H", 1, 2), g("esp", "H", 0, 0), g("esp", "H", 2, 2), g("esp", "H", 0, 1)];
+    const cel = [g("cel", "A", 1, 1), g("cel", "A", 0, 1), g("cel", "A", 2, 2), g("cel", "A", 1, 0), g("cel", "A", 1, 2), g("cel", "A", 3, 1), g("cel", "A", 0, 2)];
+    const r = scanMatch({ matchId: "m", home: { id: "esp", name: "Espanyol" }, away: { id: "cel", name: "Celta" }, homeGames: esp, awayGames: cel, odds: [] })!;
+    expect(r.pick.label).toBe("Celta ne perd pas");
+    expect(r.headline).toEqual({ value: "1", context: "Espanyol à domicile", label: "victoire en 7 matchs" });
+    expect(r.lines.join(" ")).not.toContain("victoire à domicile");
+  });
+
   it("pas d'avis sans assez de matchs ou sans signal net", () => {
     const few = [g("a", "H", 1, 0), g("a", "H", 1, 0)];
     expect(scanMatch({ matchId: "m", home: { id: "a", name: "A" }, away: { id: "b", name: "B" }, homeGames: few, awayGames: few, odds: [] })).toBeNull();

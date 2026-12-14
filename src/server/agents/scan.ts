@@ -176,6 +176,8 @@ interface Candidate {
   /** fréquence observée de chaque côté (équipe qui reçoit à domicile, visiteur à l'extérieur) */
   rates: [number, number];
   headline: ScanStat;
+  /** chiffre fort vu du côté adverse, mis en avant quand c'est ce côté qui porte le plus l'avis ; `dup` : ligne qui le répète */
+  alt?: { stat: ScanStat; dup?: number };
   lines: string[];
   market: { market: string; selection: string } | null;
   pMarket: number | null;
@@ -209,6 +211,7 @@ export function scanMatch(i: ScanInput): ScanResult | null {
       p,
       rates: [h.w / h.n, a.l / a.n],
       headline: hs.wins >= 3 ? { value: String(hs.wins), context: H, label: "victoires de suite" } : { value: String(h.w), context: hHome, label: `victoires ${inH}` },
+      alt: { stat: { value: String(a.l), context: aAway, label: `défaite${a.l > 1 ? "s" : ""} ${inA}` } },
       lines: [`${hHome} · ${h.w} V, ${h.d} N, ${h.l} D`, `${H} · ${h.gf} marqués, ${h.ga} encaissés à domicile`, `${A} · ${plural(a.w, "victoire")} ${inA}`],
       market: { market: "1X2", selection: "1" },
       pMarket: m?.p1 ?? null,
@@ -224,6 +227,7 @@ export function scanMatch(i: ScanInput): ScanResult | null {
       p,
       rates: [a.w / a.n, h.l / h.n],
       headline: as.wins >= 3 ? { value: String(as.wins), context: A, label: "victoires de suite" } : { value: String(a.w), context: aAway, label: `victoires ${inA}` },
+      alt: { stat: { value: String(h.l), context: hHome, label: `défaite${h.l > 1 ? "s" : ""} ${inH}` }, dup: 2 },
       lines: [`${aAway} · ${a.w} V, ${a.d} N, ${a.l} D`, `${A} · ${a.gf} marqués, ${a.ga} encaissés en déplacement`, `${H} · ${plural(h.l, "défaite")} à domicile ${inH}`],
       market: { market: "1X2", selection: "2" },
       pMarket: m?.p2 ?? null,
@@ -240,6 +244,7 @@ export function scanMatch(i: ScanInput): ScanResult | null {
       p,
       rates: [(h.w + h.d) / h.n, (a.d + a.l) / a.n],
       headline: { value: String(h.l), context: hHome, label: `défaite${h.l > 1 ? "s" : ""} ${inH}` },
+      alt: { stat: { value: String(a.w), context: aAway, label: `victoire${a.w > 1 ? "s" : ""} ${inA}` }, dup: 1 },
       lines: [`${hHome} · ${h.gf} marqués, ${h.ga} encaissés`, `${A} · ${plural(a.w, "victoire")} ${inA}`, `${A} · ${plural(a.gf, "but")} ${inA}`],
       market: { market: "Double chance", selection: "1X" },
       pMarket: m ? m.p1 + m.px : null,
@@ -256,6 +261,7 @@ export function scanMatch(i: ScanInput): ScanResult | null {
       p,
       rates: [(a.w + a.d) / a.n, (h.d + h.l) / h.n],
       headline: { value: String(a.l), context: aAway, label: `défaite${a.l > 1 ? "s" : ""} ${inA}` },
+      alt: { stat: { value: String(h.w), context: hHome, label: `victoire${h.w > 1 ? "s" : ""} ${inH}` }, dup: 1 },
       lines: [`${aAway} · ${a.w} V, ${a.d} N, ${a.l} D`, `${H} · ${plural(h.w, "victoire")} à domicile ${inH}`],
       market: { market: "Double chance", selection: "X2" },
       pMarket: m ? m.p2 + m.px : null,
@@ -350,10 +356,14 @@ export function scanMatch(i: ScanInput): ScanResult | null {
   const best = ranked[0]?.x;
   if (!best) return null;
   const q = best.market ? quote(i.odds, best.market.market, best.market.selection) : null;
+  // le chiffre fort vient du côté qui porte le plus l'avis
+  const flip = best.alt && best.rates[1] > best.rates[0];
+  const headline = flip ? best.alt!.stat : best.headline;
+  const lines = flip ? best.lines.filter((_, k) => k !== best.alt!.dup) : best.lines;
   return {
     matchId: i.matchId,
-    headline: best.headline,
-    lines: best.lines.slice(0, 3),
+    headline,
+    lines: lines.slice(0, 3),
     pick: { kind: best.kind, label: best.label, p: best.p, odds: q?.price ?? null, bookmaker: q?.bookmaker ?? null, pMarket: best.pMarket, contrarian: best.contrarian },
   };
 }
