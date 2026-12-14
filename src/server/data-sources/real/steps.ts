@@ -120,7 +120,10 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
         return { ok: true, matches: 0, cooldown: cooldownFrom(part.headers) };
       } catch (e) {
         if (e instanceof RateLimitError) throw e;
-        return { ok: true, matches: 0, note: `Buteurs ${step.code} indisponibles : ${e instanceof Error ? e.message : e}` };
+        const error = e instanceof Error ? e.message : String(e);
+        const value = JSON.stringify({ at: now.toISOString(), rows: [], error });
+        await db.appState.upsert({ where: { key: `scorers:${step.code}` }, create: { key: `scorers:${step.code}`, value }, update: { value } });
+        return { ok: true, matches: 0, note: `Buteurs ${step.code} indisponibles : ${error}` };
       }
     }
 

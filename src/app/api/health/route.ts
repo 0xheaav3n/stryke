@@ -29,7 +29,20 @@ export async function GET(req: Request) {
       db.agent.count(),
       db.$queryRawUnsafe<{ n: number }[]>(`SELECT COUNT(*) AS n FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`),
     ]);
-    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0 };
+    // données du Lab : listes de buteurs (nombre de joueurs ou erreur) et cotes des marchés étendus
+    const lists = await db.appState.findMany({ where: { key: { startsWith: "scorers:" } } });
+    const scorers = Object.fromEntries(
+      lists.map((l) => {
+        try {
+          const j = JSON.parse(l.value) as { rows?: unknown[]; error?: string };
+          return [l.key.slice(8), j.error ?? j.rows?.length ?? 0];
+        } catch {
+          return [l.key.slice(8), "illisible"];
+        }
+      }),
+    );
+    const extended = Object.fromEntries((await db.oddsQuote.groupBy({ by: ["market"], where: { market: { in: ["Buteur", "Double chance", "Les deux équipes marquent"] } }, _count: true })).map((g) => [g.market, g._count]));
+    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0, scorers, extended };
   } catch (e) {
     database = { ok: false, error: e instanceof Error ? e.message.slice(0, 300) : String(e) };
   }
