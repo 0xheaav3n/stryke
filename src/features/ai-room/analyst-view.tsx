@@ -53,6 +53,9 @@ export function AnalystView({
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Ticket className="size-4 text-accent" /> Le billet Betclic
         </h2>
+        <p className="-mt-1.5 text-[11px] leading-relaxed text-ink-3">
+          Notre fournisseur de cotes ne reçoit de Betclic que le résultat du match (victoire, nul) : les autres paris (buts, buteurs) ne peuvent pas encore être proposés à sa cote.
+        </p>
         {singles.length > 0 && <TicketOptions suggestions={singles} agents={agents} title={`Simples (${singles.length})`} hint="un pari par match" />}
         {combos.length > 0 && <TicketOptions suggestions={combos} agents={agents} title={`Combinés (${combos.length})`} hint="du plus sûr au plus osé" />}
         {!singles.length && !combos.length && (

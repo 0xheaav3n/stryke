@@ -53,7 +53,7 @@ export async function GET(req: Request) {
       lastError: r.lastError,
     };
     // analyste du Lab : cotes Betclic en base, et dernière réponse brute de l'IA (`?analyst=1`, pour diagnostic)
-    const betclic = await db.oddsQuote.count({ where: { betclic: { not: null } } });
+    const betclic = Object.fromEntries((await db.oddsQuote.groupBy({ by: ["market"], where: { betclic: { not: null } }, _count: true })).map((g) => [g.market, g._count]));
     const raw = new URL(req.url).searchParams.get("analyst") ? await db.appState.findUnique({ where: { key: "analyst-raw" } }) : null;
     const analyst = raw ? JSON.parse(raw.value) : undefined;
     database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0, scorers, extended, refresh, betclic, analyst };

@@ -15,7 +15,7 @@ export const MAX_ANALYST_MATCHES = 16;
 export const SINGLE_MIN_P = 0.5;
 export const SINGLE_MIN_EV = -0.08;
 /** Contrôle des combinés : chaque pari doit être solide, et l'ensemble garder une chance raisonnable. */
-export const COMBO_LEG_MIN_P = 0.55;
+export const COMBO_LEG_MIN_P = 0.5;
 export const COMBO_LEG_MIN_EV = -0.08;
 export const COMBO_MIN_P = 0.2;
 export const MAX_SINGLES = 6;
