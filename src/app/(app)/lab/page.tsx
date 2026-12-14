@@ -18,6 +18,7 @@ import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
 import { DebateChat } from "@/features/ai-room/debate-chat";
+import { ScanSection } from "@/features/ai-room/scan-section";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatDay, formatTime } from "@/lib/format";
 
@@ -49,9 +50,18 @@ export default function AiRoomPage() {
         <div className="mb-5">
                     <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            Quatre spécialistes discutent des matchs et donnent leur avis ; l&apos;application en tire 3 tickets. Rien n&apos;est joué sans vous.
+            Un avis par match tiré des chiffres, puis la discussion des spécialistes et 3 tickets. Rien n&apos;est joué sans vous.
           </p>
         </div>
+        <div className="mb-8">
+          <Suspense fallback={<Skeleton className="h-72" />}>
+            <ScanSection />
+          </Suspense>
+        </div>
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold tracking-tight">
+          <MessagesSquare className="size-5 text-accent" /> Pronostic des spécialistes
+        </h2>
+        <p className="mb-4 text-xs text-ink-3">Quatre spécialistes discutent du scan, des cotes et de l&apos;actualité, puis l&apos;application en tire 3 tickets.</p>
         <Suspense
           fallback={
             <div className="space-y-4">

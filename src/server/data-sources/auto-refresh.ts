@@ -63,6 +63,28 @@ interface RefreshState {
   af?: AfState;
   /** dernière récupération des marchés étendus, par match */
   extAt?: Record<string, string>;
+  /** rattrapage de la saison : plus ancienne date déjà récupérée (les matchs terminés ne changent plus) */
+  historyFrom?: string | null;
+}
+
+/** Début de la saison en cours (1er août), pour le rattrapage de l'historique. */
+export function seasonStart(now: Date) {
+  const y = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  return new Date(Date.UTC(y, 7, 1));
+}
+
+/**
+ * Prochain bloc de 10 jours à rattraper, en remontant du début de la fenêtre du calendrier jusqu'au début de saison :
+ * donne les séries « 7 derniers matchs à domicile / à l'extérieur » du Lab. Une seule fois : ~10 requêtes par saison.
+ */
+function nextHistoryChunk(st: RefreshState, now: Date): { from: string; to: string } | null {
+  const pastDays = realConfig().pastDays;
+  const top = st.historyFrom ? new Date(st.historyFrom) : new Date(now.getTime() - pastDays * 86400_000);
+  const start = seasonStart(now);
+  if (top <= start) return null;
+  const from = new Date(Math.max(start.getTime(), top.getTime() - 10 * 86400_000));
+  const to = new Date(top.getTime() - 86400_000);
+  return to < from ? null : { from: day(from), to: day(to) };
 }
 
 const AF_DAILY_MAX = Number(process.env.API_FOOTBALL_DAILY_MAX || 90);
@@ -188,6 +210,12 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
         if (st.calendar && !st.calendar.completedAt && st.calendar.idx < st.calendar.steps.length) {
           step = st.calendar.steps[st.calendar.idx]!;
           label = "calendar";
+        } else {
+          const h = nextHistoryChunk(st, now);
+          if (h) {
+            step = { kind: "matches", ...h };
+            label = "history";
+          }
         }
       }
       if (!step && af) {
@@ -242,6 +270,7 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
         }
         // erreur durable (réseau, source) : on réessaiera au prochain tick, sans bloquer les autres tâches
         if (label === "live") st.liveAt = now.toISOString();
+        else if (label === "history") st.historyFrom = (step as { from: string }).from; // bloc indisponible : on passe au suivant
         else if (label === "calendar") st.calendar!.idx++;
         else if (label === "odds") st.oddsAt[(step as { code: string }).code] = now.toISOString();
         continue;
@@ -252,6 +281,8 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
       if (label === "live") {
         st.liveAt = now.toISOString();
         await finishSync(db); // règle les sélections des matchs terminés
+      } else if (label === "history") {
+        st.historyFrom = (step as { from: string }).from;
       } else if (label === "calendar") {
         const cal = st.calendar!;
         cal.idx++;

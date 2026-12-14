@@ -3,6 +3,7 @@ import { followedMatchWhere } from "@/server/services/scope";
 import { db } from "@/server/db";
 import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
+import { scanMatch } from "./scan";
 import {
   VALUE_MIN_EV,
   buildCandidates,
@@ -245,6 +246,16 @@ async function loadTable(debateId: string, now: Date) {
 
   const brief: BriefMatch[] = [];
   const matchesIn: MatchIn[] = [];
+  const scans: string[] = [];
+  const history = async (teamId: string) =>
+    (
+      await db.match.findMany({
+        where: { source: "real", status: "FINISHED", kickoff: { lt: now }, homeScore: { not: null }, awayScore: { not: null }, OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
+        select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
+        orderBy: { kickoff: "desc" },
+        take: 20,
+      })
+    ).map((g) => ({ ...g, homeScore: g.homeScore!, awayScore: g.awayScore! }));
   for (const { ref, match: m } of links) {
     const [hs, as, league] = await Promise.all([
       db.standing.findUnique({
@@ -279,6 +290,20 @@ async function loadTable(debateId: string, now: Date) {
         ...playersOf(m.awayTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "away", as?.goalsFor ?? null),
       ],
     });
+    // scan : la tendance domicile / extérieur qui ressort, et l'avis statistique qui en découle
+    const sc = scanMatch({
+      matchId: m.id,
+      home: { id: m.homeTeamId, name: m.homeTeam.name },
+      away: { id: m.awayTeamId, name: m.awayTeam.name },
+      homeGames: await history(m.homeTeamId),
+      awayGames: await history(m.awayTeamId),
+      odds: m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice })),
+    });
+    scans.push(
+      sc
+        ? `  ${ref} ${label} : ${sc.headline.context}, ${sc.headline.value} ${sc.headline.label} ; ${sc.lines.join(" ; ")}. Avis statistique : ${sc.pick.label} (${Math.round(sc.pick.p * 100)} % selon les stats${sc.pick.pMarket !== null ? `, ${Math.round(sc.pick.pMarket * 100)} % selon les bookmakers` : ""}${sc.pick.contrarian ? ", à contre-courant des bookmakers" : ""}).`
+        : `  ${ref} ${label} : aucune tendance nette à domicile / à l'extérieur.`,
+    );
     brief.push({
       ref,
       competition: m.competition.name,
@@ -304,6 +329,7 @@ async function loadTable(debateId: string, now: Date) {
       buildBrief(brief, now, { withOdds: false }) +
       "\n" +
       candidateTable(matchesIn, candidates, now) +
+      `\nSCAN (7 derniers matchs à domicile de l'équipe qui reçoit, 7 derniers déplacements du visiteur) :\n${scans.join("\n")}` +
       (watch.length
         ? `\nJoueurs décisifs sans cote buteur publiée (information, pas un pari) : ${watch.map((w) => `${w.name} (${w.team}, ${w.matchLabel}) ${w.goals} buts, environ ${Math.round(w.p * 100)} % de marquer selon le modèle`).join(" ; ")}.`
         : ""),

@@ -17,6 +17,7 @@ const COMMON_RULES = `Règles communes (impératives) :
 - Les cotes et les probabilités (p_marché, p_modèle, p_retenue, EV) sont calculées par l'application : tu les cites, tu ne les modifies jamais et tu n'en inventes pas d'autres.
 - Aucun chiffre de ton invention : pas de variance, d'écart-type, de taux ou de pourcentage absent du dossier (l'application signale tout chiffre non vérifié).
 - Tu votes uniquement sur les candidats C# de la table, chacun dans ton domaine ; ton vote pèse sur le ticket final.
+- Le SCAN du dossier donne, pour chaque match, la tendance domicile / extérieur et un avis statistique : appuie-toi dessus en citant ses chiffres (« Monza a encaissé 20 buts en 7 déplacements »), dis si tu le confirmes ou ce qui le contredit (cote, actualité, classement).
 - Ne recopie jamais la raison ou la phrase d'un autre spécialiste : ta raison vient de TON domaine (chiffres, terrain, prix, risque…), même si tu votes comme lui.
 - « Joueurs décisifs sans cote buteur publiée » : information seulement, pas un candidat ; tu peux en parler, jamais voter dessus.
 - Réponds uniquement au format JSON demandé.`;
