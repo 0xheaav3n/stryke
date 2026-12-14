@@ -98,7 +98,13 @@ export async function writeSnapshot(db: PrismaClient, snap: ProviderSnapshot, me
           kept && prev && kept.status === prev.status && raw.status !== prev.status
             ? { ...raw, status: prev.status as typeof raw.status, homeScore: prev.homeScore, awayScore: prev.awayScore, live: prev.status === "LIVE" ? { ...(raw.live ?? {}), phase: prev.livePhase, minute: prev.minute, injuryTime: prev.injuryTime } : null }
             : kept
-              ? { ...raw, homeScore: kept.homeScore, awayScore: kept.awayScore }
+              ? {
+                  ...raw,
+                  homeScore: kept.homeScore,
+                  awayScore: kept.awayScore,
+                  // source sans minute de jeu (football-data.org) : la minute connue (ESPN) est conservée
+                  live: raw.status === "LIVE" && prev?.status === "LIVE" && raw.live && raw.live.minute == null ? { ...raw.live, minute: prev.minute, injuryTime: prev.injuryTime } : raw.live,
+                }
               : raw;
         return {
         id: id(m.ref),

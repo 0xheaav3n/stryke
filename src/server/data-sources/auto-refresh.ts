@@ -75,8 +75,8 @@ interface RefreshState {
   espnLiveOkAt?: string | null;
 }
 
-/** Direct ESPN : un passage toutes les 45 s tant qu'un match est en cours ou proche. */
-const ESPN_LIVE_MS = 45_000;
+/** Direct ESPN : un passage toutes les 30 s tant qu'un match est en cours ou proche. */
+const ESPN_LIVE_MS = 30_000;
 
 const ESPN_HOT_MS = 2 * 60_000;
 const ESPN_MONTH_MS = 3 * 3600_000;
@@ -527,7 +527,9 @@ export async function ensureMatchOdds(match: { competitionId: string; kickoff: D
 export async function dataFreshness() {
   const st = await getJson<RefreshState>(KEY);
   // âge honnête du direct : dernier passage réussi d'une source de scores (ESPN ou football-data.org)
-  const live = [st?.liveAt, st?.espnLiveOkAt].filter((x): x is string => !!x).sort().pop() ?? null;
+  // ESPN fait foi pour le direct dès qu'il répond ; football-data.org seulement s'il est muet depuis 10 min
+  const espnOk = st?.espnLiveOkAt && Date.now() - new Date(st.espnLiveOkAt).getTime() < 10 * 60_000;
+  const live = espnOk ? st!.espnLiveOkAt! : ([st?.liveAt, st?.espnLiveOkAt].filter((x): x is string => !!x).sort().pop() ?? null);
   return { liveAt: live, calendarAt: st?.calendar?.completedAt ?? null, error: st?.lastError ?? null };
 }
 
