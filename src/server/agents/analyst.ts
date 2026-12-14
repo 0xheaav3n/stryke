@@ -1,6 +1,5 @@
 import "server-only";
 import { db } from "@/server/db";
-import { legPick } from "@/features/bankroll/combo";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { refreshOddsForAnalysis } from "@/server/data-sources/auto-refresh";
 import { attachNewsToDebate } from "@/server/news/agent-news";
@@ -8,6 +7,7 @@ import { getMatchKeyFacts } from "@/server/services/match-facts";
 import { activeEngine } from "./engines";
 import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/errors";
 import { kellyStake, type Candidate } from "./quant-engine";
+import { plainPick } from "./plain";
 import { currentCapital, loadTable } from "./orchestrator";
 import { ANALYST_PREFIX, type AnalystReport, type ReportMatch } from "./analyst-report";
 import { AnalystOutput, analystSchemaFor, checkAnalysis, comboTier, singleRefusal } from "./analyst-core";
@@ -73,7 +73,7 @@ function dossier(report: Omit<ReportMatch, "avis" | "confiance" | "raisons" | "r
       out.push("Candidats Betclic :");
       for (const c of mine)
         out.push(
-          `  ${c.ref} ${legPick(c.matchLabel, c.market, c.selection)} · cote ${fmt(c.odds)} · chance ${pct(c.pFinal)} (bookmakers ${pct(c.pMarket)}${c.pModel !== null ? `, modèle ${pct(c.pModel)}` : ""}) · rentabilité ${signedPct(c.ev)}`,
+          `  ${c.ref} ${plainPick(c)} · cote ${fmt(c.odds)} · chance ${pct(c.pFinal)} (bookmakers ${pct(c.pMarket)}${c.pModel !== null ? `, modèle ${pct(c.pModel)}` : ""}) · rentabilité ${signedPct(c.ev)}`,
         );
     }
   }
@@ -203,7 +203,7 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
           confiance: m?.confiance ?? "faible",
           raisons: m?.raisons ?? [],
           risque: m?.risque ?? "",
-          pick: c ? { ref: c.ref, label: legPick(c.matchLabel, c.market, c.selection), market: c.market, selection: c.selection, odds: c.odds, p: c.pFinal, ev: c.ev, ok: !singleRefusal(c) } : null,
+          pick: c ? { ref: c.ref, label: plainPick(c), market: c.market, selection: c.selection, odds: c.odds, p: c.pFinal, ev: c.ev, ok: !singleRefusal(c) } : null,
         };
       }),
     };

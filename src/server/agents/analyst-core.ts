@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Candidate } from "./quant-engine";
-import { legPick } from "@/features/bankroll/combo";
+import { plainPick } from "./plain";
 
 /**
  * L'analyste du Lab : un seul appel au modèle de langage pour tous les matchs du jour.
@@ -135,7 +135,7 @@ export function checkAnalysis(out: AnalystOutput, candidates: Candidate[], match
     t
       .replace(/\s*\((C\d+|M\d+)\)/g, "")
       .replace(/\b(M\d+)\b/g, (_, r: string) => matchLabels[r] ?? "ce match")
-      .replace(/\b(C\d+)\b/g, (_, r: string) => (byRef.get(r) ? legPick(byRef.get(r)!.matchLabel, byRef.get(r)!.market, byRef.get(r)!.selection) : "ce pari"));
+      .replace(/\b(C\d+)\b/g, (_, r: string) => (byRef.get(r) ? plainPick(byRef.get(r)!) : "ce pari"));
   out = {
     ...out,
     resume: plain(out.resume),

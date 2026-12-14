@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Flame, Plus, Scale, ShieldCheck, Utensils, X } from "lucide-react";
+import { Check, Flame, Plus, Scale, ShieldCheck, Ticket, X } from "lucide-react";
 import { AgentAvatar } from "@/features/ai-room/agent-avatar";
 import { plainChance, plainPick, plainValue } from "@/server/agents/plain";
 import { tidy } from "@/features/ai-room/chat-text";
@@ -41,7 +41,7 @@ const RISK = {
   PRUDENT: { label: "Prudent", icon: ShieldCheck, cls: "border-pos/40 bg-pos/10 text-pos" },
   EQUILIBRE: { label: "Équilibré", icon: Scale, cls: "border-accent/40 bg-accent/10 text-accent" },
   AUDACIEUX: { label: "Audacieux", icon: Flame, cls: "border-warn/40 bg-warn/10 text-warn" },
-  CARTE: { label: "Simple", icon: Utensils, cls: "border-line-strong bg-surface-3 text-ink-2" },
+  CARTE: { label: "Simple", icon: Ticket, cls: "border-line-strong bg-surface-3 text-ink-2" },
 } as const;
 
 const pct = (p: number) => `${Math.round(p * 100)} %`;
