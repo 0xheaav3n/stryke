@@ -92,12 +92,17 @@ function Bubble({ m, agent }: { m: ChatMessage; agent: ChatAgent | undefined }) 
           {points.length > 0 && !chair && <p className="mt-1 text-[13px] leading-snug text-ink-2">{points[0]}</p>}
           {chair && points.length > 0 && (
             <ul className="mt-2 space-y-1.5">
-              {points.map((p, i) => (
+              {(open || points.length <= 1 ? points : []).map((p, i) => (
                 <li key={i} className="text-[13px] leading-snug text-ink-2">
                   {p}
                 </li>
               ))}
             </ul>
+          )}
+          {chair && points.length > 1 && (
+            <button onClick={() => setOpen(!open)} className="mt-1.5 text-[11px] text-ink-3 underline-offset-2 hover:text-ink hover:underline">
+              {open ? "Réduire" : "Voir le détail de la décision"}
+            </button>
           )}
           {votes.length > 0 && (
             <ul className="mt-2 space-y-1.5 border-t border-line/70 pt-2">

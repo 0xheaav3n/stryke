@@ -25,16 +25,16 @@ export function FicheCard({ f }: { f: ScanPost }) {
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface">
       <Link href={`/matches/${encodeURIComponent(f.matchId)}`} className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 flex-1 basis-0 items-center gap-1.5">
           <TeamCrest src={f.home.crest} short={f.home.shortName} name={f.home.name} />
-          <span className="truncate text-[13px] font-medium">{f.home.name}</span>
+          <span className="min-w-0 break-words text-[13px] font-medium leading-tight">{f.home.name}</span>
         </span>
         <span className="shrink-0 text-center text-[10px] leading-tight text-ink-3">
           <span className="data block text-ink-2">{time(f.kickoff)}</span>
           {f.competition}
         </span>
-        <span className="flex min-w-0 items-center justify-end gap-1.5">
-          <span className="truncate text-right text-[13px] font-medium">{f.away.name}</span>
+        <span className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-1.5">
+          <span className="min-w-0 break-words text-right text-[13px] font-medium leading-tight">{f.away.name}</span>
           <TeamCrest src={f.away.crest} short={f.away.shortName} name={f.away.name} />
         </span>
       </Link>
