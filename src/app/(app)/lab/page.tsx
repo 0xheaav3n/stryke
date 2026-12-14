@@ -1,11 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AlertTriangle, ChevronDown, History, Layers, MessagesSquare, Plus, Radio, Sparkles, Trophy, WifiOff } from "lucide-react";
+import { AlertTriangle, ChevronDown, History, Layers, MessagesSquare, Plus, Radio, Sparkles, Ticket, Trophy, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FadeIn } from "@/components/ui/fade-in";
 import { legPick } from "@/features/bankroll/combo";
 import { formatDateTime, formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -19,6 +18,8 @@ import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
 import { DebateChat } from "@/features/ai-room/debate-chat";
 import { ScanSection } from "@/features/ai-room/scan-section";
+import { AutoDaily } from "@/features/ai-room/auto-daily";
+import { dailyDebateId } from "@/server/agents/orchestrator";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatDay, formatTime } from "@/lib/format";
 
@@ -48,25 +49,15 @@ export default function AiRoomPage() {
       />
       <div className="relative">
         <div className="mb-5">
-                    <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
+          <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            Un avis par match tiré des chiffres, puis la discussion des spécialistes et 3 tickets. Rien n&apos;est joué sans vous.
+            Chaque jour, nos consultants publient une fiche par match, en discutent, puis vous proposent un billet : simples et combinés. Rien n&apos;est joué sans vous.
           </p>
         </div>
-        <div className="mb-8">
-          <Suspense fallback={<Skeleton className="h-72" />}>
-            <ScanSection />
-          </Suspense>
-        </div>
-        <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold tracking-tight">
-          <MessagesSquare className="size-5 text-accent" /> Pronostic des spécialistes
-        </h2>
-        <p className="mb-4 text-xs text-ink-3">Quatre spécialistes discutent du scan, des cotes et de l&apos;actualité, puis l&apos;application en tire 3 tickets.</p>
         <Suspense
           fallback={
             <div className="space-y-4">
-              <Skeleton className="h-20" />
-              <Skeleton className="h-40" />
+              <Skeleton className="h-28" />
               <Skeleton className="h-96" />
             </div>
           }
@@ -99,33 +90,28 @@ function verdictOf(d: Debate) {
 
 async function AiRoomContent() {
   await connection();
-  const [{ agents, debates, engine, record }, debatable] = await Promise.all([getAiRoom(), getDebatableMatches()]);
+  const [{ agents, debates, engine, record }, debatable, dailyId] = await Promise.all([getAiRoom(), getDebatableMatches(), dailyDebateId()]);
   const running = debates.find((d) => d.status === "RUNNING");
   const launchBlocked = !engine.ready
     ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
-    : running ? "Une analyse est en cours : elle s'affiche juste en dessous." : null;
+    : running ? "Une analyse est en cours : elle s'affiche juste au-dessus." : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
-  // le dernier pronostic abouti en avant ; les analyses ratées anciennes ne sont pas montrées
-  const done = debates.filter((d) => d.status === "CLOSED");
-  const latest = done[0];
+  // à l'affiche : la discussion en cours, sinon le pronostic du jour, sinon le dernier abouti
+  const daily = dailyId ? debates.find((d) => d.id === dailyId && d.status === "CLOSED") : undefined;
+  const featured = running ?? daily ?? debates.find((d) => d.status === "CLOSED");
+  const today = !!featured && (featured === running || featured === daily);
   const dayAgo = new Date(new Date().getTime() - 86400_000);
-  // relances sur les mêmes matchs : seule la plus récente reste visible, les autres sont comptées
+  // relances sur les mêmes matchs : seule la plus récente reste visible
   const key = (d: Debate) => matchNames(d).slice().sort().join("|");
-  const seen = new Map<string, number>([...(latest ? [[key(latest), 0] as const] : []), ...(running ? [[key(running), 0] as const] : [])]);
-  const history: { d: Debate; again: number }[] = [];
+  const seen = new Set<string>(featured ? [key(featured)] : []);
+  const history: Debate[] = [];
   for (const d of debates) {
-    if (d === latest || d === running) continue;
+    if (d === featured || d.status === "RUNNING") continue;
     if (d.status !== "CLOSED" && d.createdAt <= dayAgo) continue;
-    const k = key(d);
-    if (seen.has(k)) {
-      seen.set(k, seen.get(k)! + 1);
-      continue;
-    }
-    seen.set(k, 0);
-    history.push({ d, again: 0 });
+    if (seen.has(key(d))) continue;
+    seen.add(key(d));
+    history.push(d);
   }
-  for (const h of history) h.again = seen.get(key(h.d)) ?? 0;
-  const latestAgain = latest ? seen.get(key(latest)) ?? 0 : 0;
 
   return (
     <div className="space-y-6">
@@ -138,17 +124,63 @@ async function AiRoomContent() {
           </div>
         </div>
       )}
+      {engine.ready && !running && <AutoDaily />}
 
-      {/* 1. Lancer */}
-      <FadeIn>
-        <section className="rounded-2xl border border-accent/25 bg-surface p-4 sm:p-5">
-          <div className="mb-1 flex items-center gap-2">
-            <Sparkles className="size-4 text-accent" />
-            <h2 className="text-sm font-semibold">Nouveau pronostic</h2>
-          </div>
-          <p className="mb-3 text-xs leading-relaxed text-ink-3">Choisissez la période : les spécialistes discutent des matchs cotés et proposent 3 tickets, du plus sûr au plus osé.</p>
+      {featured ? (
+        <section>
+          <SectionTitle
+            icon={running ? <Radio className="size-4 text-neg" /> : <Trophy className="size-4 text-accent" />}
+            title={running ? "Discussion en direct" : today ? "Le pronostic du jour" : "Dernier pronostic"}
+            hint={matchDays(featured)}
+          />
+          {running ? (
+            <div className="space-y-3">
+              <MatchList d={running} />
+              <LiveDebate
+                debateId={running.id}
+                drive={isServerless()}
+                agents={chatAgents}
+                table
+                initial={{
+                  status: running.status,
+                  thinkingAgentId: running.thinkingAgentId,
+                  error: running.error,
+                  verdict: running.verdict,
+                  messages: running.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content })),
+                }}
+              />
+              <p className="text-[11px] text-ink-3">Le billet (simples et combinés) s&apos;affiche ici dès que le Chairman a conclu.</p>
+            </div>
+          ) : (
+            <AnalysisCard d={featured} agents={chatAgents} openChat />
+          )}
+        </section>
+      ) : (
+        <>
+          <Suspense fallback={<Skeleton className="h-72" />}>
+            <ScanSection />
+          </Suspense>
+          <EmptyState icon={<MessagesSquare className="size-4" />} title="Pas encore de discussion">
+            Le pronostic du jour se lance tout seul dès qu&apos;un match coté est au programme.
+          </EmptyState>
+        </>
+      )}
+
+      <div className="space-y-3">
+        <Suspense fallback={null}>
+          <ScanSection recordOnly />
+        </Suspense>
+        <LabRecord record={record} agents={chatAgents} />
+      </div>
+
+      <details className="group rounded-2xl border border-line bg-surface">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+          <Sparkles className="size-4 text-accent" /> Lancer une autre analyse
+          <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 border-t border-line p-4">
           <DailyLauncher disabledReason={launchBlocked} />
-          <details className="group mt-4 border-t border-line pt-3">
+          <details className="border-t border-line pt-3">
             <summary className="cursor-pointer list-none text-xs text-ink-2 hover:text-ink">Ou choisir les matchs moi-même ›</summary>
             <div className="mt-3">
               <NewDebateForm
@@ -164,51 +196,14 @@ async function AiRoomContent() {
               />
             </div>
           </details>
-        </section>
-      </FadeIn>
+        </div>
+      </details>
 
-      {/* 2. En direct */}
-      {running && (
-        <section>
-          <SectionTitle icon={<Radio className="size-4 text-neg" />} title="Discussion en cours" hint={matchDays(running)} />
-          <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
-            <MatchList d={running} />
-            <LiveDebate
-              debateId={running.id}
-              drive={isServerless()}
-              agents={chatAgents}
-              initial={{
-                status: running.status,
-                thinkingAgentId: running.thinkingAgentId,
-                error: running.error,
-                verdict: running.verdict,
-                messages: running.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content })),
-              }}
-            />
-          </div>
-        </section>
-      )}
-
-      {/* 3. Dernier pronostic */}
-      {latest ? (
-        <section>
-          <SectionTitle icon={<Trophy className="size-4 text-accent" />} title="Dernier pronostic" hint={`lancé ${formatDateTime(latest.createdAt)}${latestAgain ? ` · ${latestAgain} version${latestAgain > 1 ? "s" : ""} antérieure${latestAgain > 1 ? "s" : ""} masquée${latestAgain > 1 ? "s" : ""}` : ""}`} />
-          <AnalysisCard d={latest} agents={chatAgents} openChat />
-        </section>
-      ) : (
-        !running && (
-          <EmptyState icon={<MessagesSquare className="size-4" />} title="Aucun pronostic pour l'instant">
-            Lancez-en un ci-dessus : la discussion s&apos;affiche en direct.
-          </EmptyState>
-        )
-      )}
-
-      {/* 4. Historique */}
       {history.length > 0 && (
         <section>
-          <SectionTitle icon={<History className="size-4 text-ink-3" />} title="Analyses précédentes" />
+          <SectionTitle icon={<History className="size-4 text-ink-3" />} title="Pronostics précédents" />
           <ul className="space-y-2">
-            {history.map(({ d, again }) => {
+            {history.map((d) => {
               const v = verdictOf(d);
               return (
                 <li key={d.id}>
@@ -216,10 +211,12 @@ async function AiRoomContent() {
                     <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
                       <span className="size-2 shrink-0 rounded-full" style={{ background: v.tone }} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{matchNames(d).slice(0, 2).join(", ")}{matchNames(d).length > 2 ? ` +${matchNames(d).length - 2}` : ""}</span>
+                        <span className="block truncate text-sm font-medium">
+                          {matchNames(d).slice(0, 2).join(", ")}
+                          {matchNames(d).length > 2 ? ` +${matchNames(d).length - 2}` : ""}
+                        </span>
                         <span className="block text-[11px] text-ink-3">
-                          {matchDays(d)} · {v.label} · lancé {formatDateTime(d.createdAt)}
-                          {again > 0 && ` · ${again} analyse${again > 1 ? "s" : ""} plus ancienne${again > 1 ? "s" : ""} masquée${again > 1 ? "s" : ""}`}
+                          {matchDays(d)} · {v.label}
                         </span>
                       </span>
                       <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
@@ -234,8 +231,6 @@ async function AiRoomContent() {
           </ul>
         </section>
       )}
-
-      <LabRecord record={record} agents={chatAgents} />
     </div>
   );
 }
@@ -274,13 +269,23 @@ function MatchList({ d }: { d: Debate }) {
   );
 }
 
-/** Un pronostic : verdict en une phrase, les 3 tickets, puis la discussion qui y a mené. */
+/** Un pronostic : verdict en une phrase, la discussion des consultants (fiches puis réactions), puis le billet. */
 function AnalysisCard({ d, agents, openChat = false, bare = false }: { d: Debate; agents: Agents; openChat?: boolean; bare?: boolean }) {
   const v = verdictOf(d);
   const tickets = d.suggestions.filter((x) => x.risk && x.risk !== "CARTE");
-  const carte = d.suggestions.filter((x) => x.risk === "CARTE");
+  const combos = tickets.filter((x) => x.legs.length > 1);
+  // simples : les tickets à un seul pari puis la carte, sans doublon
+  const legKey = (x: Debate["suggestions"][number]) => x.legs.map((l) => `${l.matchLabel}|${l.market}|${l.selection}`).join("+");
+  const singleKeys = new Set<string>();
+  const singles = [...tickets.filter((x) => x.legs.length === 1), ...d.suggestions.filter((x) => x.risk === "CARTE")].filter((x) => {
+    const k = legKey(x);
+    if (singleKeys.has(k)) return false;
+    singleKeys.add(k);
+    return true;
+  });
   const legacy = d.suggestions.filter((x) => !x.risk && x.status !== "REJECTED" && x.status !== "DRAFT");
   const messages = d.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content }));
+  const fiches = messages.filter((m) => m.content.startsWith("[[scan]]")).length;
   return (
     <article className="space-y-3">
       <div className={cn(!bare && "rounded-2xl border border-line bg-surface p-4 sm:p-5")}>
@@ -308,23 +313,31 @@ function AnalysisCard({ d, agents, openChat = false, bare = false }: { d: Debate
         </div>
       )}
 
-      {tickets.length > 0 && <TicketOptions suggestions={tickets} agents={agents} />}
-      {carte.length > 0 && <TicketOptions suggestions={carte} agents={agents} title="Paris à la carte" hint="soutenus par les spécialistes" />}
-      {legacy.length > 0 && <LegacySuggestions suggestions={legacy} />}
-
       {messages.length > 0 && (
         <details open={openChat} className="group rounded-2xl border border-line bg-surface">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
             <MessagesSquare className="size-4 text-ink-3" />
-            La discussion
-            <span className="text-[11px] font-normal text-ink-3">{messages.length} messages</span>
+            La discussion des consultants
+            <span className="text-[11px] font-normal text-ink-3">{fiches ? `${fiches} fiche${fiches > 1 ? "s" : ""} · ` : ""}{messages.length - fiches} messages</span>
             <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" />
           </summary>
           <div className="border-t border-line px-3 py-4 sm:px-5">
-            <DebateChat agents={agents} messages={messages} />
+            <DebateChat agents={agents} messages={messages} table={openChat} />
           </div>
         </details>
       )}
+
+      {(singles.length > 0 || combos.length > 0) && (
+        <section className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Ticket className="size-4 text-accent" /> Le billet
+            <span className="text-[11px] font-normal text-ink-3">tiré de la discussion · rien n&apos;est joué sans vous</span>
+          </h3>
+          {singles.length > 0 && <TicketOptions suggestions={singles} agents={agents} title={`Simples (${singles.length})`} hint="un pari par match" />}
+          {combos.length > 0 && <TicketOptions suggestions={combos} agents={agents} title={`Combinés (${combos.length})`} hint="du plus sûr au plus osé" />}
+        </section>
+      )}
+      {legacy.length > 0 && <LegacySuggestions suggestions={legacy} />}
 
       <DebateNews used={d.newsUsed} />
     </article>

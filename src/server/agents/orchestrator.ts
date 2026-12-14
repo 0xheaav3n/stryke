@@ -3,7 +3,7 @@ import { followedMatchWhere } from "@/server/services/scope";
 import { db } from "@/server/db";
 import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
-import { scanMatch } from "./scan";
+import { SCAN_PREFIX, pickMarket, scanAuthor, scanMatch, type ScanPost } from "./scan";
 import {
   VALUE_MIN_EV,
   buildCandidates,
@@ -67,7 +67,7 @@ import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
 export const DEBATE_SAFETY_MAX_ROUNDS = Number(
   process.env.DEBATE_SAFETY_MAX_ROUNDS ?? 30,
 );
-export const MAX_DEBATE_MATCHES = 6;
+export const MAX_DEBATE_MATCHES = 8;
 const TRANSCRIPT_WINDOW = 16;
 
 const def = (id: AgentId) => AGENTS.find((a) => a.id === id)!;
@@ -246,7 +246,8 @@ async function loadTable(debateId: string, now: Date) {
 
   const brief: BriefMatch[] = [];
   const matchesIn: MatchIn[] = [];
-  const scans: string[] = [];
+  const scanPosts: ScanPost[] = [];
+  const scanRef = new Map<string, string>();
   const history = async (teamId: string) =>
     (
       await db.match.findMany({
@@ -299,11 +300,19 @@ async function loadTable(debateId: string, now: Date) {
       awayGames: await history(m.awayTeamId),
       odds: m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice })),
     });
-    scans.push(
-      sc
-        ? `  ${ref} ${label} : ${sc.headline.context}, ${sc.headline.value} ${sc.headline.label} ; ${sc.lines.join(" ; ")}. Avis statistique : ${sc.pick.label} (${Math.round(sc.pick.p * 100)} % selon les stats${sc.pick.pMarket !== null ? `, ${Math.round(sc.pick.pMarket * 100)} % selon les bookmakers` : ""}${sc.pick.contrarian ? ", à contre-courant des bookmakers" : ""}).`
-        : `  ${ref} ${label} : aucune tendance nette à domicile / à l'extérieur.`,
-    );
+    scanRef.set(m.id, `${ref} ${label}`);
+    if (sc)
+      scanPosts.push({
+        matchId: m.id,
+        competition: m.competition.name,
+        kickoff: m.kickoff.toISOString(),
+        home: { name: m.homeTeam.name, shortName: m.homeTeam.shortName, crest: m.homeTeam.crestUrl },
+        away: { name: m.awayTeam.name, shortName: m.awayTeam.shortName, crest: m.awayTeam.crestUrl },
+        headline: sc.headline,
+        lines: sc.lines,
+        pick: sc.pick,
+        candidate: null,
+      });
     brief.push({
       ref,
       competition: m.competition.name,
@@ -321,15 +330,26 @@ async function loadTable(debateId: string, now: Date) {
     });
   }
   const candidates = buildCandidates(matchesIn, now);
+  for (const p of scanPosts) {
+    const mk = pickMarket(p.pick.kind);
+    p.candidate = (mk && candidates.find((c) => c.matchId === p.matchId && c.market === mk.market && c.selection === mk.selection)?.ref) ?? null;
+  }
+  const scans = [...scanRef.entries()].map(([id, name]) => {
+    const p = scanPosts.find((x) => x.matchId === id);
+    return p
+      ? `  ${name} : ${p.headline.context}, ${p.headline.value} ${p.headline.label} ; ${p.lines.join(" ; ")}. Avis du consultant : ${p.pick.label} (${Math.round(p.pick.p * 100)} % selon les stats${p.pick.pMarket !== null ? `, ${Math.round(p.pick.pMarket * 100)} % selon les bookmakers` : ""}${p.pick.contrarian ? ", à contre-courant des bookmakers" : ""})${p.candidate ? ` = candidat ${p.candidate}` : " (pari non coté chez nos bookmakers)"}.`
+      : `  ${name} : aucune tendance nette à domicile / à l'extérieur, pas d'avis.`;
+  });
   const watch = decisivePlayers(matchesIn, candidates);
   return {
     candidates,
     watch,
+    scanPosts,
     brief:
       buildBrief(brief, now, { withOdds: false }) +
       "\n" +
       candidateTable(matchesIn, candidates, now) +
-      `\nSCAN (7 derniers matchs à domicile de l'équipe qui reçoit, 7 derniers déplacements du visiteur) :\n${scans.join("\n")}` +
+      `\nANALYSES DES CONSULTANTS (fiches postées en début de discussion ; 7 derniers matchs à domicile de l'équipe qui reçoit, 7 derniers déplacements du visiteur) :\n${scans.join("\n")}` +
       (watch.length
         ? `\nJoueurs décisifs sans cote buteur publiée (information, pas un pari) : ${watch.map((w) => `${w.name} (${w.team}, ${w.matchLabel}) ${w.goals} buts, environ ${Math.round(w.p * 100)} % de marquer selon le modèle`).join(" ; ")}.`
         : ""),
@@ -436,7 +456,6 @@ export async function startDailyAnalysis(
         : scope === "week"
           ? { start: soon, end: new Date(now.getTime() + 7 * 86400_000) }
           : { start: soon, end: parisDayBounds(now, 0).end };
-  // au plus 2 matchs par jour : l'analyse couvre toute la période choisie, pas seulement les premiers matchs
   const pick = async (from: Date, to: Date) => {
     const rows = await db.match.findMany({
       where: {
@@ -446,23 +465,39 @@ export async function startDailyAnalysis(
         odds: { some: {} },
       },
       orderBy: { kickoff: "asc" },
-      take: 200,
-      select: { id: true, kickoff: true },
+      take: 120,
+      include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } }, odds: true },
     });
-    const perDay = new Map<string, number>();
-    const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" });
-    const spread = rows.filter((m) => {
-      const n = perDay.get(day(m.kickoff)) ?? 0;
-      perDay.set(day(m.kickoff), n + 1);
-      return n < 2;
+    if (rows.length <= MAX_DEBATE_MATCHES) return rows;
+    // trop de matchs pour une discussion : on garde ceux dont les chiffres dégagent la tendance la plus nette
+    const teamIds = [...new Set(rows.flatMap((m) => [m.homeTeamId, m.awayTeamId]))];
+    const past = await db.match.findMany({
+      where: { source: "real", status: "FINISHED", homeScore: { not: null }, awayScore: { not: null }, kickoff: { lt: now, gte: new Date(now.getTime() - 200 * 86400_000) }, OR: [{ homeTeamId: { in: teamIds } }, { awayTeamId: { in: teamIds } }] },
+      select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
+      orderBy: { kickoff: "desc" },
     });
-    // complété avec les suivants si la période compte peu de jours
-    return [...spread, ...rows.filter((m) => !spread.includes(m))].slice(0, MAX_DEBATE_MATCHES);
+    const games = (id: string) => past.filter((g) => g.homeTeamId === id || g.awayTeamId === id).slice(0, 20).map((g) => ({ ...g, homeScore: g.homeScore!, awayScore: g.awayScore! }));
+    const scored = rows.map((m) => {
+      const sc = scanMatch({
+        matchId: m.id,
+        home: { id: m.homeTeamId, name: m.homeTeam.name },
+        away: { id: m.awayTeamId, name: m.awayTeam.name },
+        homeGames: games(m.homeTeamId),
+        awayGames: games(m.awayTeamId),
+        odds: m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice })),
+      });
+      return { m, score: sc ? sc.pick.p : 0 };
+    });
+    return scored
+      .sort((a, b) => b.score - a.score || a.m.kickoff.getTime() - b.m.kickoff.getTime())
+      .slice(0, MAX_DEBATE_MATCHES)
+      .map((x) => x.m)
+      .sort((a, b) => a.kickoff.getTime() - b.kickoff.getTime());
   };
   let matches = await pick(start, end);
-  // soirée finie ou trêve : on prend les prochains matchs cotés (jusqu'à 7 jours) plutôt que de ne rien proposer
-  if (scope !== "tomorrow" && matches.length < 2)
-    matches = await pick(soon, new Date(now.getTime() + 7 * 86400_000));
+  // soirée finie : on passe aux matchs de demain plutôt que de ne rien proposer
+  if (scope === "today" && !matches.length) matches = await pick(parisDayBounds(now, 1).start, parisDayBounds(now, 1).end);
+  if (scope !== "tomorrow" && !matches.length) matches = await pick(soon, new Date(now.getTime() + 7 * 86400_000));
   if (!matches.length)
     return {
       ok: false,
@@ -470,6 +505,55 @@ export async function startDailyAnalysis(
         "Aucun match à venir avec des cotes publiées pour le moment.",
     };
   return startDebate(matches.map((m) => m.id));
+}
+
+const DAILY_KEY = "lab-daily";
+
+/**
+ * Pronostic du jour automatique : lancé une fois par jour (heure de Paris) à l'ouverture du Lab, sur tous les
+ * matchs du jour qui ont des cotes. Sans match coté, nouvel essai au plus toutes les heures.
+ */
+export async function ensureDailyAnalysis(): Promise<{ started: string | null; reason: string | null }> {
+  const now = new Date();
+  const day = parisDayBounds(now, 0).day;
+  const row = await db.appState.findUnique({ where: { key: DAILY_KEY } });
+  let cur: { day: string; debateId: string | null; triedAt: string } | null = null;
+  try {
+    cur = row ? JSON.parse(row.value) : null;
+  } catch {
+    cur = null;
+  }
+  if (cur?.day === day && (cur.debateId || now.getTime() - new Date(cur.triedAt).getTime() < 3600_000)) return { started: null, reason: null };
+  if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { started: null, reason: "Une analyse est déjà en cours." };
+  const status = await activeEngineStatus();
+  if (!status.ready) return { started: null, reason: status.detail };
+  // verrou : une seule instance lance le pronostic du jour
+  const value = JSON.stringify({ day, debateId: null, triedAt: now.toISOString() });
+  if (row) {
+    const got = await db.appState.updateMany({ where: { key: DAILY_KEY, value: row.value }, data: { value } });
+    if (!got.count) return { started: null, reason: null };
+  } else {
+    try {
+      await db.appState.create({ data: { key: DAILY_KEY, value } });
+    } catch {
+      return { started: null, reason: null };
+    }
+  }
+  const res = await startDailyAnalysis("today");
+  if (!res.ok) return { started: null, reason: res.error };
+  await db.appState.update({ where: { key: DAILY_KEY }, data: { value: JSON.stringify({ day, debateId: res.id, triedAt: now.toISOString() }) } });
+  return { started: res.id, reason: null };
+}
+
+/** Identifiant du pronostic du jour (heure de Paris), s'il a été lancé. */
+export async function dailyDebateId(): Promise<string | null> {
+  const row = await db.appState.findUnique({ where: { key: DAILY_KEY } });
+  try {
+    const v = row ? (JSON.parse(row.value) as { day: string; debateId: string | null }) : null;
+    return v?.day === parisDayBounds(new Date(), 0).day ? v.debateId : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function cancelDebate(id: string) {
@@ -560,6 +644,8 @@ interface DebateState {
   ruleTurns?: number;
   /** joueurs décisifs des matchs sans cote buteur publiée */
   watch?: DecisivePlayer[];
+  /** candidats C# qui correspondent aux avis des fiches des consultants */
+  fiches?: string[];
 }
 
 const fmt = (n: number) => n.toFixed(2).replace(".", ",");
@@ -596,8 +682,12 @@ async function citedSourcesNote(debateId: string, items: NewsRef[]) {
  * Déroulé : quatre spécialistes, chacun dans son domaine, débattent et votent sur la table des candidats ;
  * chacun voit les interventions précédentes et peut y répondre. Puis l'application construit le ticket et le Chairman conclut.
  */
+/** Rappel commun : la discussion part des fiches postées par les consultants. */
+const FICHES =
+  "Les fiches d'analyse des consultants (bloc ANALYSES DES CONSULTANTS) viennent d'être postées : commence par réagir à celles qui touchent ton domaine, en citant leurs chiffres (confirme, nuance ou conteste), et vote sur les candidats C# qui leur correspondent. ";
+
 function dailyPlan(): Task[] {
-  return [
+  return withFiches([
     {
       kind: "turn",
       agentId: "DATA_SCIENTIST",
@@ -635,7 +725,11 @@ function dailyPlan(): Task[] {
         "Ton domaine : remettre en question, preuves à l'appui. Pour chaque candidat soutenu jusqu'ici (surtout ceux du Quant), cherche dans le dossier le fait qui le fragilise : forme récente (résultats listés), classement, buts marqués ou encaissés, buteur qui dépend des penalties, joueur blessé ou incertain (actualité N#), écart modèle-marché important, cote ancienne, combiné qui cumule la marge. Puis choisis une action : REEVALUER si le scénario tient mais qu'un autre pari du MÊME match le couvre mieux (donne sa référence C# dans « alternative » : double chance au lieu d'une victoire, moins de buts, autre buteur…) ; ANNULER si un fait rend le pari injouable ; CONTRE si le doute est sérieux sans être décisif ; POUR si le pari résiste. Pour ANNULER et REEVALUER, « evidence » cite le fait exact du dossier (chiffre tel qu'il apparaît ou référence N#) : sans preuve vérifiable, l'application compte un simple CONTRE. Pas de contradiction gratuite : chaque objection repose sur une donnée. Obligatoire : au moins 2 objections étayées (REEVALUER, ANNULER, ou CONTRE avec un chiffre du dossier dans la raison) sur les paris les plus soutenus ; ne recopie jamais l'argument d'un autre spécialiste, et ne vote POUR qu'après avoir cherché la faille. Dès qu'un pari soutenu a, dans la table, une alternative plus sûre sur le même match (double chance, moins/plus de buts, autre buteur), propose au moins une REEVALUER vers elle, avec en preuve le chiffre du dossier qui justifie le changement (ex. « 3 nuls sur les 5 derniers », « 1,13 encaissé par match »).",
     },
     { kind: "ticket" },
-  ];
+  ]);
+}
+
+function withFiches(tasks: Task[]): Task[] {
+  return tasks.map((t) => (t.kind === "turn" ? { ...t, mission: FICHES + t.mission } : t));
 }
 
 /** Étape 0 : cotes rafraîchies si besoin, puis dossier (données, modèle, candidats, actualités, version précédente). */
@@ -652,7 +746,8 @@ async function initState(debateId: string): Promise<DebateState> {
     (await db.debateMatch.findMany({ where: { debateId }, select: { matchId: true } })).map((l) => l.matchId),
   ).catch(() => "");
   const now = new Date();
-  const { brief: factual, candidates, watch } = await loadTable(debateId, now);
+  const { brief: factual, candidates, watch, scanPosts } = await loadTable(debateId, now);
+  await postScans(debateId, scanPosts, candidates.length);
   const news = await attachNewsToDebate(
     debateId,
     (await db.debateMatch.findMany({ where: { debateId }, select: { ref: true, matchId: true } })),
@@ -689,9 +784,27 @@ async function initState(debateId: string): Promise<DebateState> {
     said: [],
     oddsNote: [odds, ext].filter(Boolean).join(" "),
     watch,
+    fiches: scanPosts.map((p) => p.candidate).filter((c): c is string => !!c),
     skippedTurns: 0,
     failStreak: 0,
   };
+}
+
+/**
+ * Ouverture de la discussion : le Chairman annonce le programme, puis chaque consultant poste ses fiches d'analyse
+ * (une par match où les chiffres dégagent une tendance). Rejouable sans doublon si la préparation est relancée.
+ */
+async function postScans(debateId: string, posts: ScanPost[], candidates: number) {
+  await db.debateMessage.deleteMany({ where: { debateId, round: 0 } });
+  const n = await db.debateMatch.count({ where: { debateId } });
+  const intro =
+    `Au programme : ${n} match${n > 1 ? "s" : ""}. ` +
+    (posts.length
+      ? `${posts.length} fiche${posts.length > 1 ? "s" : ""} d'analyse sur la table, chacun présente les siennes, puis on en discute pour faire le billet.`
+      : "Aucun match ne dégage de tendance assez nette pour une fiche : on part des cotes et de l'actualité.") +
+    (candidates ? "" : " Pas encore de cotes publiées : on ne pourra rien proposer au bulletin.");
+  await db.debateMessage.create({ data: { debateId, agentId: "CHAIRMAN", round: 0, stance: "MODERATION", content: intro } });
+  for (const p of posts) await db.debateMessage.create({ data: { debateId, agentId: scanAuthor(p.pick), round: 0, stance: "SCAN", content: SCAN_PREFIX + JSON.stringify(p) } });
 }
 
 /* ------------------------------------------------------------------ avancement pas à pas */
@@ -1089,16 +1202,18 @@ async function runStep(
     const used = new Set(options.flatMap((o) => o.legs.map((l) => l.ref)));
     const family = (c: Candidate) => (c.market.startsWith("Plus/Moins") ? "buts" : c.market);
     const taken = new Set<string>();
+    // d'abord les avis des fiches que la discussion n'a pas rejetés, puis les autres paris soutenus
+    const fiche = new Set(st.fiches ?? []);
     const picks = st.candidates
-      .filter((c) => !used.has(c.ref) && !support.get(c.ref)?.veto && (support.get(c.ref)?.score ?? 0) >= 1 && c.odds >= 1.3)
-      .sort((a, b) => (support.get(b.ref)!.score - support.get(a.ref)!.score) || b.ev - a.ev)
+      .filter((c) => !used.has(c.ref) && !support.get(c.ref)?.veto && (support.get(c.ref)?.score ?? 0) >= (fiche.has(c.ref) ? 0 : 1) && c.odds >= 1.2)
+      .sort((a, b) => Number(fiche.has(b.ref)) - Number(fiche.has(a.ref)) || (support.get(b.ref)?.score ?? 0) - (support.get(a.ref)?.score ?? 0) || b.ev - a.ev)
       .filter((c) => {
         const k = `${c.matchId}|${family(c)}`;
         if (taken.has(k)) return false;
         taken.add(k);
         return true;
       })
-      .slice(0, 5);
+      .slice(0, 8);
     // joueur décisif : le buteur le plus probable selon les données de la saison, s'il n'a pas été écarté
     if (!picks.some((c) => c.market === "Buteur")) {
       const star = st.candidates
@@ -1118,7 +1233,7 @@ async function runStep(
           market: c.market,
           selection: c.selection,
           odds: c.odds,
-          rationale: clip(`À la carte — ${pourNames.length ? `Soutenu par ${pourNames.join(", ")}` : "Joueur décisif proposé par l'application (buteur le plus probable selon la saison)"}${sup.contre.length ? `, réserves de ${sup.contre.map((a) => def(a as AgentId).name).join(", ")}` : ""}.${c.info ? ` ${c.info.charAt(0).toUpperCase()}${c.info.slice(1)}.` : ""}${c.bookmaker.endsWith("(UK)") ? " Cote d'un bookmaker britannique : à vérifier chez un opérateur français." : ""}`, 600),
+          rationale: clip(`${fiche.has(c.ref) ? "Avis de la fiche d'analyse" : "Pari simple"} — ${pourNames.length ? `Soutenu par ${pourNames.join(", ")}` : fiche.has(c.ref) ? "Tiré des chiffres domicile / extérieur" : "Joueur décisif proposé par l'application (buteur le plus probable selon la saison)"}${sup.contre.length ? `, réserves de ${sup.contre.map((a) => def(a as AgentId).name).join(", ")}` : ""}.${c.info ? ` ${c.info.charAt(0).toUpperCase()}${c.info.slice(1)}.` : ""}${c.bookmaker.endsWith("(UK)") ? " Cote d'un bookmaker britannique : à vérifier chez un opérateur français." : ""}`, 600),
           confidence: c.pFinal,
           status: "PROPOSED",
           risk: "CARTE",

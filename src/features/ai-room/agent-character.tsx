@@ -292,6 +292,7 @@ export const AgentCharacter = memo(function AgentCharacter({
   lookAt,
   blinkDelay,
   reduceMotion,
+  face = false,
 }: {
   id: string;
   accent: string;
@@ -301,11 +302,13 @@ export const AgentCharacter = memo(function AgentCharacter({
   lookAt: number;
   blinkDelay: number;
   reduceMotion: boolean;
+  /** portrait : cadré sur le visage (avatar des messages) */
+  face?: boolean;
 }) {
   const look = LOOKS[id] ?? LOOKS.CHAIRMAN;
   const lit = speaking || addressed;
   return (
-    <svg viewBox="0 0 140 160" className="block h-auto w-full overflow-visible" style={{ ["--blink-delay" as string]: `${blinkDelay}s` }} aria-hidden>
+    <svg viewBox={face ? "28 26 84 84" : "0 0 140 160"} className={face ? "block size-full" : "block h-auto w-full overflow-visible"} style={{ ["--blink-delay" as string]: `${blinkDelay}s` }} aria-hidden>
       {/* fauteuil */}
       <rect x="22" y="30" width="96" height="134" rx="26" fill="#15171b" />
       <rect

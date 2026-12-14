@@ -386,3 +386,48 @@ export function settlePick(kind: PickKind, homeScore: number | null, awayScore: 
   };
   return ok[kind] ? "WON" : "LOST";
 }
+
+/** Fiche d'analyse postée dans la discussion du Lab par un consultant (message `SCAN_PREFIX` + JSON). */
+export const SCAN_PREFIX = "[[scan]]";
+export interface ScanPost {
+  matchId: string;
+  competition: string;
+  kickoff: string;
+  home: { name: string; shortName: string; crest: string | null };
+  away: { name: string; shortName: string; crest: string | null };
+  headline: ScanStat;
+  lines: string[];
+  pick: ScanPick;
+  /** référence du pari correspondant dans la table des candidats (C#), s'il est coté */
+  candidate: string | null;
+}
+
+/** Pari de la table des candidats qui correspond à l'avis (même match), s'il existe. */
+export function pickMarket(kind: PickKind): { market: string; selection: string } | null {
+  switch (kind) {
+    case "HOME_WIN":
+      return { market: "1X2", selection: "1" };
+    case "AWAY_WIN":
+      return { market: "1X2", selection: "2" };
+    case "HOME_NOT_LOSE":
+      return { market: "Double chance", selection: "1X" };
+    case "AWAY_NOT_LOSE":
+      return { market: "Double chance", selection: "X2" };
+    case "BTTS":
+      return { market: "Les deux équipes marquent", selection: "Oui" };
+    case "OVER_2_5":
+      return { market: "Plus/Moins 2,5", selection: "Plus de 2,5" };
+    case "UNDER_2_5":
+      return { market: "Plus/Moins 2,5", selection: "Moins de 2,5" };
+    default:
+      return null;
+  }
+}
+
+/** Consultant qui présente la fiche : le Contrarian pour un avis à contre-courant, le Quant quand la cote paie plus que nos chiffres, le Data Scientist pour les buts, le Scout pour le résultat. */
+export function scanAuthor(p: ScanPick): "CONTRARIAN" | "QUANT" | "DATA_SCIENTIST" | "SCOUT" {
+  if (p.contrarian) return "CONTRARIAN";
+  if (p.pMarket !== null && p.odds !== null && p.p - p.pMarket >= 0.05) return "QUANT";
+  if (p.kind === "OVER_2_5" || p.kind === "UNDER_2_5" || p.kind === "BTTS" || p.kind === "HOME_2PLUS" || p.kind === "AWAY_2PLUS") return "DATA_SCIENTIST";
+  return "SCOUT";
+}

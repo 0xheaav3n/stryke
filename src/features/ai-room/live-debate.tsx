@@ -20,7 +20,7 @@ interface LiveState {
  * `drive` (hébergement en ligne) : la page fait aussi avancer le débat, une intervention par requête,
  * et patiente quand le quota par minute du fournisseur d'IA est atteint.
  */
-export function LiveDebate({ debateId, initial, drive = false, agents }: { debateId: string; initial: LiveState; drive?: boolean; agents: ChatAgent[] }) {
+export function LiveDebate({ debateId, initial, drive = false, agents, table = false }: { debateId: string; initial: LiveState; drive?: boolean; agents: ChatAgent[]; table?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<LiveState>(initial);
   const [pause, setPause] = useState<string | null>(null);
@@ -91,7 +91,7 @@ export function LiveDebate({ debateId, initial, drive = false, agents }: { debat
 
   return (
     <div className="space-y-4">
-      <DebateChat agents={agents} messages={state.messages} thinkingAgentId={running ? state.thinkingAgentId : null} />
+      <DebateChat agents={agents} messages={state.messages} thinkingAgentId={running ? state.thinkingAgentId : null} table={table} />
       {running && (
         <form action={cancelDebateAction} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2">
           <p className="text-[11px] leading-snug text-ink-3">

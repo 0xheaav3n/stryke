@@ -3,7 +3,7 @@
 import { requireAuth } from "@/server/auth/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { cancelDebate, startDailyAnalysis, startDebate, MAX_DEBATE_MATCHES, type DailyScope } from "@/server/agents/orchestrator";
+import { cancelDebate, ensureDailyAnalysis, startDailyAnalysis, startDebate, MAX_DEBATE_MATCHES, type DailyScope } from "@/server/agents/orchestrator";
 
 export interface StartDebateState {
   ok: boolean;
@@ -40,4 +40,12 @@ export async function startDailyAction(_: StartDebateState, form: FormData): Pro
   if (!res.ok) return { ok: false, message: res.error };
   revalidatePath("/", "layout");
   return { ok: true, message: "Analyse lancée.", debateId: res.id };
+}
+
+/** Ouverture du Lab : lance le pronostic du jour s'il ne l'a pas encore été (une fois par jour). */
+export async function ensureDailyAction(): Promise<{ started: boolean; reason: string | null }> {
+  await requireAuth();
+  const r = await ensureDailyAnalysis();
+  if (r.started) revalidatePath("/lab");
+  return { started: !!r.started, reason: r.reason };
 }

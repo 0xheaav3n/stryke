@@ -11,10 +11,39 @@ import { getScan, type ScanCard } from "@/server/services/scan";
  * « Scan » : un avis par match, façon analyste. Pour chaque match des 36 prochaines heures, le chiffre qui ressort
  * (équipe qui reçoit sur ses matchs à domicile, visiteur sur ses déplacements), 2-3 stats qui l'appuient, puis l'avis.
  */
-export async function ScanSection() {
+export async function ScanSection({ recordOnly = false }: { recordOnly?: boolean }) {
   await connection();
   const { cards, scanned, record } = await getScan();
   const total = record.won + record.lost;
+  if (recordOnly) {
+    if (!total) return null;
+    return (
+      <section className="rounded-2xl border border-line bg-surface p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">Bilan des fiches</h2>
+            <p className="text-[11px] text-ink-3">l&apos;avis de chaque fiche, vérifié au coup de sifflet final</p>
+          </div>
+          <p className="text-right">
+            <span className="figure text-lg font-semibold text-pos">
+              {record.won}/{total}
+            </span>
+            <span className="block text-[10px] uppercase tracking-wide text-ink-3">avis validés</span>
+          </p>
+        </div>
+        {record.recent.length > 0 && (
+          <ul className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
+            {record.recent.map((r, i) => (
+              <li key={i} className={cn("flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]", r.won ? "border-pos/30 bg-pos/10 text-pos" : "border-neg/30 bg-neg/10 text-neg")} title={r.match}>
+                {r.won ? <Check className="size-3" /> : <X className="size-3" />}
+                {r.label}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
