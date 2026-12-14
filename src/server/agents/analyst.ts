@@ -10,7 +10,8 @@ import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/e
 import { kellyStake, type Candidate } from "./quant-engine";
 import { currentCapital, loadTable } from "./orchestrator";
 import { ANALYST_PREFIX, type AnalystReport, type ReportMatch } from "./analyst-report";
-import { AnalystOutput, analystJsonSchema, checkAnalysis, comboTier, singleRefusal } from "./analyst-core";
+import { AnalystOutput, analystSchemaFor, checkAnalysis, comboTier, singleRefusal } from "./analyst-core";
+import { lastServedModel } from "./engines/groq";
 
 /** Mode des analyses produites par l'analyste unique (les anciennes discussions gardent GROQ / OLLAMA). */
 export const ANALYST_MODE = "ANALYST";
@@ -148,6 +149,8 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
 
     // un seul appel ; réponse mal formée redemandée (2 fois au plus), quota bref attendu une fois
     const engine = activeEngine().engine;
+    const schema = analystSchemaFor(base.map((b) => b.ref), candidates.map((c) => c.ref));
+    const rule = `\n\nRéponds pour les ${base.length} matchs, dans l'ordre (${base.map((b) => b.ref).join(", ")}) : un élément de « matchs » par match.`;
     let parsed: AnalystOutput | null = null;
     let lastError = "";
     let waited = false;
@@ -156,14 +159,17 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
       try {
         const raw = await engine.completeJson({
           system: SYSTEM,
-          prompt: attempt ? `${prompt}\n\n(Ta réponse précédente était invalide : ${lastError}. Respecte exactement le format.)` : prompt,
-          schema: analystJsonSchema,
+          prompt: attempt ? `${prompt}${rule}\n\n(Ta réponse précédente était invalide : ${lastError}. Respecte exactement le format.)` : prompt + rule,
+          schema,
           temperature: attempt ? 0.2 : 0.4,
           attempt,
           maxTokens: 7000,
           timeoutMs: 60_000,
         });
         const r = AnalystOutput.safeParse(raw);
+        // diagnostic : dernière réponse brute et modèle qui l'a produite (lisibles dans /api/health)
+        const value = JSON.stringify({ at: new Date().toISOString(), debateId, model: lastServedModel(), promptChars: prompt.length, raw });
+        await db.appState.upsert({ where: { key: "analyst-raw" }, create: { key: "analyst-raw", value }, update: { value } }).catch(() => {});
         if (r.success && r.data.matchs.length) parsed = r.data;
         else lastError = r.success ? "aucun match analysé" : r.error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join(" ; ");
       } catch (e) {

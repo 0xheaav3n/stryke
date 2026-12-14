@@ -114,9 +114,11 @@ export const groqEngine: AgentEngine = {
         continue;
       }
       try {
-        return model.startsWith("gemini/")
+        const out = model.startsWith("gemini/")
           ? await geminiRequest(model.slice(7), { system, prompt, schema: strictSchema(schema), temperature, timeoutMs: timeoutMs ?? GEMINI_TIMEOUT_MS, maxTokens })
           : await request(model, { system, prompt, schema, temperature, maxTokens, timeoutMs });
+        served = model;
+        return out;
       } catch (e) {
         // modèle injoignable, trop lent ou en erreur : on passe au suivant (une réponse mal formée, elle, est redemandée)
         if (!(e instanceof EngineRateLimitError)) {
@@ -138,6 +140,10 @@ export const groqEngine: AgentEngine = {
     throw new EngineRateLimitError(secs, "Quota de l'IA gratuite atteint pour la minute sur tous les modèles.");
   },
 };
+
+let served: string | null = null;
+/** Modèle qui a produit la dernière réponse (diagnostic). */
+export const lastServedModel = () => served;
 
 /** Modèles momentanément indisponibles (quota), mémorisés par instance pour ne pas les solliciter en vain. */
 const blocked = new Map<string, { at: number; daily: boolean }>();

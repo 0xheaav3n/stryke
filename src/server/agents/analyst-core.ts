@@ -23,7 +23,20 @@ export const MAX_COMBOS = 3;
 import { CONFIDENCE } from "./analyst-report";
 export { CONFIDENCE };
 
-/** Schéma JSON demandé au modèle. */
+/**
+ * Schéma JSON demandé au modèle, avec les références du dossier en liste fermée : le modèle ne peut citer
+ * qu'un match M# ou un candidat C# existant (ou "" pour « rien à jouer »).
+ */
+export function analystSchemaFor(matchRefs: string[], candidateRefs: string[]) {
+  const s = JSON.parse(JSON.stringify(analystJsonSchema));
+  const cands = candidateRefs.length ? candidateRefs : ["C0"];
+  s.properties.matchs.items.properties.ref.enum = matchRefs;
+  s.properties.matchs.items.properties.pari.enum = ["", ...candidateRefs];
+  s.properties.simples.items.properties.pari.enum = cands;
+  s.properties.combines.items.properties.paris.items.enum = cands;
+  return s as object;
+}
+
 export const analystJsonSchema = {
   type: "object",
   properties: {

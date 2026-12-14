@@ -52,7 +52,11 @@ export async function GET(req: Request) {
       oddsRemaining: r.oddsRemaining,
       lastError: r.lastError,
     };
-    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0, scorers, extended, refresh };
+    // analyste du Lab : cotes Betclic en base, et dernière réponse brute de l'IA (`?analyst=1`, pour diagnostic)
+    const betclic = await db.oddsQuote.count({ where: { betclic: { not: null } } });
+    const raw = new URL(req.url).searchParams.get("analyst") ? await db.appState.findUnique({ where: { key: "analyst-raw" } }) : null;
+    const analyst = raw ? JSON.parse(raw.value) : undefined;
+    database = { ok: true, matches, odds, teams, agents, migrations: Number(migrations[0]?.n ?? 0), latencyMs: Date.now() - t0, scorers, extended, refresh, betclic, analyst };
   } catch (e) {
     database = { ok: false, error: e instanceof Error ? e.message.slice(0, 300) : String(e) };
   }
