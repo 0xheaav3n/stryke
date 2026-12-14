@@ -16,7 +16,7 @@ import type { DataSection, ReportBet } from "./analyst-report";
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
 const pct = (p: number) => `${Math.round(p * 100)} %`;
 const hm = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
-const MAX_BETS_PER_MATCH = 8;
+const MAX_BETS_PER_MATCH = 6;
 
 export function reportBet(c: Candidate, fetchedAt: Date | null): ReportBet {
   return {
@@ -40,7 +40,9 @@ export function reportBet(c: Candidate, fetchedAt: Date | null): ReportBet {
 /** Paris retenus pour le dossier d'un match : les jouables d'abord, puis les plus probables. */
 export function betsOfMatch(candidates: Candidate[], ref: string, keep: string[] = []) {
   const mine = candidates.filter((c) => c.matchRef === ref);
-  const sorted = mine.slice().sort((a, b) => Number(!!playRefusal(a)) - Number(!!playRefusal(b)) || b.pFinal - a.pFinal);
+  // jouables d'abord, puis les cotes françaises, puis les britanniques (information seulement)
+  const rank = (c: Candidate) => (!playRefusal(c) ? 0 : isFrenchBook(c.bookmaker) ? 1 : 2);
+  const sorted = mine.slice().sort((a, b) => rank(a) - rank(b) || b.pFinal - a.pFinal);
   const top = sorted.slice(0, MAX_BETS_PER_MATCH);
   for (const k of keep) {
     const c = mine.find((x) => x.ref === k);
@@ -144,25 +146,28 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
   const compos =
     match.lineups.length > 0
       ? [`Compositions officielles publiées : ${H} ${starters("HOME")} titulaires, ${A} ${starters("AWAY")} titulaires`]
-      : ["Compositions : non publiées (officielles environ 1 h avant le coup d'envoi)"];
-  compos.push("Absences : aucune source structurée, non vérifié (voir les actualités du dossier)");
+      : ["non publiées (officielles environ 1 h avant le coup d'envoi)"];
+  compos.push("absences non vérifiées (aucune source structurée ; voir les actualités)");
   data.push({ title: "Compositions et absences", lines: compos });
 
-  if (facts.length) data.push({ title: "Chiffres clés", lines: facts.slice(0, 6).map((f) => f.text) });
+  if (facts.length) data.push({ title: "Chiffres clés", lines: facts.slice(0, 5).map((f) => f.text) });
   if (m.model) data.push({ title: "Modèle de buts", lines: [`${H} ${n2(m.model.lambdaHome)} buts attendus, ${A} ${n2(m.model.lambdaAway)}`] });
 
   // paris évalués
   const fetched = (c: Candidate) => match.odds.find((o) => o.market === c.market && o.selection === c.selection)?.fetchedAt ?? null;
+  // texte compact pour l'analyste (le panneau données affiche le détail avec l'heure du relevé)
   const betLines = bets.map((c) => {
     const no = playRefusal(c);
-    const f = fetched(c);
-    return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)} (${c.bookmaker}${f ? `, relevée à ${hm(f)}` : ""}) · chance ${pct(c.pFinal)} (marché ${pct(c.pMarket)}, modèle ${c.pModel !== null ? pct(c.pModel) : "absent"}) · cote minimale ${n2(minOdds(c.pFinal))} · ${no ? `non jouable : ${no}` : "jouable"}`;
+    return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)}${isFrenchBook(c.bookmaker) ? "" : " (UK)"} · la cote paie ${pct(1 / c.odds)} · chance ${pct(c.pFinal)} (marché ${pct(c.pMarket)}, modèle ${c.pModel !== null ? pct(c.pModel) : "absent"}) · ${no ? `non jouable : ${no.replace(/^cote d'un bookmaker britannique : /, "")}` : "JOUABLE"}`;
   });
-  data.push({ title: "Cotes et probabilités", lines: betLines.length ? betLines.map((l) => l.replace(/^C\d+ /, "")) : ["Aucune cote exploitable pour ce match."] });
+  data.push({
+    title: "Cotes et probabilités",
+    lines: bets.length ? bets.map((c) => `${plainPick(c)} · ${n2(c.odds)} (${c.bookmaker}${fetched(c) ? `, relevée à ${hm(fetched(c)!)}` : ""})`) : ["Aucune cote exploitable pour ce match."],
+  });
 
   const text = [
     `[${m.ref}] ${m.label} · ${match.competition.name} · ${hm(match.kickoff)}${match.venue ? ` · ${match.venue}` : ""}`,
-    ...data.filter((d) => d.title !== "Cotes et probabilités").map((d) => `${d.title} : ${d.lines.join(" ; ")}`),
+    ...data.filter((d) => d.title !== "Cotes et probabilités" && d.title !== "xG").map((d) => `${d.title} : ${d.lines.join(" ; ")}`),
     ...(dataIssue ? [`ALERTE DONNÉES : ${dataIssue}. Aucun verdict JOUER possible sur ce match.`] : []),
     ...(idea ? [`IDÉE DE L'UTILISATEUR : ${idea}`] : []),
     betLines.length ? `Paris évalués :\n  ${betLines.join("\n  ")}` : "Paris évalués : aucun (pas de cote exploitable).",

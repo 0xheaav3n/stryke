@@ -67,7 +67,7 @@ describe("checkAnalysis", () => {
     const out = AnalystOutput.parse({
       resume: "Une seule bonne affaire (C1).",
       matchs: [
-        { ref: "M1", verdict: "JOUER", titre: "Jouer Lens", contexte: "Lens 3e avec 32 pts.", contradiction: "Brest résiste.", prix: "58 % contre une cote de 1,80.", pari: "C1", conclusion: "On joue M1." },
+        { ref: "M1", verdict: "JOUER", titre: "Jouer Lens", contexte: "Lens 3e avec 32 pts.", contradiction: "Brest prend des points, 32 pts pour Lens seulement.", prix: "58 % contre une cote de 1,80.", pari: "C1", conclusion: "On joue M1." },
         { ref: "M2", verdict: "JOUER", titre: "Jouer Nice", contexte: "Nice a gagné 8 matchs.", pari: "C3" },
       ],
     });
@@ -83,7 +83,8 @@ describe("checkAnalysis", () => {
   it("signale un match non analysé et un ATTENDRE sans information décisive", () => {
     const out = AnalystOutput.parse({ matchs: [{ ref: "M1", verdict: "ATTENDRE", titre: "Attendre" }] });
     const r = checkAnalysis(out, C, ["M1", "M2"], ctx);
-    expect(r.issues.map((i) => `${i.ref} ${i.problem}`)).toEqual(["M1 verdict ATTENDRE sans l'information qui décidera", "M2 match non analysé"]);
+    expect(r.issues.filter((i) => !i.soft).map((i) => `${i.ref} ${i.problem}`)).toEqual(["M1 verdict ATTENDRE sans l'information qui décidera", "M2 match non analysé"]);
     expect(ticketOf(r.matches, new Set())).toEqual([]);
+    expect(r.issues.some((i) => i.soft && /contradiction sans argument/.test(i.problem))).toBe(true);
   });
 });

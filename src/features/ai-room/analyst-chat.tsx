@@ -81,7 +81,7 @@ export function AnalystChat({
               {playCount ? `${playCount} pari${playCount > 1 ? "s" : ""} à jouer` : "Rien à jouer aujourd'hui"}
             </p>
           )}
-          {report.resume && <p className="text-sm leading-snug text-ink-2">{report.resume}</p>}
+          {report.resume && <p className="text-sm leading-snug text-ink-2">{daily ? report.resume.replace(/^rien à jouer aujourd'hui[ .:!,–-]*/i, "") : report.resume}</p>}
           {report.idea && <IdeaVerdict idea={report.idea} />}
         </div>
       </div>

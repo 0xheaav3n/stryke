@@ -12,6 +12,7 @@ import { AnalystOutput, STAKE_PCT, analystSchemaFor, checkAnalysis, playRefusal,
 import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
 import { lastServedModel } from "./engines/groq";
 import { legPick } from "@/features/bankroll/combo";
+import { plainPick } from "./plain";
 
 /** Mode des analyses produites par l'analyste (les anciennes discussions gardent GROQ / OLLAMA). */
 export const ANALYST_MODE = "ANALYST";
@@ -39,8 +40,11 @@ const SYSTEM = `Tu es l'analyste de Stryke. Règles absolues :
 
 Comment remplir la réponse, pour chaque match du dossier (champ ref = M#) :
 - verdict : JOUER, PASSER ou ATTENDRE. JOUER n'est possible que sur un pari marqué « jouable » dans le dossier (champ pari = son code C#). Le panneau données, la cote minimale et la mise sont ajoutés par l'application : ne les recopie pas.
-- titre : le verdict en quelques mots (ex. « Passer : le prix ne suit pas »), sans chiffre.
-- contexte, contradiction, prix : une phrase chacun, au plus deux chiffres, copiés EXACTEMENT tels qu'écrits dans la partie du dossier de CE match. Ne calcule rien (aucune différence, moyenne ni total de ta part) : un chiffre absent du dossier bloque la publication.
+- titre : le verdict en quelques mots, propre à CE match (nomme l'équipe ou le pari étudié), sans chiffre.
+- contexte (voix du Scout) : ce qui compte sur le terrain pour ce match (enjeu, forme, buts domicile/extérieur, calendrier, absences).
+- contradiction (voix du Contrarian) : le meilleur argument SPORTIF chiffré contre l'angle étudié (forme, buts, calendrier…), jamais une remarque sur la cote.
+- prix (voix du Quant) : la chance estimée de l'angle contre ce que la cote paie (« 58 % de chance, la cote en paie 55 % »).
+- Dans ces trois phrases : au plus deux chiffres chacune, copiés EXACTEMENT tels qu'écrits dans la partie du dossier de CE match. Ne calcule rien (aucune différence, moyenne ni total de ta part) : un chiffre absent du dossier bloque la publication.
 - pari : le code C# de l'angle étudié (même pour PASSER ou ATTENDRE), ou "" s'il n'y en a pas.
 - attente : pour ATTENDRE, l'information qui décidera (ex. compositions officielles) ; sinon "".
 - conclusion : une ligne, sans chiffre.
@@ -166,7 +170,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
             schema,
             temperature: attempt || extra ? 0.2 : 0.35,
             attempt,
-            maxTokens: 6000,
+            maxTokens: 3500,
             timeoutMs: 60_000,
           });
           const value = JSON.stringify({ at: new Date().toISOString(), debateId, model: lastServedModel(), promptChars: prompt.length, prompt, raw });
@@ -212,7 +216,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
       }
     }
     const blockedBy = new Map<string, string>();
-    for (const i of checked.issues) blockedBy.set(i.ref, blockedBy.has(i.ref) ? `${blockedBy.get(i.ref)} ; ${i.problem}` : i.problem);
+    for (const i of checked.issues.filter((x) => !x.soft)) blockedBy.set(i.ref, blockedBy.has(i.ref) ? `${blockedBy.get(i.ref)} ; ${i.problem}` : i.problem);
     ordered.forEach((m, k) => {
       const issue = built[k]!.dataIssue;
       if (issue && checked.matches.find((x) => x.ref === m.ref)?.verdict === "JOUER") blockedBy.set(m.ref, `données incohérentes : ${issue}`);
@@ -254,7 +258,18 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
       };
     });
     let resume = checked.resume;
-    if (runState.kind === "daily" && !ticket.length && !/^rien à jouer/i.test(resume)) resume = `Rien à jouer aujourd'hui. ${resume}`.trim();
+    if (runState.kind === "daily" && !ticket.length) {
+      resume = resume.replace(/^rien à jouer aujourd'hui[ .:!,–-]*/i, "").trim();
+      // explication de secours, calculée par l'application : le pari jouable qui s'approche le plus du bon prix
+      if (resume.split(/[.!?](\s|$)/).filter((x) => x && x.trim().length > 3).length < 2) {
+        const fr = [...bets.values()].flat().filter((c) => c.pModel !== null && !/\(UK\)\s*$/.test(c.bookmaker));
+        const best = fr.sort((a, b) => b.ev - a.ev)[0];
+        resume = best
+          ? `Aucun des paris évalués aux cotes françaises n'a une espérance positive après contrôle. Le plus proche : ${plainPick(best)} à ${best.odds.toFixed(2).replace(".", ",")}, ${Math.round(best.pFinal * 100)} % de chance pour ${Math.round(100 / best.odds)} % payés par la cote.`
+          : "Aucun pari n'a pu être évalué aux cotes françaises avec une probabilité du modèle. Mieux vaut attendre de nouvelles cotes.";
+      }
+      resume = `Rien à jouer aujourd'hui. ${resume}`;
+    }
     const notes: string[] = [];
     if (oddsNote) notes.push(oddsNote);
     if (blockedBy.size) notes.push(`Contrôle de cohérence : ${blockedBy.size} match${blockedBy.size > 1 ? "s" : ""} bloqué${blockedBy.size > 1 ? "s" : ""} après ${firstIssues === -1 ? "une seule tentative (quota)" : "deux tentatives"}.`);

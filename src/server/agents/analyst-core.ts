@@ -11,7 +11,7 @@ import { VERDICTS, type Verdict } from "./analyst-report";
  * Aucune cote ni probabilité ne vient du modèle de langage.
  */
 
-export const MAX_ANALYST_MATCHES = 12;
+export const MAX_ANALYST_MATCHES = 8;
 /** Écart maximal entre la probabilité du modèle et celle du marché : au-delà, les données sont suspectes. */
 export const MAX_MODEL_GAP = 0.12;
 /** Mise conseillée : 1 % du capital suivi. */
@@ -112,6 +112,8 @@ export interface CheckedMatch {
 export interface Issue {
   ref: string;
   problem: string;
+  /** défaut de rédaction : redemandé une fois, sans bloquer la publication */
+  soft?: boolean;
 }
 
 const refOf = (s: string, letter: "C" | "M") => new RegExp(`\\b${letter}\\d+\\b`, "i").exec(s)?.[0]?.toUpperCase() ?? null;
@@ -182,6 +184,8 @@ export function checkAnalysis(
       }
     }
     if (verdict === "ATTENDRE" && !texts.attente) issues.push({ ref, problem: "verdict ATTENDRE sans l'information qui décidera" });
+    if (!/\d/.test(texts.contradiction)) issues.push({ ref, problem: "contradiction sans argument chiffré tiré du dossier", soft: true });
+    if (matches.some((x) => x.titre && x.titre === texts.titre)) issues.push({ ref, problem: "titre identique à celui d'un autre match", soft: true });
     const written = Object.values(texts).join(" ");
     const extra = unknownNumbers(written, `${ctx.header}\n${ctx.sections[ref] ?? ""}`);
     if (extra.length) issues.push({ ref, problem: `chiffre${extra.length > 1 ? "s" : ""} absent${extra.length > 1 ? "s" : ""} du dossier : ${extra.slice(0, 4).join(", ")}` });
