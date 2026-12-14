@@ -111,14 +111,17 @@ function goalsFact(name: string, teamId: string, table: FactStanding[]): string 
 }
 
 function venueFact(name: string, teamId: string, season: FactResult[], side: "home" | "away"): string | null {
-  const rows = season.filter((r) => (side === "home" ? r.homeTeamId : r.awayTeamId) === teamId && r.homeScore != null && r.awayScore != null);
+  const rows = season
+    .filter((r) => (side === "home" ? r.homeTeamId : r.awayTeamId) === teamId && r.homeScore != null && r.awayScore != null)
+    .sort((a, b) => b.kickoff.getTime() - a.kickoff.getTime())
+    .slice(0, 6);
   if (rows.length < 3) return null;
   const s = rows.map((r) => score(r, teamId));
   const w = s.filter((x) => x.res === "V").length;
   const d = s.filter((x) => x.res === "N").length;
   const l = s.filter((x) => x.res === "D").length;
   const pts = (w * 3 + d) / rows.length;
-  return `${name} ${side === "home" ? "à domicile" : "à l'extérieur"} cette saison : ${w} V, ${d} N, ${l} D (${dec(pts)} point${pts >= 2 ? "s" : ""} par match).`;
+  return `${name} sur ses ${rows.length} derniers matchs ${side === "home" ? "à domicile" : "à l'extérieur"} : ${w} V, ${d} N, ${l} D (${dec(pts)} point${pts >= 2 ? "s" : ""} par match).`;
 }
 
 function scorerFact(name: string, list: FactInput["homeScorers"]): string | null {

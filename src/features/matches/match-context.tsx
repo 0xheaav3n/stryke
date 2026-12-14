@@ -1,6 +1,5 @@
 import { Card, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
-import { formatDay } from "@/lib/format";
 import type { getMatchContext } from "@/server/services/matches";
 import type { FactResult } from "@/server/services/key-facts";
 
@@ -105,7 +104,7 @@ export function MatchContext({ ctx, h2h, home, away, competition }: { ctx: Ctx; 
             <ul className="space-y-2">
               {h2h.map((m) => (
                 <li key={m.kickoff.toISOString()} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="shrink-0 text-ink-3">{formatDay(m.kickoff)}</span>
+                  <span className="shrink-0 text-ink-3">{m.kickoff.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" })}</span>
                   <span className="min-w-0 flex-1 truncate text-right">
                     {m.homeName} <span className="data font-semibold">{m.homeScore}–{m.awayScore}</span> {m.awayName}
                     {m.competition && <span className="block truncate text-[10px] text-ink-3">{m.competition}</span>}
