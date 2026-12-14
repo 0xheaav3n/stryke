@@ -52,7 +52,7 @@ export function AnalystRunner({ debateId, matches }: { debateId: string; matches
       <p className="mt-1 text-xs leading-relaxed text-ink-3">
         {error ??
           (seconds < 15
-            ? "Mise à jour des cotes Betclic et des chiffres de chaque équipe."
+            ? "Mise à jour des cotes des bookmakers agréés en France et du dossier de chaque match."
             : seconds < 60
               ? "Lecture du dossier et composition du billet."
               : "Encore quelques secondes : l'IA gratuite peut être lente quand elle est très demandée.")}

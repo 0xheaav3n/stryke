@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { AnalystOutput, checkAnalysis, comboTier } from "./analyst-core";
+import { AnalystOutput, checkAnalysis, minOdds, numbersIn, playRefusal, ticketOf, unknownNumbers } from "./analyst-core";
 import type { Candidate } from "./quant-engine";
 
 const cand = (ref: string, matchRef: string, pFinal: number, odds: number, extra: Partial<Candidate> = {}): Candidate => ({
   ref,
   matchRef,
   matchId: `id-${matchRef}`,
-  matchLabel: `Match ${matchRef}`,
+  matchLabel: `Lens – Brest`,
   competition: "Ligue 1",
   market: "1X2",
   selection: "1",
   odds,
-  bookmaker: "Betclic",
+  bookmaker: "Winamax",
   winamax: null,
   books: 5,
   pMarket: pFinal,
-  pModel: null,
+  pModel: pFinal,
   pFinal,
   ev: pFinal * odds - 1,
   value: false,
@@ -25,55 +25,65 @@ const cand = (ref: string, matchRef: string, pFinal: number, odds: number, extra
 });
 
 const C = [
-  cand("C1", "M1", 0.66, 1.45), // ev -4,3 %
-  cand("C2", "M1", 0.2, 4.2),
-  cand("C3", "M2", 0.58, 1.8), // ev +4,4 %
-  cand("C4", "M3", 0.35, 2.5), // trop peu probable
-  cand("C5", "M3", 0.7, 1.25), // ev -12,5 %
-  cand("C6", "M4", 0.6, 1.6),
+  cand("C1", "M1", 0.58, 1.8), // +4,4 % : jouable
+  cand("C2", "M1", 0.66, 1.45), // -4,3 % : prix insuffisant
+  cand("C3", "M2", 0.6, 1.9, { bookmaker: "William Hill (UK)" }),
+  cand("C4", "M2", 0.6, 1.9, { pModel: null }),
+  cand("C5", "M2", 0.6, 1.9, { pModel: 0.8, pMarket: 0.55 }),
 ];
-const refs = ["M1", "M2", "M3", "M4"];
+const ctx = {
+  labels: { M1: "Lens – Brest", M2: "Nice – Lyon" },
+  header: "DOSSIER",
+  sections: { M1: "[M1] Lens 3e, 32 pts ; cote 1,80 ; chance 58 %", M2: "[M2] Nice 7e, 25 pts" },
+};
+
+describe("playRefusal", () => {
+  it("n'accepte qu'un pari français, récent, avec modèle, écart borné et espérance positive", () => {
+    expect(playRefusal(C[0]!)).toBeNull();
+    expect(playRefusal(C[1]!)).toMatch(/prix insuffisant/);
+    expect(playRefusal(C[2]!)).toMatch(/non jouable en France/);
+    expect(playRefusal(C[3]!)).toMatch(/modèle/);
+    expect(playRefusal(C[4]!)).toMatch(/écart de 25 points/);
+    expect(playRefusal({ ...C[0]!, fresh: false })).toMatch(/ancienne/);
+  });
+  it("cote minimale = inverse de la probabilité, arrondie au-dessus", () => {
+    expect(minOdds(0.58)).toBe(1.73);
+    expect(minOdds(0.5)).toBe(2);
+  });
+});
+
+describe("chiffres du texte", () => {
+  it("normalise les nombres", () => {
+    expect(numbersIn("cote 1.80, 58 % et 1,8")).toEqual(["1,8", "58", "1,8"]);
+  });
+  it("repère les chiffres absents du dossier, tolère 0 à 3", () => {
+    expect(unknownNumbers("Lens 3e avec 32 points, 2 buts", "Lens 3e, 32 pts")).toEqual([]);
+    expect(unknownNumbers("Lens a gagné 7 de ses 9 matchs", "Lens 3e, 32 pts")).toEqual(["7", "9"]);
+  });
+});
 
 describe("checkAnalysis", () => {
-  it("garde les paris valides et explique les refus", () => {
+  it("publie un JOUER cohérent et bloque les incohérences", () => {
     const out = AnalystOutput.parse({
-      resume: "Journée calme.",
+      resume: "Une seule bonne affaire (C1).",
       matchs: [
-        { ref: "M2", avis: "Lens solide.", pari: "C3", confiance: "forte", raisons: ["a", "b"], risque: "x" },
-        { ref: "M1", avis: "Favori net.", pari: "C3", confiance: "bizarre" },
-        { ref: "M9", avis: "inexistant", pari: "" },
+        { ref: "M1", verdict: "JOUER", titre: "Jouer Lens", contexte: "Lens 3e avec 32 pts.", contradiction: "Brest résiste.", prix: "58 % contre une cote de 1,80.", pari: "C1", conclusion: "On joue M1." },
+        { ref: "M2", verdict: "JOUER", titre: "Jouer Nice", contexte: "Nice a gagné 8 matchs.", pari: "C3" },
       ],
-      simples: [{ pari: "C3", pourquoi: "ok" }, { pari: "C4" }, { pari: "C5" }, { pari: "C3" }, { pari: "C99" }],
-      combines: [{ paris: ["C1", "C3"], pourquoi: "sûr" }, { paris: ["C1", "C5"] }, { paris: ["C6"] }],
     });
-    const r = checkAnalysis(out, C, refs);
-    // ordre des matchs du dossier ; pari d'un autre match refusé ; confiance inconnue ramenée à « moyenne »
-    expect(r.matches.map((m) => m.ref)).toEqual(["M1", "M2"]);
-    expect(r.matches[0]!.pick).toBeNull();
-    expect(r.matches[0]!.confiance).toBe("moyenne");
-    expect(r.matches[1]!.pick?.ref).toBe("C3");
-    expect(r.singles.map((s) => s.c.ref)).toEqual(["C3"]);
-    expect(r.notes.some((n) => n.includes("trop peu probable"))).toBe(true);
-    expect(r.notes.some((n) => n.includes("trop basse"))).toBe(true);
-    expect(r.combos).toHaveLength(1);
-    expect(r.combos[0]!.odds).toBe(2.61);
-    expect(r.combos[0]!.p).toBeCloseTo(0.66 * 0.58);
+    const r = checkAnalysis(out, C, ["M1", "M2"], ctx);
+    expect(r.resume).toBe("Une seule bonne affaire.");
+    expect(r.matches[0]!.conclusion).toBe("On joue Lens – Brest.");
+    expect(r.issues.filter((i) => i.ref === "M1")).toEqual([]);
+    const m2 = r.issues.filter((i) => i.ref === "M2").map((i) => i.problem);
+    expect(m2.some((p) => /non jouable/.test(p))).toBe(true);
+    expect(m2.some((p) => /absent du dossier : 8/.test(p))).toBe(true);
+    expect(ticketOf(r.matches, new Set(["M2"])).map((c) => c.ref)).toEqual(["C1"]);
   });
-
-  it("refuse un combiné à deux paris du même match", () => {
-    const out = AnalystOutput.parse({ resume: "", matchs: [], simples: [], combines: [{ paris: ["C1", "C2"] }] });
-    expect(checkAnalysis(out, C, refs).combos).toHaveLength(0);
-  });
-
-  it("remplace les codes internes qui fuient dans les textes", () => {
-    const out = AnalystOutput.parse({ resume: "Seul C3 (M2) passe ; M1 est trop serré.", matchs: [], simples: [], combines: [] });
-    const r = checkAnalysis(out, C, refs, { M1: "Lens – Lille" });
-    expect(r.resume).toBe("Seul Victoire de Match M2 passe ; Lens – Lille est trop serré.");
-  });
-
-  it("classe les combinés par niveau", () => {
-    expect(comboTier(0.45)).toBe("PRUDENT");
-    expect(comboTier(0.3)).toBe("EQUILIBRE");
-    expect(comboTier(0.21)).toBe("AUDACIEUX");
+  it("signale un match non analysé et un ATTENDRE sans information décisive", () => {
+    const out = AnalystOutput.parse({ matchs: [{ ref: "M1", verdict: "ATTENDRE", titre: "Attendre" }] });
+    const r = checkAnalysis(out, C, ["M1", "M2"], ctx);
+    expect(r.issues.map((i) => `${i.ref} ${i.problem}`)).toEqual(["M1 verdict ATTENDRE sans l'information qui décidera", "M2 match non analysé"]);
+    expect(ticketOf(r.matches, new Set())).toEqual([]);
   });
 });

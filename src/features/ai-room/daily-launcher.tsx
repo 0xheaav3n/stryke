@@ -31,13 +31,22 @@ export function DailyLauncher({ disabledReason }: { disabledReason: string | nul
           </button>
         ))}
       </div>
+      <label className="block space-y-1">
+        <span className="text-[11px] font-medium text-ink-2">Pourquoi relancer ? (l&apos;analyse actuelle sera archivée « remplacée »)</span>
+        <select name="reason" defaultValue="Nouvelles cotes" className="w-full rounded-xl border border-line-strong bg-surface-2 px-3 py-2.5 text-sm text-ink">
+          <option>Nouvelles cotes</option>
+          <option>Compositions officielles publiées</option>
+          <option>Nouvelle information (blessure, actualité)</option>
+          <option>Relancée à la demande</option>
+        </select>
+      </label>
       <button
         type="submit"
         disabled={pending || !!disabledReason}
         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-semibold text-bg transition-opacity disabled:opacity-40"
       >
         {pending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-        Lancer l&apos;analyse
+        Relancer le billet du jour
       </button>
       {(disabledReason || state.message) && (
         <p role="status" className={cn("text-xs", state.ok ? "text-pos" : "text-ink-3")}>

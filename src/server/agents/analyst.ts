@@ -3,39 +3,57 @@ import { db } from "@/server/db";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { refreshOddsForAnalysis } from "@/server/data-sources/auto-refresh";
 import { attachNewsToDebate } from "@/server/news/agent-news";
-import { getMatchKeyFacts } from "@/server/services/match-facts";
 import { activeEngine } from "./engines";
 import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/errors";
-import { kellyStake, type Candidate } from "./quant-engine";
-import { plainPick } from "./plain";
+import type { Candidate } from "./quant-engine";
 import { currentCapital, loadTable } from "./orchestrator";
-import { ANALYST_PREFIX, type AnalystReport, type ReportMatch } from "./analyst-report";
-import { AnalystOutput, analystSchemaFor, checkAnalysis, comboTier, singleRefusal } from "./analyst-core";
+import { ANALYST_PREFIX, type AnalystReportV2, type ReportMatchV2 } from "./analyst-report";
+import { AnalystOutput, STAKE_PCT, analystSchemaFor, checkAnalysis, playRefusal, ticketOf } from "./analyst-core";
+import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
 import { lastServedModel } from "./engines/groq";
+import { legPick } from "@/features/bankroll/combo";
 
-/** Mode des analyses produites par l'analyste unique (les anciennes discussions gardent GROQ / OLLAMA). */
+/** Mode des analyses produites par l'analyste (les anciennes discussions gardent GROQ / OLLAMA). */
 export const ANALYST_MODE = "ANALYST";
 /** Une analyse en cours sans signe de vie depuis ce délai peut être reprise par une autre requête. */
 const CLAIM_MS = 150_000;
+const BLOCKED_KEY = "analyst-blocked";
 
-const fmt = (x: number) => x.toFixed(2).replace(".", ",");
-const pct = (p: number) => `${Math.round(p * 100)} %`;
-const signedPct = (x: number) => `${x >= 0 ? "+" : ""}${Math.round(x * 100)} %`;
-const time = (d: Date) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const round2 = (x: number) => Math.round(x * 100) / 100;
 
-const SYSTEM = `Tu es l'analyste football de Stryke. Chaque jour, tu étudies tous les matchs et tu composes LE BILLET DU JOUR, joué chez Betclic.
-Méthode :
-- Pour CHAQUE match du dossier, donne ton avis : ce qui va probablement se passer et pourquoi, en croisant forme, classement, bilan à domicile / à l'extérieur, buts, confrontations, actualité.
-- Pour chaque match, désigne le pari le plus solide parmi SES candidats C# (champ pari = « C12 ») dès qu'un candidat a au moins 50 % de chance, une rentabilité d'au moins -8 % et que les chiffres le soutiennent. Laisse pari = "" seulement si aucun candidat ne remplit ces conditions ou si les chiffres se contredisent nettement.
-- Rentabilité (calculée par l'application à la cote Betclic) : entre -8 % et 0 %, c'est la marge habituelle de Betclic (il paie un peu moins que la moyenne du marché) : le pari reste jouable, sans avantage mathématique ; au-dessus de 0 %, c'est une bonne affaire à mettre en avant ; sous -8 %, l'application refuse le pari.
-- Billet : « simples » = 2 à 5 de tes paris les plus solides (confiance forte d'abord, puis les bonnes affaires) ; « combines » = 1 à 3 combinés de 2 ou 3 paris de matchs DIFFÉRENTS, chacun avec au moins 50 % de chance (les plus sûrs d'abord). Ne laisse le billet vide que si aucun candidat ne passe les seuils.
-- confiance : forte = tout converge ; moyenne = un signal contraire ; faible = possible mais fragile.
-Écriture : français courant, phrases courtes, lisibles sur un téléphone. Nomme les équipes et les paris en clair ; aucun code C# ou M# dans les textes (seulement dans les champs ref, pari, paris). Pas de sigle (EV, xG, Poisson). Chaque raison s'appuie sur un chiffre du dossier ; ne recopie pas la rentabilité comme raison.
-N'invente rien : aucune blessure, composition, statistique ou cote absente du dossier. Sans actualité sur un match, ne suppose rien sur les absents.`;
+/** Réglages d'une analyse, gardés dans `Debate.state`. */
+export interface AnalystRunState {
+  kind: "daily" | "match";
+  idea?: { market: string; selection: string } | null;
+}
 
-/** Analyse des matchs donnés : crée l'analyse (en attente) ; `runAnalyst` la réalise. */
-export async function createAnalystRun(matchIds: string[], title: string) {
+const SYSTEM = `Tu es l'analyste de Stryke. Règles absolues :
+1. Tu ne cites que des faits présents dans le dossier. Aucun chiffre inventé. Si une information manque, tu le dis et tu baisses ta confiance.
+2. Tu raisonnes en trois temps : a) le contexte (enjeu, fatigue, absences, dynamique, styles) ; b) la contradiction : le meilleur argument chiffré CONTRE ton angle — si elle gagne, tu changes d'angle ou tu passes ; c) le prix : probabilité estimée contre probabilité implicite de la cote.
+3. Conclusion obligatoire : JOUER (marché, cote minimale acceptable, mise conseillée selon le capital suivi), PASSER (pourquoi, une phrase), ou ATTENDRE (quelle information décidera).
+4. Format court : titre-verdict, trois puces maximum (contexte, contradiction, prix), une ligne de conclusion. Les chiffres détaillés vont dans un panneau "données" replié, jamais dans le texte principal.
+5. Billet du jour seulement si au moins un angle a une espérance positive après contradiction. Sinon : "rien à jouer aujourd'hui" + deux phrases d'explication. Ne jamais remplir un billet pour remplir.
+6. Si mon idée de pari est mauvaise au prix proposé, dis-le et propose l'alternative la plus proche qui a de la valeur.
+7. Ton direct et concret. Formules creuses interdites ("solide à domicile" sans chiffre).
+
+Comment remplir la réponse, pour chaque match du dossier (champ ref = M#) :
+- verdict : JOUER, PASSER ou ATTENDRE. JOUER n'est possible que sur un pari marqué « jouable » dans le dossier (champ pari = son code C#). Le panneau données, la cote minimale et la mise sont ajoutés par l'application : ne les recopie pas.
+- titre : le verdict en quelques mots (ex. « Passer : le prix ne suit pas »), sans chiffre.
+- contexte, contradiction, prix : une phrase chacun, au plus deux chiffres, copiés EXACTEMENT tels qu'écrits dans la partie du dossier de CE match. Ne calcule rien (aucune différence, moyenne ni total de ta part) : un chiffre absent du dossier bloque la publication.
+- pari : le code C# de l'angle étudié (même pour PASSER ou ATTENDRE), ou "" s'il n'y en a pas.
+- attente : pour ATTENDRE, l'information qui décidera (ex. compositions officielles) ; sinon "".
+- conclusion : une ligne, sans chiffre.
+resume : une à trois phrases sur l'ensemble ; si aucun verdict n'est JOUER, commence par « Rien à jouer aujourd'hui » suivi de deux phrases d'explication.
+idee et alternative : seulement si le dossier contient une IDÉE DE L'UTILISATEUR : idee = ton avis sur cette idée au prix proposé (une ou deux phrases) ; alternative = le code C# jouable le plus proche qui a de la valeur, ou "". Sinon laisse "".
+Écriture : français courant, phrases courtes, lisibles sur un téléphone. Nomme les équipes et les paris en clair ; aucun code C# ou M# dans les textes. Pas de sigle (EV, xG, Poisson).`;
+
+/** Crée l'analyse (en attente) ; `runAnalyst` la réalise. */
+export async function createAnalystRun(
+  matchIds: string[],
+  title: string,
+  opts: AnalystRunState & { parentDebateId?: string | null; changeNote?: string | null } = { kind: "daily" },
+) {
   const engine = activeEngine();
   const d = await db.debate.create({
     data: {
@@ -45,40 +63,15 @@ export async function createAnalystRun(matchIds: string[], title: string) {
       status: "RUNNING",
       heartbeatAt: null,
       thinkingAgentId: "CHAIRMAN",
+      matchId: matchIds.length === 1 ? matchIds[0] : null,
+      state: JSON.stringify({ kind: opts.kind, idea: opts.idea ?? null } satisfies AnalystRunState),
+      parentDebateId: opts.parentDebateId ?? null,
+      changeNote: opts.changeNote ?? null,
       matchLinks: { create: matchIds.map((matchId, i) => ({ matchId, ref: `M${i + 1}` })) },
     },
   });
   invalidateTag(LAB_TAG);
   return d.id;
-}
-
-function dossier(report: Omit<ReportMatch, "avis" | "confiance" | "raisons" | "risque" | "pick">[], candidates: Candidate[], models: Map<string, string>, news: string, now: Date) {
-  const out = [
-    `DOSSIER DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${report.length} match${report.length > 1 ? "s" : ""}.`,
-    "Chance = 75 % probabilité des bookmakers (cotes moyennes, marge retirée) + 25 % modèle de buts calculé sur les résultats. Cotes = Betclic.",
-  ];
-  for (const m of report) {
-    out.push("", `[${m.ref}] ${m.label} · ${m.competition} · ${time(new Date(m.kickoff))}`);
-    if (m.facts.length) out.push(`Chiffres clés : ${m.facts.join(" ; ")}`);
-    if (m.fiche)
-      out.push(
-        `Fiche domicile/extérieur : ${m.fiche.headline.context}, ${m.fiche.headline.value} ${m.fiche.headline.label} ; ${m.fiche.lines.join(" ; ")} → tendance « ${m.fiche.pick.label} » (${pct(m.fiche.pick.p)} sur les résultats${m.fiche.pick.pMarket !== null ? `, ${pct(m.fiche.pick.pMarket)} selon les bookmakers` : ""}).`,
-      );
-    else out.push("Fiche domicile/extérieur : pas de tendance nette.");
-    const model = models.get(m.ref);
-    if (model) out.push(`Modèle de buts : ${model}.`);
-    const mine = candidates.filter((c) => c.matchRef === m.ref);
-    if (!mine.length) out.push(m.betclic ? "Candidats Betclic : aucun pari assez probable." : "Pas de cote Betclic : analyse seulement, aucun pari possible.");
-    else {
-      out.push("Candidats Betclic :");
-      for (const c of mine)
-        out.push(
-          `  ${c.ref} ${plainPick(c)} · cote ${fmt(c.odds)} · chance ${pct(c.pFinal)} (bookmakers ${pct(c.pMarket)}${c.pModel !== null ? `, modèle ${pct(c.pModel)}` : ""}) · rentabilité ${signedPct(c.ev)}`,
-        );
-    }
-  }
-  out.push("", clip(news.trim(), 2500));
-  return out.join("\n");
 }
 
 async function heartbeat(debateId: string) {
@@ -90,10 +83,25 @@ async function fail(debateId: string, error: string) {
   invalidateTag(LAB_TAG);
 }
 
+/** Journal des publications bloquées par le contrôle de cohérence (30 dernières). */
+async function logBlocked(debateId: string, items: { label: string; problem: string }[]) {
+  if (!items.length) return;
+  const row = await db.appState.findUnique({ where: { key: BLOCKED_KEY } });
+  let list: unknown[] = [];
+  try {
+    list = row ? (JSON.parse(row.value) as unknown[]) : [];
+  } catch {
+    list = [];
+  }
+  const at = new Date().toISOString();
+  const value = JSON.stringify([...items.map((i) => ({ at, debateId, ...i })), ...list].slice(0, 30));
+  await db.appState.upsert({ where: { key: BLOCKED_KEY }, create: { key: BLOCKED_KEY, value }, update: { value } }).catch(() => {});
+}
+
 /**
- * Réalise une analyse en attente : cotes rafraîchies, dossier compact de tous les matchs, un appel au modèle,
- * contrôle du billet par l'application, enregistrement (rien n'est joué ni ajouté à la bankroll).
- * Une seule requête à la fois traite une analyse donnée.
+ * Réalise une analyse en attente : cotes rafraîchies, dossier des faits vérifiés, un appel au modèle,
+ * contrôle de cohérence (une seconde chance avec la liste des problèmes, puis blocage), publication.
+ * Rien n'est joué ni ajouté au capital suivi : les paris du billet restent à valider par l'utilisateur.
  */
 export async function runAnalyst(debateId: string): Promise<{ status: "done" | "busy" | "error"; error?: string }> {
   const now = new Date();
@@ -106,176 +114,204 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
     return d?.status === "RUNNING" ? { status: "busy" } : d?.status === "ERROR" ? { status: "error", error: d.error ?? undefined } : { status: "done" };
   }
   try {
+    const debate = await db.debate.findUniqueOrThrow({ where: { id: debateId }, select: { state: true } });
+    let runState: AnalystRunState = { kind: "daily" };
+    try {
+      runState = debate.state ? (JSON.parse(debate.state) as AnalystRunState) : runState;
+    } catch {
+      /* réglages illisibles : analyse du jour */
+    }
     const links = await db.debateMatch.findMany({
       where: { debateId },
       orderBy: { ref: "asc" },
-      select: { ref: true, matchId: true, match: { select: { competition: { select: { sourceRef: true } }, odds: { where: { market: "1X2" }, select: { betclic: true } } } } },
+      select: { ref: true, matchId: true, match: { select: { competition: { select: { sourceRef: true } } } } },
     });
-    // cotes enregistrées sans prix Betclic (avant son suivi) : rafraîchies même si elles sont récentes
-    const missing = links.filter((l) => l.match.odds.length > 0 && l.match.odds.every((o) => o.betclic === null)).map((l) => l.match.competition.sourceRef);
-    const oddsNote = await refreshOddsForAnalysis(links.map((l) => l.match.competition.sourceRef), now, missing).catch(() => "");
+    const oddsNote = await refreshOddsForAnalysis(links.map((l) => l.match.competition.sourceRef), now).catch(() => "");
     await heartbeat(debateId);
-    const { candidates, scanPosts, matchesIn } = await loadTable(debateId, now, { betclic: true });
-    const rows = await db.match.findMany({
-      where: { id: { in: links.map((l) => l.matchId) } },
-      include: { homeTeam: true, awayTeam: true, competition: true, odds: { where: { betclic: { not: null } }, select: { id: true } } },
-    });
-    const facts = await Promise.all(links.map((l) => getMatchKeyFacts(l.matchId, now).catch(() => [])));
-    const base = links.flatMap((l, i) => {
-      const m = rows.find((r) => r.id === l.matchId);
-      if (!m) return [];
-      return [
-        {
-          ref: l.ref,
-          matchId: m.id,
-          label: `${m.homeTeam.name} – ${m.awayTeam.name}`,
-          competition: m.competition.name,
-          kickoff: m.kickoff.toISOString(),
-          home: { name: m.homeTeam.name, shortName: m.homeTeam.shortName, crest: m.homeTeam.crestUrl },
-          away: { name: m.awayTeam.name, shortName: m.awayTeam.shortName, crest: m.awayTeam.crestUrl },
-          betclic: m.odds.length > 0,
-          fiche: scanPosts.find((p) => p.matchId === m.id) ?? null,
-          facts: facts[i]!.slice(0, 6).map((f) => f.text),
-        },
-      ];
-    });
-    const models = new Map(
-      matchesIn
-        .filter((m) => m.model)
-        .map((m) => [m.ref, `${m.home} ${fmt(m.model!.lambdaHome)} but(s) attendu(s), ${m.away} ${fmt(m.model!.lambdaAway)}`]),
-    );
+    const { candidates, matchesIn } = await loadTable(debateId, now);
+    const capital = await currentCapital();
+    const stake = round2(capital * STAKE_PCT);
+
+    // dossier, dans l'ordre M1, M2…
+    const ordered = links.map((l) => matchesIn.find((m) => m.ref === l.ref)).filter((m): m is NonNullable<typeof m> => !!m);
+    if (!ordered.length) throw new EngineError("Aucun match à analyser.");
+    // idée de l'utilisateur (analyse d'un match)
+    const m0 = ordered[0]!;
+    const ideaIn = runState.kind === "match" ? (runState.idea ?? null) : null;
+    const ideaCand = ideaIn ? (candidates.find((c) => c.matchRef === m0.ref && c.market === ideaIn.market && c.selection === ideaIn.selection) ?? null) : null;
+    const ideaLabel = ideaIn ? legPick(m0.label, ideaIn.market, ideaIn.selection) : null;
+    const ideaText = ideaLabel ? (ideaCand ? `${ideaLabel} (pari ${ideaCand.ref} ci-dessous)` : `${ideaLabel} : pas de cote exploitable ou chance trop faible pour être évaluée`) : null;
+
+    const bets = new Map(ordered.map((m) => [m.ref, betsOfMatch(candidates, m.ref, ideaCand && ideaCand.matchRef === m.ref ? [ideaCand.ref] : [])]));
+    const built = await Promise.all(ordered.map((m) => buildMatchDossier(m, bets.get(m.ref)!, now, m === m0 ? ideaText : null)));
     const news = await attachNewsToDebate(debateId, links.map((l) => ({ ref: l.ref, matchId: l.matchId })), now);
-    const prompt = dossier(base, candidates, models, news.text, now);
+    const header = `DOSSIER DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${ordered.length} match${ordered.length > 1 ? "s" : ""}.
+Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. Cote = meilleure cote d'un bookmaker agréé en France ; « (UK) » = bookmaker britannique, non jouable en France.`;
+    const sections = Object.fromEntries(ordered.map((m, i) => [m.ref, `${built[i]!.text}\n${news.text}`]));
+    const prompt = [header, ...built.map((b) => b.text), clip(news.text.trim(), 2500)].join("\n\n");
+    await heartbeat(debateId);
 
-    // un seul appel ; réponse mal formée redemandée (2 fois au plus), quota bref attendu une fois
     const engine = activeEngine().engine;
-    const schema = analystSchemaFor(base.map((b) => b.ref), candidates.map((c) => c.ref));
-    const rule = `\n\nRéponds pour les ${base.length} matchs, dans l'ordre (${base.map((b) => b.ref).join(", ")}) : un élément de « matchs » par match.`;
-    let parsed: AnalystOutput | null = null;
-    let lastError = "";
+    const schema = analystSchemaFor(ordered.map((m) => m.ref), [...bets.values()].flat().map((c) => c.ref));
+    const rule = `\n\nRéponds pour les ${ordered.length} matchs, dans l'ordre (${ordered.map((m) => m.ref).join(", ")}) : un élément de « matchs » par match.`;
     let waited = false;
-    for (let attempt = 0; attempt < 3 && !parsed; attempt++) {
-      await heartbeat(debateId);
-      try {
-        const raw = await engine.completeJson({
-          system: SYSTEM,
-          prompt: attempt ? `${prompt}${rule}\n\n(Ta réponse précédente était invalide : ${lastError}. Respecte exactement le format.)` : prompt + rule,
-          schema,
-          temperature: attempt ? 0.2 : 0.4,
-          attempt,
-          maxTokens: 7000,
-          timeoutMs: 60_000,
-        });
-        const r = AnalystOutput.safeParse(raw);
-        // diagnostic : dernière réponse brute et modèle qui l'a produite (lisibles dans /api/health)
-        const value = JSON.stringify({ at: new Date().toISOString(), debateId, model: lastServedModel(), promptChars: prompt.length, prompt, raw });
-        await db.appState.upsert({ where: { key: "analyst-raw" }, create: { key: "analyst-raw", value }, update: { value } }).catch(() => {});
-        if (r.success && r.data.matchs.length) parsed = r.data;
-        else lastError = r.success ? "aucun match analysé" : r.error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join(" ; ");
-      } catch (e) {
-        if (e instanceof EngineRateLimitError && !waited && e.waitSeconds <= 20) {
-          waited = true;
-          await new Promise((r) => setTimeout(r, e.waitSeconds * 1000));
-          attempt--;
-          continue;
+    const ask = async (extra: string): Promise<AnalystOutput> => {
+      let lastError = "";
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await heartbeat(debateId);
+        try {
+          const raw = await engine.completeJson({
+            system: SYSTEM,
+            prompt: `${prompt}${rule}${extra}${lastError ? `\n\n(Ta réponse précédente était invalide : ${lastError}. Respecte exactement le format.)` : ""}`,
+            schema,
+            temperature: attempt || extra ? 0.2 : 0.35,
+            attempt,
+            maxTokens: 6000,
+            timeoutMs: 60_000,
+          });
+          const value = JSON.stringify({ at: new Date().toISOString(), debateId, model: lastServedModel(), promptChars: prompt.length, prompt, raw });
+          await db.appState.upsert({ where: { key: "analyst-raw" }, create: { key: "analyst-raw", value }, update: { value } }).catch(() => {});
+          const r = AnalystOutput.safeParse(raw);
+          if (r.success && r.data.matchs.length) return r.data;
+          lastError = r.success ? "aucun match analysé" : r.error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join(" ; ");
+        } catch (e) {
+          if (e instanceof EngineRateLimitError && !waited && e.waitSeconds <= 20) {
+            waited = true;
+            await new Promise((r) => setTimeout(r, e.waitSeconds * 1000));
+            attempt--;
+            continue;
+          }
+          if (e instanceof EngineParseError) {
+            lastError = e.message;
+            continue;
+          }
+          throw e;
         }
-        if (e instanceof EngineParseError) {
-          lastError = e.message;
-          continue;
-        }
-        throw e;
       }
-    }
-    if (!parsed) throw new EngineError(`L'IA n'a pas produit d'analyse valide (${lastError}).`);
-
-    const checked = checkAnalysis(parsed, candidates, base.map((b) => b.ref), Object.fromEntries(base.map((b) => [b.ref, b.label])));
-    const byRef = new Map(checked.matches.map((m) => [m.ref, m]));
-    const report: AnalystReport = {
-      v: 1,
-      resume: checked.resume,
-      notes: [...checked.notes, ...(oddsNote ? [oddsNote] : [])],
-      matches: base.map((b) => {
-        const m = byRef.get(b.ref);
-        const c = m?.pick ?? null;
-        return {
-          ...b,
-          avis: m?.avis || "L'analyste n'a pas commenté ce match.",
-          confiance: m?.confiance ?? "faible",
-          raisons: m?.raisons ?? [],
-          risque: m?.risque ?? "",
-          pick: c ? { ref: c.ref, label: plainPick(c), market: c.market, selection: c.selection, odds: c.odds, p: c.pFinal, ev: c.ev, ok: !singleRefusal(c) } : null,
-        };
-      }),
+      throw new EngineError(`L'IA n'a pas produit d'analyse valide (${lastError}).`);
     };
 
-    const capital = await currentCapital();
+    const refs = ordered.map((m) => m.ref);
+    const labels = Object.fromEntries(ordered.map((m) => [m.ref, m.label]));
+    const ctx = { labels, sections, header };
+    let checked = checkAnalysis(await ask(""), candidates, refs, ctx);
+    let firstIssues = checked.issues.length;
+    if (checked.issues.length) {
+      // seconde chance : le modèle reçoit la liste exacte des problèmes
+      const list = checked.issues.map((i) => `${i.ref} : ${i.problem}`).join(" ; ");
+      try {
+        const second = checkAnalysis(
+          await ask(`\n\nCONTRÔLE DE COHÉRENCE ÉCHOUÉ sur ta réponse précédente : ${list}. Corrige ces points (chiffres copiés tels quels du dossier du match, JOUER seulement sur un pari jouable).`),
+          candidates,
+          refs,
+          ctx,
+        );
+        if (second.issues.length <= checked.issues.length) checked = second;
+      } catch {
+        firstIssues = -1; // seconde chance impossible (quota) : la première réponse est contrôlée telle quelle
+      }
+    }
+    const blockedBy = new Map<string, string>();
+    for (const i of checked.issues) blockedBy.set(i.ref, blockedBy.has(i.ref) ? `${blockedBy.get(i.ref)} ; ${i.problem}` : i.problem);
+    ordered.forEach((m, k) => {
+      const issue = built[k]!.dataIssue;
+      if (issue && checked.matches.find((x) => x.ref === m.ref)?.verdict === "JOUER") blockedBy.set(m.ref, `données incohérentes : ${issue}`);
+    });
+    await logBlocked(debateId, [...blockedBy.entries()].map(([ref, problem]) => ({ label: labels[ref] ?? ref, problem })));
+
+    const blocked = new Set(blockedBy.keys());
+    const ticket = ticketOf(checked.matches, blocked);
+    const quotes = await db.oddsQuote.findMany({ where: { matchId: { in: ordered.map((m) => m.id) } }, select: { matchId: true, market: true, selection: true, fetchedAt: true } });
+    const rb = (c: Candidate | null) => (c ? reportBet(c, quotes.find((q) => q.matchId === c.matchId && q.market === c.market && q.selection === c.selection)?.fetchedAt ?? null) : null);
+    const teams = await db.match.findMany({ where: { id: { in: ordered.map((m) => m.id) } }, select: { id: true, homeTeam: true, awayTeam: true } });
+
+    const matches: ReportMatchV2[] = ordered.map((m, k) => {
+      const c = checked.matches.find((x) => x.ref === m.ref);
+      const t = teams.find((x) => x.id === m.id);
+      const isBlocked = blockedBy.get(m.ref) ?? null;
+      const verdict = isBlocked ? "ATTENDRE" : (c?.verdict ?? "PASSER");
+      const pick = rb(c?.pick ?? null);
+      return {
+        ref: m.ref,
+        matchId: m.id,
+        label: m.label,
+        competition: m.competition,
+        kickoff: m.kickoff.toISOString(),
+        home: { name: m.home, shortName: t?.homeTeam.shortName ?? m.home, crest: t?.homeTeam.crestUrl ?? null },
+        away: { name: m.away, shortName: t?.awayTeam.shortName ?? m.away, crest: t?.awayTeam.crestUrl ?? null },
+        verdict,
+        titre: isBlocked ? "Analyse bloquée par le contrôle" : (c?.titre ?? ""),
+        contexte: isBlocked ? "" : (c?.contexte ?? ""),
+        contradiction: isBlocked ? "" : (c?.contradiction ?? ""),
+        prix: isBlocked ? "" : (c?.prix ?? ""),
+        attente: isBlocked ? "Une nouvelle analyse, une fois les données vérifiées." : (c?.attente ?? ""),
+        conclusion: isBlocked ? "Publication bloquée : rien n'est conseillé sur ce match." : (c?.conclusion ?? ""),
+        pick,
+        stake: !isBlocked && verdict === "JOUER" && pick && !pick.refusal ? stake : null,
+        blocked: isBlocked,
+        data: built[k]!.data,
+        bets: bets.get(m.ref)!.map((b) => rb(b)!),
+      };
+    });
+    let resume = checked.resume;
+    if (runState.kind === "daily" && !ticket.length && !/^rien à jouer/i.test(resume)) resume = `Rien à jouer aujourd'hui. ${resume}`.trim();
+    const notes: string[] = [];
+    if (oddsNote) notes.push(oddsNote);
+    if (blockedBy.size) notes.push(`Contrôle de cohérence : ${blockedBy.size} match${blockedBy.size > 1 ? "s" : ""} bloqué${blockedBy.size > 1 ? "s" : ""} après ${firstIssues === -1 ? "une seule tentative (quota)" : "deux tentatives"}.`);
+    const report: AnalystReportV2 = {
+      v: 2,
+      kind: runState.kind,
+      createdAt: now.toISOString(),
+      resume,
+      idea: ideaLabel ? { label: ideaLabel, bet: rb(ideaCand), avis: checked.idee || "Pas d'avis de l'analyste sur cette idée.", alternative: rb(checked.alternative) } : null,
+      capital,
+      matches,
+      notes,
+    };
+
     await db.$transaction([db.suggestion.deleteMany({ where: { debateId } }), db.debateMessage.deleteMany({ where: { debateId } })]);
-    await db.debateMessage.create({
-      data: { debateId, agentId: "CHAIRMAN", round: 1, stance: "ANALYSE", content: ANALYST_PREFIX + JSON.stringify(report) },
-    });
-    const leg = (c: Candidate, i: number) => ({
-      matchId: c.matchId,
-      matchLabel: c.matchLabel,
-      competition: c.competition,
-      market: c.market,
-      selection: c.selection,
-      odds: c.odds,
-      bookmaker: "Betclic",
-      winamax: c.winamax,
-      estimatedProbability: c.pFinal,
-      marketProb: c.pMarket,
-      modelProb: c.pModel,
-      position: i,
-    });
-    for (const s of checked.singles)
+    await db.debateMessage.create({ data: { debateId, agentId: "CHAIRMAN", round: 1, stance: "ANALYSE", content: ANALYST_PREFIX + JSON.stringify(report) } });
+    for (const c of ticket) {
+      const mm = matches.find((x) => x.ref === c.matchRef);
       await db.suggestion.create({
         data: {
           debateId,
           agentId: "CHAIRMAN",
           kind: "SINGLE",
-          market: s.c.market,
-          selection: s.c.selection,
-          odds: s.c.odds,
-          rationale: clip(`Simple — ${s.why || "Retenu par l'analyste."}`, 600),
-          confidence: s.c.pFinal,
+          market: c.market,
+          selection: c.selection,
+          odds: c.odds,
+          rationale: clip(`Simple — ${mm?.conclusion || mm?.titre || "Retenu par l'analyste."}`, 600),
+          confidence: c.pFinal,
           status: "PROPOSED",
           risk: "CARTE",
-          stake: kellyStake(s.c.pFinal, s.c.odds, capital),
-          expectedValue: s.c.ev,
+          stake,
+          expectedValue: c.ev,
           support: JSON.stringify({ legs: [], relaxed: false, capital }),
-          legs: { create: [leg(s.c, 0)] },
+          legs: {
+            create: [
+              {
+                matchId: c.matchId,
+                matchLabel: c.matchLabel,
+                competition: c.competition,
+                market: c.market,
+                selection: c.selection,
+                odds: c.odds,
+                bookmaker: c.bookmaker,
+                winamax: c.winamax,
+                estimatedProbability: c.pFinal,
+                marketProb: c.pMarket,
+                modelProb: c.pModel,
+                position: 0,
+              },
+            ],
+          },
         },
       });
-    for (const k of checked.combos)
-      await db.suggestion.create({
-        data: {
-          debateId,
-          agentId: "CHAIRMAN",
-          kind: "COMBO",
-          market: `Combiné ×${k.legs.length}`,
-          selection: k.legs.map((l) => l.selection).join(" + "),
-          odds: k.odds,
-          rationale: clip(`Combiné de ${k.legs.length} — ${k.why || "Retenu par l'analyste."}`, 600),
-          confidence: k.p,
-          status: "PROPOSED",
-          risk: comboTier(k.p),
-          stake: kellyStake(k.p, k.odds, capital),
-          expectedValue: k.ev,
-          support: JSON.stringify({ legs: [], relaxed: false, capital }),
-          legs: { create: k.legs.map(leg) },
-        },
-      });
-    const value = [...checked.singles.map((s) => s.c.ev), ...checked.combos.map((k) => k.ev)].some((ev) => ev > 0);
+    }
     await db.debate.update({
       where: { id: debateId },
-      data: {
-        status: "CLOSED",
-        verdict: value ? "OPPORTUNITY" : checked.singles.length || checked.combos.length ? "OPTIONS" : "NO_OPPORTUNITY",
-        summary: checked.resume || null,
-        finishedAt: new Date(),
-        thinkingAgentId: null,
-        error: null,
-      },
+      data: { status: "CLOSED", verdict: ticket.length ? "OPPORTUNITY" : "NO_OPPORTUNITY", summary: resume || null, finishedAt: new Date(), thinkingAgentId: null, error: null },
     });
     invalidateTag(LAB_TAG);
     return { status: "done" };

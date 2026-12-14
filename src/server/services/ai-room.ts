@@ -7,6 +7,7 @@ import { activeEngineStatus } from "@/server/agents/engines";
 import { reapOrphanDebates } from "@/server/agents/orchestrator";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { agentRecord, tierRecord } from "@/features/ai-room/lab-record";
+import { legPick } from "@/features/bankroll/combo";
 
 export async function getEngineStatus() {
   return activeEngineStatus();
@@ -44,14 +45,14 @@ export async function getAiRoom() {
     db.debate.findMany({
       where: debateWhere,
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take: 20,
       include: {
         match: { include: { homeTeam: true, awayTeam: true, competition: true } },
         messages: { orderBy: { createdAt: "asc" }, include: { replyTo: { select: { agentId: true, content: true } } } },
         suggestions: { orderBy: { createdAt: "asc" }, include: { bet: { select: { id: true } }, legs: { orderBy: { position: "asc" } } } },
         matchLinks: { orderBy: { ref: "asc" }, include: { match: { include: { homeTeam: true, awayTeam: true, competition: true } } } },
         parent: { select: { id: true, createdAt: true, verdict: true } },
-        versions: { select: { id: true, createdAt: true } },
+        versions: { select: { id: true, createdAt: true, changeNote: true }, orderBy: { createdAt: "asc" } },
         newsUsed: { orderBy: { id: "asc" }, include: { article: { include: { source: { select: { name: true } } } } } },
         impactsFrom: { where: { status: "PENDING" }, orderBy: { createdAt: "desc" }, include: { article: { include: { source: { select: { name: true } } } } } },
       },
@@ -88,5 +89,25 @@ export async function getSuggestion(id: string) {
   return db.suggestion.findUnique({
     where: { id },
     include: { debate: { include: { match: { include: { homeTeam: true, awayTeam: true, competition: true } } } }, bet: true, legs: { orderBy: { position: "asc" } } },
+  });
+}
+
+/** Matchs proposés dans « Analyser un match » : à venir sous 48 h, avec des cotes ; idées de pari = marchés cotés. */
+export async function getAnalyzableMatches(now = new Date()) {
+  const rows = await db.match.findMany({
+    where: { source: ACTIVE_PROVIDER_ID, ...followedMatchWhere(), status: "SCHEDULED", kickoff: { gt: new Date(now.getTime() + 10 * 60_000), lt: new Date(now.getTime() + 48 * 3600_000) }, odds: { some: {} } },
+    include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } }, competition: { select: { name: true } }, odds: { select: { market: true, selection: true, price: true, bookmaker: true } } },
+    orderBy: { kickoff: "asc" },
+    take: 60,
+  });
+  const ORDER = ["1X2", "Double chance", "Les deux équipes marquent"];
+  const rank = (m: string) => (ORDER.includes(m) ? ORDER.indexOf(m) : m.startsWith("Plus/Moins") ? 3 : 4);
+  return rows.map((m) => {
+    const label = `${m.homeTeam.name} – ${m.awayTeam.name}`;
+    const scorers = m.odds.filter((o) => o.market === "Buteur").sort((a, b) => a.price - b.price).slice(0, 6);
+    const ideas = [...m.odds.filter((o) => o.market !== "Buteur"), ...scorers]
+      .sort((a, b) => rank(a.market) - rank(b.market) || a.market.localeCompare(b.market))
+      .map((o) => ({ value: `${o.market}|${o.selection}`, label: `${legPick(label, o.market, o.selection)} · ${o.price.toFixed(2).replace(".", ",")}${/\(UK\)\s*$/.test(o.bookmaker) ? " (UK, non jouable en France)" : ""}` }));
+    return { id: m.id, label, competition: m.competition.name, kickoff: m.kickoff.toISOString(), ideas };
   });
 }

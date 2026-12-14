@@ -459,6 +459,7 @@ export function parisDayBounds(now: Date, offset: number) {
  */
 export async function startDailyAnalysis(
   scope: DailyScope,
+  reason: string | null = null,
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const now = new Date();
   const soon = new Date(now.getTime() + 10 * 60_000);
@@ -482,11 +483,10 @@ export async function startDailyAnalysis(
       take: 120,
       include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } }, odds: true },
     });
-    // l'analyste prend tous les matchs de la période ; au-delà de la limite, ceux cotés chez Betclic d'abord
-    const betclic = (m: (typeof rows)[number]) => m.odds.some((o) => o.betclic !== null);
+    // au-delà de la limite : les matchs les mieux couverts par les bookmakers (marchés cotés) d'abord
     return rows
       .slice()
-      .sort((x, y) => Number(betclic(y)) - Number(betclic(x)) || x.kickoff.getTime() - y.kickoff.getTime())
+      .sort((x, y) => y.odds.length - x.odds.length || x.kickoff.getTime() - y.kickoff.getTime())
       .slice(0, MAX_ANALYST_MATCHES)
       .sort((x, y) => x.kickoff.getTime() - y.kickoff.getTime());
   };
@@ -504,9 +504,14 @@ export async function startDailyAnalysis(
   const status = await activeEngineStatus();
   if (!status.ready) return { ok: false, error: status.detail };
   const day = matches[0]!.kickoff.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+  // une seule analyse de référence par jour : la relance remplace la précédente, qui est archivée avec la raison
+  const prevId = scope === "today" ? await dailyDebateId() : null;
+  const prev = prevId ? await db.debate.findUnique({ where: { id: prevId }, select: { id: true, status: true, mode: true } }) : null;
+  const parent = prev && prev.status === "CLOSED" && prev.mode === ANALYST_MODE ? prev.id : null;
   const id = await createAnalystRun(
     matches.map((m) => m.id),
-    `Analyse du ${day} · ${matches.length} match${matches.length > 1 ? "s" : ""}`,
+    `Billet du ${day} · ${matches.length} match${matches.length > 1 ? "s" : ""}`,
+    { kind: "daily", parentDebateId: parent, changeNote: parent ? (reason?.trim() || "Relancée à la demande") : null },
   );
   // relance manuelle de la journée : elle devient l'analyse du jour affichée
   if (scope === "today") {
@@ -517,6 +522,37 @@ export async function startDailyAnalysis(
 }
 
 const DAILY_KEY = "lab-daily";
+
+/**
+ * « Analyser un match » : l'analyste étudie un seul match, avec éventuellement l'idée de pari de l'utilisateur.
+ * Une nouvelle analyse du même match le même jour remplace la précédente (archivée, raison indiquée).
+ */
+export async function startMatchAnalysis(
+  matchId: string,
+  idea: { market: string; selection: string } | null,
+  reason: string | null = null,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const now = new Date();
+  const m = await db.match.findUnique({ where: { id: matchId }, include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } } });
+  if (!m) return { ok: false, error: "Match introuvable." };
+  if (m.status !== "SCHEDULED" || m.kickoff.getTime() <= now.getTime()) return { ok: false, error: "Ce match n'est plus à venir." };
+  if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { ok: false, error: "Une analyse est déjà en cours." };
+  const status = await activeEngineStatus();
+  if (!status.ready) return { ok: false, error: status.detail };
+  const { start } = parisDayBounds(now, 0);
+  const prev = await db.debate.findFirst({
+    where: { mode: ANALYST_MODE, status: "CLOSED", matchId, createdAt: { gte: start }, versions: { none: {} } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  const id = await createAnalystRun([m.id], `${m.homeTeam.name} – ${m.awayTeam.name}`, {
+    kind: "match",
+    idea,
+    parentDebateId: prev?.id ?? null,
+    changeNote: prev ? (reason?.trim() || (idea ? "Nouvelle idée de pari" : "Relancée à la demande")) : null,
+  });
+  return { ok: true, id };
+}
 
 /**
  * Pronostic du jour automatique : lancé une fois par jour (heure de Paris) à l'ouverture du Lab, sur tous les

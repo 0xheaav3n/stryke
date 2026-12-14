@@ -1,226 +1,206 @@
 import { z } from "zod";
 import type { Candidate } from "./quant-engine";
 import { plainPick } from "./plain";
+import { VERDICTS, type Verdict } from "./analyst-report";
 
 /**
- * L'analyste du Lab : un seul appel au modèle de langage pour tous les matchs du jour.
- * Le modèle lit le dossier (données réelles calculées par l'application) et choisit ; l'application contrôle :
- * chaque pari doit être un candidat C# coté chez Betclic, assez probable et à un prix correct, sinon il est écarté.
- * Aucune cote ni probabilité ne vient du modèle.
+ * L'analyste du Lab : un appel au modèle de langage, qui lit le dossier des faits vérifiés (calculés par l'application)
+ * et conclut match par match : JOUER, PASSER ou ATTENDRE. L'application contrôle tout avant publication :
+ * un pari « JOUER » doit être jouable (cote d'un bookmaker agréé en France, récente, probabilité du modèle,
+ * écart modèle / marché borné, espérance positive), et tout chiffre écrit doit figurer dans le dossier.
+ * Aucune cote ni probabilité ne vient du modèle de langage.
  */
 
-export const MAX_ANALYST_MATCHES = 16;
+export const MAX_ANALYST_MATCHES = 12;
+/** Écart maximal entre la probabilité du modèle et celle du marché : au-delà, les données sont suspectes. */
+export const MAX_MODEL_GAP = 0.12;
+/** Mise conseillée : 1 % du capital suivi. */
+export const STAKE_PCT = 0.01;
 
-/** Contrôle des simples : chance minimale et rentabilité minimale (la marge Betclic rend souvent l'espérance un peu négative). */
-export const SINGLE_MIN_P = 0.5;
-export const SINGLE_MIN_EV = -0.08;
-/** Contrôle des combinés : chaque pari doit être solide, et l'ensemble garder une chance raisonnable. */
-export const COMBO_LEG_MIN_P = 0.5;
-export const COMBO_LEG_MIN_EV = -0.08;
-export const COMBO_MIN_P = 0.2;
-export const MAX_SINGLES = 6;
-export const MAX_COMBOS = 3;
+export { VERDICTS };
 
-import { CONFIDENCE } from "./analyst-report";
-export { CONFIDENCE };
+/** Bookmaker agréé en France : les cotes britanniques (marchés étendus) sont affichées mais jamais jouées. */
+export const isFrenchBook = (bookmaker: string) => !/\(UK\)\s*$/.test(bookmaker);
+
+/** Cote minimale acceptable : celle en dessous de laquelle l'espérance devient négative. */
+export const minOdds = (p: number) => Math.ceil((1 / p) * 100) / 100;
+
+/** Raison pour laquelle un pari ne peut pas être conseillé, ou null s'il est jouable. */
+export function playRefusal(c: Candidate): string | null {
+  if (!isFrenchBook(c.bookmaker)) return "cote d'un bookmaker britannique : non jouable en France";
+  if (!c.fresh) return "cote trop ancienne";
+  if (c.pModel === null) return "pas de probabilité du modèle pour ce pari";
+  const gap = Math.abs(c.pModel - c.pMarket);
+  if (gap > MAX_MODEL_GAP) return `écart de ${Math.round(gap * 100)} points entre le modèle et le marché : données à vérifier`;
+  if (c.ev <= 0) return `prix insuffisant : ${Math.round(c.pFinal * 100)} % de chance, la cote ${c.odds.toFixed(2).replace(".", ",")} en paie ${Math.round(100 / c.odds)} %`;
+  return null;
+}
 
 /**
- * Schéma JSON demandé au modèle, avec les références du dossier en liste fermée : le modèle ne peut citer
- * qu'un match M# ou un candidat C# existant (ou "" pour « rien à jouer »).
+ * Schéma JSON demandé au modèle, références du dossier en liste fermée : un match M# ou un candidat C# existant,
+ * ou "" (aucun pari).
  */
 export function analystSchemaFor(matchRefs: string[], candidateRefs: string[]) {
   const s = JSON.parse(JSON.stringify(analystJsonSchema));
-  const cands = candidateRefs.length ? candidateRefs : ["C0"];
   s.properties.matchs.items.properties.ref.enum = matchRefs;
   s.properties.matchs.items.properties.pari.enum = ["", ...candidateRefs];
-  s.properties.simples.items.properties.pari.enum = cands;
-  s.properties.combines.items.properties.paris.items.enum = cands;
+  s.properties.alternative.enum = ["", ...candidateRefs];
   return s as object;
 }
 
 export const analystJsonSchema = {
   type: "object",
   properties: {
-    resume: { type: "string", description: "La journée en 2 phrases : ce qui ressort, où est la valeur." },
+    resume: { type: "string" },
+    idee: { type: "string" },
+    alternative: { type: "string" },
     matchs: {
       type: "array",
       items: {
         type: "object",
         properties: {
-          ref: { type: "string", description: "M1, M2… exactement comme dans le dossier" },
-          avis: { type: "string", description: "Ton analyse du match en 1 à 2 phrases simples" },
-          pari: { type: "string", description: "Le candidat C# que tu retiens pour ce match, ou une chaîne vide si rien n'est jouable" },
-          confiance: { type: "string", enum: [...CONFIDENCE] },
-          raisons: { type: "array", items: { type: "string" }, description: "2 ou 3 raisons courtes, chiffrées avec le dossier" },
-          risque: { type: "string", description: "Ce qui peut faire perdre le pari, en une phrase" },
+          ref: { type: "string" },
+          verdict: { type: "string", enum: [...VERDICTS] },
+          titre: { type: "string" },
+          contexte: { type: "string" },
+          contradiction: { type: "string" },
+          prix: { type: "string" },
+          pari: { type: "string" },
+          attente: { type: "string" },
+          conclusion: { type: "string" },
         },
       },
-    },
-    simples: {
-      type: "array",
-      items: { type: "object", properties: { pari: { type: "string" }, pourquoi: { type: "string" } } },
-    },
-    combines: {
-      type: "array",
-      items: { type: "object", properties: { paris: { type: "array", items: { type: "string" } }, pourquoi: { type: "string" } } },
     },
   },
 } as const;
 
 export const AnalystOutput = z.object({
   resume: z.string().default(""),
+  idee: z.string().default(""),
+  alternative: z.string().default(""),
   matchs: z
     .array(
       z.object({
         ref: z.string(),
-        avis: z.string().default(""),
+        verdict: z.string().default("PASSER"),
+        titre: z.string().default(""),
+        contexte: z.string().default(""),
+        contradiction: z.string().default(""),
+        prix: z.string().default(""),
         pari: z.string().default(""),
-        confiance: z.string().default("moyenne"),
-        raisons: z.array(z.string()).default([]),
-        risque: z.string().default(""),
+        attente: z.string().default(""),
+        conclusion: z.string().default(""),
       }),
     )
     .default([]),
-  simples: z.array(z.object({ pari: z.string(), pourquoi: z.string().default("") })).default([]),
-  combines: z.array(z.object({ paris: z.array(z.string()), pourquoi: z.string().default("") })).default([]),
 });
 export type AnalystOutput = z.infer<typeof AnalystOutput>;
 
 export interface CheckedMatch {
   ref: string;
-  avis: string;
+  verdict: Verdict;
+  titre: string;
+  contexte: string;
+  contradiction: string;
+  prix: string;
+  attente: string;
+  conclusion: string;
   pick: Candidate | null;
-  confiance: (typeof CONFIDENCE)[number];
-  raisons: string[];
-  risque: string;
-}
-export interface CheckedSingle {
-  c: Candidate;
-  why: string;
-}
-export interface CheckedCombo {
-  legs: Candidate[];
-  why: string;
-  odds: number;
-  p: number;
-  ev: number;
 }
 
-const refOf = (s: string) => /\bC\d+\b/i.exec(s)?.[0]?.toUpperCase() ?? null;
+/** Problème de cohérence relevé dans la réponse du modèle (bloque la publication du match concerné). */
+export interface Issue {
+  ref: string;
+  problem: string;
+}
+
+const refOf = (s: string, letter: "C" | "M") => new RegExp(`\\b${letter}\\d+\\b`, "i").exec(s)?.[0]?.toUpperCase() ?? null;
 const clean = (s: string, n = 280) => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
 };
 
-/** Raison d'un refus par le contrôle, ou null si le pari passe. */
-export function singleRefusal(c: Candidate): string | null {
-  if (c.pFinal < SINGLE_MIN_P) return `trop peu probable (${Math.round(c.pFinal * 100)} %)`;
-  if (c.ev < SINGLE_MIN_EV) return "cote Betclic trop basse pour le risque";
-  return null;
+/** Nombres écrits dans un texte, normalisés (virgule décimale, sans zéros superflus). */
+export function numbersIn(text: string): string[] {
+  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => {
+    const v = n.replace(".", ",");
+    return v.includes(",") ? v.replace(/,?0+$/, "") || "0" : String(Number(v));
+  });
 }
-function legRefusal(c: Candidate): string | null {
-  if (c.pFinal < COMBO_LEG_MIN_P) return `pas assez sûr pour un combiné (${Math.round(c.pFinal * 100)} %)`;
-  if (c.ev < COMBO_LEG_MIN_EV) return "cote Betclic trop basse pour le risque";
-  return null;
+
+/** Nombres du texte absents du dossier (les petits entiers 0 à 3, d'usage courant, sont tolérés). */
+export function unknownNumbers(text: string, dossier: string): string[] {
+  const known = new Set(numbersIn(dossier));
+  return [...new Set(numbersIn(text).filter((n) => !known.has(n) && !(/^\d$/.test(n) && Number(n) <= 3)))];
 }
 
 /**
- * Contrôle de la réponse du modèle : références existantes, paris cotés chez Betclic, seuils de chance et de prix,
- * un pari par match dans les simples, matchs différents dans un combiné. Les écarts sont expliqués dans `notes`.
+ * Contrôle de la réponse du modèle avant publication :
+ * - références existantes, un avis par match ;
+ * - « JOUER » exige un pari du match qui passe `playRefusal` ;
+ * - chaque chiffre écrit doit se trouver dans la partie du dossier consacrée à ce match (sinon : chiffre inventé ou
+ *   recalculé, publication bloquée) ;
+ * - codes internes (C12, M3) remplacés par le pari ou le match en clair.
+ * Renvoie les matchs contrôlés et la liste des problèmes (vide si tout est cohérent).
  */
-export function checkAnalysis(out: AnalystOutput, candidates: Candidate[], matchRefs: string[], matchLabels: Record<string, string> = {}) {
+export function checkAnalysis(
+  out: AnalystOutput,
+  candidates: Candidate[],
+  matchRefs: string[],
+  ctx: { labels: Record<string, string>; sections: Record<string, string>; header: string },
+) {
   const byRef = new Map(candidates.map((c) => [c.ref, c]));
-  // codes internes (C12, M3) qui auraient fui dans les textes : remplacés par le pari ou le match en clair
   const plain = (t: string) =>
     t
       .replace(/\s*\((C\d+|M\d+)\)/g, "")
-      .replace(/\b(M\d+)\b/g, (_, r: string) => matchLabels[r] ?? "ce match")
+      .replace(/\b(M\d+)\b/g, (_, r: string) => ctx.labels[r] ?? "ce match")
       .replace(/\b(C\d+)\b/g, (_, r: string) => (byRef.get(r) ? plainPick(byRef.get(r)!) : "ce pari"));
-  out = {
-    ...out,
-    resume: plain(out.resume),
-    matchs: out.matchs.map((m) => ({ ...m, avis: plain(m.avis), raisons: m.raisons.map(plain), risque: plain(m.risque) })),
-    simples: out.simples.map((x) => ({ ...x, pourquoi: plain(x.pourquoi) })),
-    combines: out.combines.map((x) => ({ ...x, pourquoi: plain(x.pourquoi) })),
-  };
-  const label = (c: Candidate) => `${c.matchLabel} : ${c.market} « ${c.selection} »`;
-  const notes: string[] = [];
-
-  const seenMatch = new Set<string>();
+  const issues: Issue[] = [];
+  const seen = new Set<string>();
   const matches: CheckedMatch[] = [];
   for (const m of out.matchs) {
-    const ref = /\bM\d+\b/i.exec(m.ref)?.[0]?.toUpperCase();
-    if (!ref || !matchRefs.includes(ref) || seenMatch.has(ref)) continue;
-    seenMatch.add(ref);
-    const cRef = m.pari ? refOf(m.pari) : null;
+    const ref = refOf(m.ref, "M");
+    if (!ref || !matchRefs.includes(ref) || seen.has(ref)) continue;
+    seen.add(ref);
+    const verdict: Verdict = (VERDICTS as readonly string[]).includes(m.verdict) ? (m.verdict as Verdict) : "PASSER";
+    const cRef = m.pari ? refOf(m.pari, "C") : null;
     const c = cRef ? byRef.get(cRef) : undefined;
-    matches.push({
-      ref,
-      avis: clean(m.avis, 400),
-      pick: c && c.matchRef === ref ? c : null,
-      confiance: (CONFIDENCE as readonly string[]).includes(m.confiance) ? (m.confiance as CheckedMatch["confiance"]) : "moyenne",
-      raisons: m.raisons.map((r) => clean(r, 200)).filter(Boolean).slice(0, 3),
-      risque: clean(m.risque, 240),
-    });
-  }
-  matches.sort((a, b) => matchRefs.indexOf(a.ref) - matchRefs.indexOf(b.ref));
-
-  const singles: CheckedSingle[] = [];
-  const singleMatches = new Set<string>();
-  for (const s of out.simples) {
-    const cRef = refOf(s.pari);
-    const c = cRef ? byRef.get(cRef) : undefined;
-    if (!c) continue;
-    if (singleMatches.has(c.matchId)) continue;
-    const no = singleRefusal(c);
-    if (no) {
-      notes.push(`Simple écarté par le contrôle : ${label(c)}, ${no}.`);
-      continue;
-    }
-    singleMatches.add(c.matchId);
-    singles.push({ c, why: clean(s.pourquoi) });
-    if (singles.length >= MAX_SINGLES) break;
-  }
-
-  const combos: CheckedCombo[] = [];
-  const comboKeys = new Set<string>();
-  for (const k of out.combines) {
-    const legs: Candidate[] = [];
-    let refused: string | null = null;
-    for (const r of k.paris) {
-      const cRef = refOf(r);
-      const c = cRef ? byRef.get(cRef) : undefined;
-      if (!c || legs.some((l) => l.matchId === c.matchId || l.ref === c.ref)) continue;
-      const no = legRefusal(c);
-      if (no) {
-        refused = `${label(c)}, ${no}`;
-        break;
+    const pick = c && c.matchRef === ref ? c : null;
+    const texts = {
+      titre: clean(plain(m.titre), 90),
+      contexte: clean(plain(m.contexte)),
+      contradiction: clean(plain(m.contradiction)),
+      prix: clean(plain(m.prix)),
+      attente: clean(plain(m.attente), 200),
+      conclusion: clean(plain(m.conclusion), 200),
+    };
+    if (verdict === "JOUER") {
+      if (!pick) issues.push({ ref, problem: "verdict JOUER sans pari du match" });
+      else {
+        const no = playRefusal(pick);
+        if (no) issues.push({ ref, problem: `verdict JOUER sur un pari non jouable (${plainPick(pick)} : ${no})` });
       }
-      legs.push(c);
     }
-    if (refused) {
-      notes.push(`Combiné écarté par le contrôle : ${refused}.`);
-      continue;
-    }
-    if (legs.length < 2) continue;
-    const used = legs.slice(0, 3);
-    const key = used.map((l) => l.ref).sort().join("+");
-    if (comboKeys.has(key)) continue;
-    const odds = Math.round(used.reduce((a, l) => a * l.odds, 1) * 100) / 100;
-    const p = used.reduce((a, l) => a * l.pFinal, 1);
-    if (p < COMBO_MIN_P) {
-      notes.push(`Combiné écarté par le contrôle : ${used.map(label).join(" + ")}, chance d'ensemble trop faible (${Math.round(p * 100)} %).`);
-      continue;
-    }
-    comboKeys.add(key);
-    combos.push({ legs: used, why: clean(k.pourquoi), odds, p, ev: p * odds - 1 });
-    if (combos.length >= MAX_COMBOS) break;
+    if (verdict === "ATTENDRE" && !texts.attente) issues.push({ ref, problem: "verdict ATTENDRE sans l'information qui décidera" });
+    const written = Object.values(texts).join(" ");
+    const extra = unknownNumbers(written, `${ctx.header}\n${ctx.sections[ref] ?? ""}`);
+    if (extra.length) issues.push({ ref, problem: `chiffre${extra.length > 1 ? "s" : ""} absent${extra.length > 1 ? "s" : ""} du dossier : ${extra.slice(0, 4).join(", ")}` });
+    matches.push({ ref, verdict, ...texts, pick: verdict === "JOUER" ? pick : pick && !playRefusal(pick) ? pick : null });
   }
-  combos.sort((a, b) => b.p - a.p);
-  return { resume: clean(out.resume, 500), matches, singles, combos, notes };
+  for (const r of matchRefs) if (!seen.has(r)) issues.push({ ref: r, problem: "match non analysé" });
+  matches.sort((a, b) => matchRefs.indexOf(a.ref) - matchRefs.indexOf(b.ref));
+  const altRef = out.alternative ? refOf(out.alternative, "C") : null;
+  const alt = altRef ? byRef.get(altRef) : undefined;
+  return {
+    resume: clean(plain(out.resume), 400),
+    idee: clean(plain(out.idee), 300),
+    alternative: alt && !playRefusal(alt) ? alt : null,
+    matches,
+    issues,
+  };
 }
 
-/** Niveau d'un combiné d'après sa chance d'ensemble (étiquette du billet). */
-export function comboTier(p: number): "PRUDENT" | "EQUILIBRE" | "AUDACIEUX" {
-  return p >= 0.4 ? "PRUDENT" : p >= 0.28 ? "EQUILIBRE" : "AUDACIEUX";
+/** Billet du jour : uniquement les verdicts JOUER dont le pari est jouable (espérance positive après contrôle). */
+export function ticketOf(matches: CheckedMatch[], blocked: Set<string>) {
+  return matches.filter((m) => m.verdict === "JOUER" && m.pick && !playRefusal(m.pick) && !blocked.has(m.ref)).map((m) => m.pick!);
 }
