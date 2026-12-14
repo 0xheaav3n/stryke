@@ -1,10 +1,18 @@
 import { isAuthenticated } from "@/server/auth/guard";
-import { connection } from "next/server";
-import { getLiveBoard } from "@/server/services/live";
+import { after, connection } from "next/server";
+import { getLiveBoard, refreshLive } from "@/server/services/live";
 
-/** Tableau du direct (lecture en cache ; la mise à jour automatique rafraîchit la source en arrière-plan). */
+export const maxDuration = 30;
+
+/**
+ * Tableau du direct : lu en base sans cache. Si les scores datent de plus de 45 s, une mise à jour
+ * (ESPN puis football-data.org) est lancée après la réponse : le tour suivant du navigateur la reçoit.
+ */
 export async function GET() {
   if (!(await isAuthenticated())) return Response.json({ error: "non_authentifie" }, { status: 401 });
   await connection();
-  return Response.json(await getLiveBoard(), { headers: { "cache-control": "no-store" } });
+  const board = await getLiveBoard();
+  const age = board.refreshedAt ? Date.now() - new Date(board.refreshedAt).getTime() : Infinity;
+  if (age > 45_000) after(() => refreshLive());
+  return Response.json(board, { headers: { "cache-control": "no-store, max-age=0" } });
 }

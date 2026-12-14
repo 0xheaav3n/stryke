@@ -18,10 +18,8 @@ function dayBounds(day: string) {
 const parisDay = (d: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
+/** Liste des matchs, lue en base sans cache : statut et score identiques à ceux du direct au même instant. */
 export async function listMatches(filters: { q?: string; competition?: string; day?: string }) {
-  "use cache";
-  cacheTag(FOOTBALL_TAG);
-  cacheLife({ stale: 30, revalidate: 300, expire: 3600 });
   // seules les données de la source active sont affichées (jamais de mélange démo / réel)
   const where: Prisma.MatchWhereInput = { source: ACTIVE_PROVIDER_ID, ...followedMatchWhere() };
   if (filters.competition) where.competitionId = filters.competition;

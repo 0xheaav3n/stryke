@@ -8,6 +8,7 @@ import { ChevronRight, Clock3, Radio, TriangleAlert } from "lucide-react";
 import type { LiveBoardDto, LiveMatchDto } from "@/server/services/live";
 import { cn } from "@/lib/cn";
 import { liveLabel } from "./labels";
+import { Scorers } from "./scorers";
 
 const TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const href = (id: string) => `/matches/${encodeURIComponent(id)}`;
@@ -76,7 +77,7 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
   const freshness = (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
       <span className={cn("inline-block size-1.5 rounded-full", board.error ? "bg-warn" : fetching ? "animate-pulse bg-accent" : "bg-accent/70")} />
-      <span>Source : {board.isReal ? "football-data.org" : "DEMO (fictif)"}</span>
+      <span>Source : {board.isReal ? "ESPN · football-data.org" : "DEMO (fictif)"}</span>
       <span aria-hidden>·</span>
       <span className="tabular">{age == null ? "en attente de la première actualisation" : age < 5 ? "actualisé à l'instant" : `actualisé il y a ${age < 60 ? `${age} s` : `${Math.floor(age / 60)} min`}`}</span>
     </div>
@@ -152,8 +153,8 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
       )}
 
       <p className="text-[11px] leading-relaxed text-ink-3">
-        Scores fournis par football-data.org. Selon votre offre, ils peuvent arriver avec un léger différé ; la minute de jeu
-        n&apos;est affichée que lorsque la source la transmet (elle n&apos;est jamais estimée). Aucun pari n&apos;est placé.
+        Scores, minute de jeu et buteurs fournis par ESPN (mis à jour environ toutes les minutes pendant un match), calendrier par
+        football-data.org. Aucun pari n&apos;est placé.
       </p>
     </div>
   );
@@ -191,6 +192,7 @@ function LiveCard({ m, flash, now }: { m: LiveMatchDto; flash?: { side: "home" |
         <TeamLine name={m.home.name} short={m.home.short} crest={m.home.crest} score={m.homeScore} lead={(m.homeScore ?? 0) > (m.awayScore ?? 0)} goal={goal === "home"} />
         <TeamLine name={m.away.name} short={m.away.short} crest={m.away.crest} score={m.awayScore} lead={(m.awayScore ?? 0) > (m.homeScore ?? 0)} goal={goal === "away"} />
       </div>
+      <Scorers goals={m.goals} className="mt-2" />
       {showHt && <p className="data mt-2 text-[10px] text-ink-3">MT {m.htHome}–{m.htAway}</p>}
       <AnimatePresence>
         {goal && (
@@ -258,6 +260,7 @@ function DoneRow({ m }: { m: LiveMatchDto }) {
           <span className={cn("min-w-0 flex-1 truncate text-right", played && (m.awayScore ?? 0) > (m.homeScore ?? 0) ? "font-semibold" : "text-ink-2")}>{m.away.name}</span>
           <TeamCrest src={m.away.crest} short={m.away.short} name={m.away.name} size="xs" />
         </span>
+        <Scorers goals={m.goals} className="mt-0.5" />
         <span className="block truncate text-[11px] text-ink-3">{m.competition}{unconfirmed ? " · dernier score connu, fin pas encore confirmée par la source" : ""}</span>
       </span>
     </Link>

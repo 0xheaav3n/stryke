@@ -188,7 +188,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
                   matchId={m.id}
                   matchLabel={`${m.homeTeam.name} – ${m.awayTeam.name}`}
                   competition={m.competition.name}
-                  quotes={m.odds.map((o) => ({ id: o.id, market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice, winamax: o.winamax }))}
+                  quotes={m.odds.filter((o) => o.market === "1X2" || o.market === "Plus/Moins 2,5").map((o) => ({ id: o.id, market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice, winamax: o.winamax }))}
                   disabled={m.status !== "SCHEDULED" || m.kickoff < now}
                 />
               )}

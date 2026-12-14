@@ -3,6 +3,7 @@ import type { FootballDataProvider, FetchWindow } from "./types";
 import { ProviderSnapshotSchema } from "@/server/validation/provider";
 import { settleFromResults } from "./settle";
 import type { ProviderSnapshot } from "@/server/validation/provider";
+import { keepProgress } from "./real/live-espn-core";
 import { deleteInStatements, insertStatements, runStatements, updateInStatements, upsertStatements, type Statement } from "./bulk";
 
 /**
@@ -78,10 +79,28 @@ export async function writeSnapshot(db: PrismaClient, snap: ProviderSnapshot, me
       { keepIfNull: ["aliases", "crestUrl"] },
     ),
   );
+  // une source en différé ne fait jamais reculer un match déjà plus avancé en base (statut, score)
+  const existing = new Map(
+    (
+      await db.match.findMany({
+        where: { id: { in: snap.matches.map((m) => id(m.ref)) }, status: { in: ["LIVE", "FINISHED"] } },
+        select: { id: true, status: true, homeScore: true, awayScore: true, livePhase: true, minute: true, injuryTime: true },
+      })
+    ).map((r) => [r.id, r]),
+  );
   st.push(
     ...upsertStatements(
       "Match",
-      snap.matches.map((m) => ({
+      snap.matches.map((raw) => {
+        const prev = existing.get(id(raw.ref));
+        const kept = prev ? keepProgress(prev, { status: raw.status as string, homeScore: raw.homeScore ?? null, awayScore: raw.awayScore ?? null }) : null;
+        const m =
+          kept && prev && kept.status === prev.status && raw.status !== prev.status
+            ? { ...raw, status: prev.status as typeof raw.status, homeScore: prev.homeScore, awayScore: prev.awayScore, live: prev.status === "LIVE" ? { ...(raw.live ?? {}), phase: prev.livePhase, minute: prev.minute, injuryTime: prev.injuryTime } : null }
+            : kept
+              ? { ...raw, homeScore: kept.homeScore, awayScore: kept.awayScore }
+              : raw;
+        return {
         id: id(m.ref),
         source: src,
         sourceRef: m.ref,
@@ -102,7 +121,8 @@ export async function writeSnapshot(db: PrismaClient, snap: ProviderSnapshot, me
         sourceUpdatedAt: m.live?.sourceUpdatedAt ?? null,
         isDemo,
         fetchedAt,
-      })),
+      };
+      }),
       ["id"],
     ),
   );

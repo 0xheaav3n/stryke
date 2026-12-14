@@ -4,8 +4,6 @@ import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { dataFreshness, refreshTick } from "@/server/data-sources/auto-refresh";
 import { APP_TIMEZONE } from "@/lib/config";
-import { cacheLife, cacheTag } from "next/cache";
-import { FOOTBALL_TAG } from "@/server/cache";
 
 /** Intervalle d'actualisation du tableau du direct côté navigateur. */
 const MIN_INTERVAL_MS = Math.max(15, Number(process.env.LIVE_REFRESH_SECONDS || 30)) * 1000;
@@ -16,7 +14,7 @@ const MIN_INTERVAL_MS = Math.max(15, Number(process.env.LIVE_REFRESH_SECONDS || 
  */
 export async function refreshLive() {
   if (ACTIVE_PROVIDER_ID !== "real") return;
-  await refreshTick(10_000).catch(() => {});
+  await refreshTick(14_000).catch(() => {});
 }
 
 /** Bornes UTC de la journée en cours dans le fuseau de l'application. */
@@ -45,6 +43,8 @@ export interface LiveMatchDto {
   home: { name: string; short: string; crest: string | null };
   away: { name: string; short: string; crest: string | null };
   hasOdds: boolean;
+  /** buteurs (source ESPN), dans l'ordre du match */
+  goals: { minute: number; side: string; player: string; detail: string | null }[];
 }
 
 export interface LiveBoardDto {
@@ -77,16 +77,20 @@ export function withoutStaleLive(board: LiveBoardDto, now: number): LiveBoardDto
   };
 }
 
+/** Lecture directe de la base, sans cache : tous les écrans voient le même état au même instant. */
 async function liveBoardFrom(startIso: string): Promise<LiveBoardDto> {
-  "use cache";
-  cacheTag(FOOTBALL_TAG);
-  cacheLife({ stale: 15, revalidate: 120, expire: 3600 });
   const start = new Date(startIso);
   const end = new Date(start.getTime() + 86400_000);
   const fresh = await dataFreshness();
   const rows = await db.match.findMany({
     where: { source: ACTIVE_PROVIDER_ID, ...followedMatchWhere(), OR: [{ kickoff: { gte: start, lt: end } }, { status: "LIVE" }] },
-    include: { homeTeam: true, awayTeam: true, competition: true, _count: { select: { odds: true } } },
+    include: {
+      homeTeam: true,
+      awayTeam: true,
+      competition: true,
+      _count: { select: { odds: true } },
+      events: { where: { type: "GOAL" }, orderBy: { minute: "asc" }, select: { minute: true, side: true, player: true, detail: true } },
+    },
     orderBy: { kickoff: "asc" },
   });
   const rank = (s: string) => (s === "LIVE" ? 0 : s === "SCHEDULED" ? 1 : 2);
@@ -114,6 +118,7 @@ async function liveBoardFrom(startIso: string): Promise<LiveBoardDto> {
       home: { name: m.homeTeam.name, short: m.homeTeam.shortName, crest: m.homeTeam.crestUrl },
       away: { name: m.awayTeam.name, short: m.awayTeam.shortName, crest: m.awayTeam.crestUrl },
       hasOdds: m._count.odds > 0,
+      goals: m.events,
     })),
   };
 }

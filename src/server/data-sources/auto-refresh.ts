@@ -10,6 +10,7 @@ import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
 import { BANKROLL_TAG, LAB_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
 import { isServerless } from "@/server/runtime";
+import { espnLiveTick } from "./live-espn";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -69,7 +70,13 @@ interface RefreshState {
   historyComps?: string;
   /** ESPN : dernière récupération par clé (« BE1|2026-12 », « table|BE1 ») et mois passés déjà rattrapés */
   es?: { at: Record<string, string>; hist: string[] };
+  /** direct ESPN (score, statut, buteurs) : dernier passage, et dernier passage réussi */
+  espnLiveAt?: string | null;
+  espnLiveOkAt?: string | null;
 }
+
+/** Direct ESPN : un passage toutes les 45 s tant qu'un match est en cours ou proche. */
+const ESPN_LIVE_MS = 45_000;
 
 const ESPN_HOT_MS = 2 * 60_000;
 const ESPN_MONTH_MS = 3 * 3600_000;
@@ -238,6 +245,19 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
     // chaque étape coûte une requête externe (≤ 8 s) : on n'en lance pas une de plus si le budget est presque épuisé
     while (Date.now() - started < budgetMs - 9_000) {
       const now = new Date();
+      // 0. direct (ESPN) : score, statut et buteurs des matchs en cours, avant tout le reste
+      if (age(st.espnLiveAt, now) > ESPN_LIVE_MS) {
+        st.espnLiveAt = now.toISOString();
+        const r = await espnLiveTick(now).catch((e) => ({ ran: true, changed: false, finished: 0, error: e instanceof Error ? e.message : String(e) }));
+        if (r.ran) {
+          ran.push(`espn-live${r.finished ? `:${r.finished} terminé(s)` : ""}`);
+          if (r.changed) changed = true;
+          if (r.error) st.lastError = r.error;
+          else st.espnLiveOkAt = now.toISOString();
+          await setJson(KEY, st);
+          continue;
+        }
+      }
       const fdReady = age(st.fdCoolUntil, now) >= 0;
       let step: SyncStep | null = null;
       let label = "";
@@ -506,7 +526,9 @@ export async function ensureMatchOdds(match: { competitionId: string; kickoff: D
 /** Fraîcheur des données, pour l'affichage (« à jour il y a 2 min »). */
 export async function dataFreshness() {
   const st = await getJson<RefreshState>(KEY);
-  return { liveAt: st?.liveAt ?? null, calendarAt: st?.calendar?.completedAt ?? null, error: st?.lastError ?? null };
+  // âge honnête du direct : dernier passage réussi d'une source de scores (ESPN ou football-data.org)
+  const live = [st?.liveAt, st?.espnLiveOkAt].filter((x): x is string => !!x).sort().pop() ?? null;
+  return { liveAt: live, calendarAt: st?.calendar?.completedAt ?? null, error: st?.lastError ?? null };
 }
 
 /** Âge maximal des cotes au lancement d'une analyse du Lab. */

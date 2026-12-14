@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TeamCrest } from "@/components/ui/team-crest";
 import type { LiveBoardDto, LiveMatchDto } from "@/server/services/live";
 import { liveLabel } from "@/features/live/labels";
+import { Scorers } from "@/features/live/scorers";
 import { cn } from "@/lib/cn";
 
 const TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
@@ -69,6 +70,7 @@ function Row({ m }: { m: LiveMatchDto }) {
         <span className="min-w-0 flex-1 space-y-1">
           <Team name={m.home.name} short={m.home.short} crest={m.home.crest} score={h} bold={(done || live) && (h ?? 0) > (a ?? 0)} />
           <Team name={m.away.name} short={m.away.short} crest={m.away.crest} score={a} bold={(done || live) && (a ?? 0) > (h ?? 0)} />
+          {(live || done) && <Scorers goals={m.goals} className="pr-5 pt-0.5" />}
         </span>
       </Link>
       <span className="w-[4.5rem] shrink-0 pr-3 text-right">

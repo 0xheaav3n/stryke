@@ -7,7 +7,7 @@ const { withoutStaleLive } = await import("./live");
 
 const m = (kickoff: string, livePhase: string | null = "IN_PLAY") => ({
   id: "x", competition: "L1", round: null, kickoff, status: "LIVE", livePhase, minute: 80, injuryTime: null, homeScore: 1, awayScore: 0,
-  htHome: null, htAway: null, home: { name: "A", short: "A", crest: null }, away: { name: "B", short: "B", crest: null }, hasOdds: false,
+  htHome: null, htAway: null, home: { name: "A", short: "A", crest: null }, away: { name: "B", short: "B", crest: null }, hasOdds: false, goals: [],
 });
 const board = (ms: ReturnType<typeof m>[]) => ({ source: "real", isReal: true, refreshedAt: null, error: null, intervalSeconds: 30, matches: ms });
 
