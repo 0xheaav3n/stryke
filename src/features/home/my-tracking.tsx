@@ -4,6 +4,7 @@ import { formatMoney, formatOdds } from "@/lib/format";
 import { liveLabel } from "@/features/live/labels";
 import { dismissBilanAction } from "@/server/actions/home";
 import { cn } from "@/lib/cn";
+import { legPick } from "@/features/bankroll/combo";
 import type { getHome } from "@/server/services/home";
 
 type Home = Awaited<ReturnType<typeof getHome>>;
@@ -67,12 +68,12 @@ export function MyTracking({ home }: { home: Home }) {
                   </span>
                 </div>
                 <ul className="mt-1.5 space-y-1">
-                  {(b.legs.length ? b.legs : [{ id: b.id, matchLabel: b.matchLabel, selection: b.selection, status: b.status, match: null }]).map((l) => {
+                  {(b.legs.length ? b.legs : [{ id: b.id, matchLabel: b.matchLabel, market: b.market, selection: b.selection, status: b.status, match: null }]).map((l) => {
                     const st = legState(l as Bet["legs"][number]);
                     return (
                       <li key={l.id} className="flex items-baseline justify-between gap-2 text-[12px]">
                         <span className="min-w-0 text-ink-2">
-                          <span className="text-ink">{l.selection}</span> · {l.matchLabel}
+                          <span className="text-ink">{legPick(l.matchLabel, l.market, l.selection)}</span> · {l.matchLabel}
                         </span>
                         <span className={cn("shrink-0 text-[11px]", st.cls)}>{st.label}</span>
                       </li>
@@ -128,7 +129,7 @@ export function BilanCard({ home }: { home: Home }) {
         {b.bets.slice(0, 8).map((x) => (
           <li key={x.id} className="flex items-baseline justify-between gap-2 text-[12px]">
             <span className="min-w-0 text-ink-2">
-              <span className="text-ink">{x.kind === "COMBO" ? `Combiné (${x.legs.length})` : x.selection}</span> · {x.kind === "COMBO" ? x.legs.map((l) => l.matchLabel).join(", ") : x.matchLabel}
+              <span className="text-ink">{x.kind === "COMBO" ? `Combiné (${x.legs.length})` : legPick(x.matchLabel, x.market, x.selection)}</span> · {x.kind === "COMBO" ? x.legs.map((l) => l.matchLabel).join(", ") : x.matchLabel}
             </span>
             <span className={cn("shrink-0 font-medium", LEG_STATE[x.status]?.cls)}>{LEG_STATE[x.status]?.label}</span>
           </li>
