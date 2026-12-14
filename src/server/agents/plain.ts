@@ -63,7 +63,17 @@ export function plainText(text: string, cands: PlainCandidate[], news: PlainNews
   });
   t = t.replace(/\b(C\d+)\b/gi, (all, r: string) => (cand.get(r.toUpperCase()) ? plainPick(cand.get(r.toUpperCase())!) : all));
   t = t.replace(/\b(M\d+)\b/gi, (all, r: string) => match.get(r.toUpperCase()) ?? all);
-  t = t.replace(/\b(N\d+)\b/gi, (all, r: string) => src.get(r.toUpperCase()) ?? "une actualité");
+  // N# seul : « selon N3 » → « selon L'Équipe » ; ailleurs la source va entre parenthèses
+  t = t.replace(/(selon |par |d'après )?\b(N\d+)\b/gi, (_all, intro: string | undefined, r: string) => {
+    const name = src.get(r.toUpperCase());
+    if (!name) return intro ? `${intro}une actualité` : "";
+    return intro ? `${intro}${name}` : `(${name})`;
+  });
+  // source répétée (« L'Équipe L'Équipe », « L'Équipe (L'Équipe) ») : une seule fois
+  for (const name of new Set(src.values())) {
+    const e = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp(`${e}\\s*\\(?${e}\\)?`, "g"), name).replace(new RegExp(`\\(${e}\\)\\s*\\(${e}\\)`, "g"), `(${name})`);
+  }
   // sigles et notations
   t = t
     .replace(/p_march[ée]/gi, "le marché")

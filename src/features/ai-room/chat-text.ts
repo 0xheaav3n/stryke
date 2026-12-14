@@ -33,6 +33,7 @@ export function tidy(s: string) {
     .replace(/\bEV\b/g, "rentabilité")
     .replace(/(\d)\s?pts\b/g, "$1 points")
     .replace(/@\s?(\d+[,.]\d+)/g, "à $1")
+    .replace(/(L'Équipe|RMC Sport|So Foot|BBC Sport|Sky Sports|ESPN|The Guardian|The Athletic)\s+\(?\1\)?/g, "$1")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([,.;:])/g, "$1")
     .trim();

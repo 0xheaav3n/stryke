@@ -20,6 +20,9 @@ describe("langage courant du Lab", () => {
     expect(plainText("C9 Swansea (M3) offre la meilleure EV avec un écart de 12 pts.", cands, news)).toBe("Swansea offre la meilleure rentabilité avec un écart de 12 points.");
     expect(plainText("La Lazio est leader (N3, L'Équipe).", cands, news)).toBe("La Lazio est leader (L'Équipe).");
     expect(plainText("Je soutiens C4 sur M1 selon N3", cands, news)).toBe("Je soutiens Plus de 2,5 buts sur Frosinone – Lazio selon L'Équipe");
+    expect(plainText("La Lazio domine selon L'Équipe N3.", cands, news)).toBe("La Lazio domine selon L'Équipe.");
+    expect(plainText("Lazio en grande forme N3.", cands, news)).toBe("Lazio en grande forme (L'Équipe).");
+    expect(plainText("Lazio en forme (N3, L'Équipe) N3", cands, news)).toBe("Lazio en forme (L'Équipe)");
     expect(plainText("Écart entre p_marché et p_modèle, cote @2,20", cands, news)).toBe("Écart entre le marché et le modèle, cote à 2,20");
   });
 
