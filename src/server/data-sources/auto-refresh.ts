@@ -516,7 +516,8 @@ const ANALYSIS_ODDS_MS = Number(process.env.ANALYSIS_ODDS_HOURS || 3) * 3600_000
  * Avant une analyse du Lab : rafraîchit les cotes des compétitions concernées si elles ont plus de 3 h,
  * tant qu'il reste des crédits The Odds API. Renvoie une note lisible (vide s'il n'y avait rien à faire).
  */
-export async function refreshOddsForAnalysis(competitionRefs: string[], now = new Date()): Promise<string> {
+/** `force` : compétitions à rafraîchir même si leurs cotes sont récentes (ex. cotes Betclic manquantes). */
+export async function refreshOddsForAnalysis(competitionRefs: string[], now = new Date(), force: string[] = []): Promise<string> {
   const cfg = realConfig();
   if (ACTIVE_PROVIDER_ID !== "real" || !cfg.oddsKey) return "";
   const codes = [...new Set(competitionRefs.map((r) => r.replace(/^fd-c-/, "")))].filter((c) => SPORT_KEYS[c] && followedCodes(cfg).includes(c));
@@ -525,7 +526,7 @@ export async function refreshOddsForAnalysis(competitionRefs: string[], now = ne
   let remaining = st.oddsRemaining;
   let lowCredits = false;
   for (const code of codes) {
-    if (age(st.oddsAt[code], now) < ANALYSIS_ODDS_MS) continue;
+    if (age(st.oddsAt[code], now) < ANALYSIS_ODDS_MS && !force.some((f) => f.replace(/^fd-c-/, "") === code)) continue;
     if (remaining !== null && remaining <= ODDS_MIN_CREDITS) {
       lowCredits = true;
       break;

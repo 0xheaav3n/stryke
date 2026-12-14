@@ -204,7 +204,8 @@ export interface EngineStatus {
 export interface AgentEngine {
   status(): Promise<EngineStatus>;
   /** `light` : tâche simple (résumé d'actualité) confiée au modèle léger quand le moteur en a un. */
-  completeJson(input: { system: string; prompt: string; schema: object; temperature?: number; attempt?: number; light?: boolean }): Promise<unknown>;
+  /** `maxTokens` / `timeoutMs` : réponses longues (analyse de toute une journée). */
+  completeJson(input: { system: string; prompt: string; schema: object; temperature?: number; attempt?: number; light?: boolean; maxTokens?: number; timeoutMs?: number }): Promise<unknown>;
 }
 
 /* ------------------------------------------------------------------

@@ -100,7 +100,7 @@ export async function groqStatus(): Promise<EngineStatus> {
 
 export const groqEngine: AgentEngine = {
   status: groqStatus,
-  async completeJson({ system, prompt, schema, temperature = 0.4, light }) {
+  async completeJson({ system, prompt, schema, temperature = 0.4, light, maxTokens, timeoutMs }) {
     if (!key()) throw new EngineError("Clé Groq absente (GROQ_API_KEY).");
     const order = light ? [GROQ_LIGHT_MODEL, ...GROQ_CHAIN.filter((m) => m !== GROQ_LIGHT_MODEL)] : GROQ_CHAIN;
     let wait = Infinity;
@@ -115,8 +115,8 @@ export const groqEngine: AgentEngine = {
       }
       try {
         return model.startsWith("gemini/")
-          ? await geminiRequest(model.slice(7), { system, prompt, schema: strictSchema(schema), temperature, timeoutMs: GEMINI_TIMEOUT_MS })
-          : await request(model, { system, prompt, schema, temperature });
+          ? await geminiRequest(model.slice(7), { system, prompt, schema: strictSchema(schema), temperature, timeoutMs: timeoutMs ?? GEMINI_TIMEOUT_MS, maxTokens })
+          : await request(model, { system, prompt, schema, temperature, maxTokens, timeoutMs });
       } catch (e) {
         // modèle injoignable, trop lent ou en erreur : on passe au suivant (une réponse mal formée, elle, est redemandée)
         if (!(e instanceof EngineRateLimitError)) {
@@ -150,7 +150,9 @@ async function request(
     prompt,
     schema,
     temperature,
-  }: { system: string; prompt: string; schema: object; temperature: number },
+    maxTokens = 2000,
+    timeoutMs = TIMEOUT_MS,
+  }: { system: string; prompt: string; schema: object; temperature: number; maxTokens?: number; timeoutMs?: number },
 ) {
   let res: Response;
   try {
@@ -160,11 +162,11 @@ async function request(
         authorization: `Bearer ${key()}`,
         "content-type": "application/json",
       },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         temperature,
-        max_completion_tokens: 2000,
+        max_completion_tokens: maxTokens,
         ...(model.startsWith("openai/gpt-oss")
           ? { reasoning_effort: "low" }
           : {}),

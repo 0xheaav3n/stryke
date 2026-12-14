@@ -168,6 +168,7 @@ export function oddsStatements(
           bookmaker: o.bookmaker,
           avgPrice: o.avgPrice ?? null,
           winamax: o.winamax ?? null,
+          betclic: o.betclic ?? null,
           books: o.books ?? null,
           isDemo: meta.isDemo,
           fetchedAt: meta.fetchedAt,

@@ -8,11 +8,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { legPick } from "@/features/bankroll/combo";
 import { formatDateTime, formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { getAiRoom, getDebatableMatches } from "@/server/services/ai-room";
+import { getAiRoom } from "@/server/services/ai-room";
 import { DebateNews, DebateVersion, ImpactAlerts } from "@/features/news/debate-news";
 import { LiveDebate } from "@/features/ai-room/live-debate";
 import { isServerless } from "@/server/runtime";
-import { NewDebateForm } from "@/features/ai-room/new-debate-form";
+import { AnalystRunner } from "@/features/ai-room/analyst-runner";
+import { AnalystView } from "@/features/ai-room/analyst-view";
+import { ANALYST_MODE } from "@/server/agents/analyst";
+import { readReport } from "@/server/agents/analyst-report";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
@@ -21,7 +24,7 @@ import { ScanSection } from "@/features/ai-room/scan-section";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
 import { dailyDebateId } from "@/server/agents/orchestrator";
 import { tidy } from "@/features/ai-room/chat-text";
-import { formatDay, formatTime } from "@/lib/format";
+import { formatDay } from "@/lib/format";
 
 export const metadata = { title: "Lab" };
 
@@ -51,7 +54,7 @@ export default function AiRoomPage() {
         <div className="mb-5">
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            Chaque jour, nos consultants publient une fiche par match, en discutent, puis vous proposent un billet : simples et combinés. Rien n&apos;est joué sans vous.
+            Chaque jour, l&apos;analyste étudie tous les matchs et compose un billet sur les cotes Betclic : simples et combinés. Rien n&apos;est joué sans vous.
           </p>
         </div>
         <Suspense
@@ -84,20 +87,23 @@ const matchNames = (d: Debate) =>
   d.matchLinks.length ? d.matchLinks.map((l) => `${l.match.homeTeam.name} – ${l.match.awayTeam.name}`) : d.match ? [`${d.match.homeTeam.name} – ${d.match.awayTeam.name}`] : [];
 
 function verdictOf(d: Debate) {
+  if (d.mode === ANALYST_MODE && d.status === "CLOSED" && d.verdict === "OPTIONS") return { label: "Billet proposé · pas de bonne affaire nette", tone: "#C5F368" };
   if (DEBATE_STATUS[d.status]) return { label: d.status === "RUNNING" ? "En cours" : DEBATE_STATUS[d.status].label, tone: DEBATE_STATUS[d.status].tone };
   return { label: d.verdict ? VERDICT[d.verdict]?.label ?? d.verdict : "—", tone: d.verdict ? VERDICT[d.verdict]?.tone ?? "#a4a7ae" : "#a4a7ae" };
 }
 
 async function AiRoomContent() {
   await connection();
-  const [{ agents, debates, engine, record }, debatable, dailyId] = await Promise.all([getAiRoom(), getDebatableMatches(), dailyDebateId()]);
+  const [{ agents, debates, engine, record }, dailyId] = await Promise.all([getAiRoom(), dailyDebateId()]);
   const running = debates.find((d) => d.status === "RUNNING");
   const launchBlocked = !engine.ready
     ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
     : running ? "Une analyse est en cours : elle s'affiche juste au-dessus." : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
   // à l'affiche : la discussion en cours, sinon le pronostic du jour, sinon le dernier abouti
-  const daily = dailyId ? debates.find((d) => d.id === dailyId && d.status === "CLOSED") : undefined;
+  const dailyAny = dailyId ? debates.find((d) => d.id === dailyId) : undefined;
+  const daily = dailyAny?.status === "CLOSED" ? dailyAny : undefined;
+  const dailyFailed = dailyAny && (dailyAny.status === "ERROR" || dailyAny.status === "CANCELLED") ? dailyAny : undefined;
   const featured = running ?? daily ?? debates.find((d) => d.status === "CLOSED");
   const today = !!featured && (featured === running || featured === daily);
   const dayAgo = new Date(new Date().getTime() - 86400_000);
@@ -106,7 +112,7 @@ async function AiRoomContent() {
   const seen = new Set<string>(featured ? [key(featured)] : []);
   const history: Debate[] = [];
   for (const d of debates) {
-    if (d === featured || d.status === "RUNNING") continue;
+    if (d === featured || d === dailyFailed || d.status === "RUNNING") continue;
     if (d.status !== "CLOSED" && d.createdAt <= dayAgo) continue;
     if (seen.has(key(d))) continue;
     seen.add(key(d));
@@ -126,14 +132,25 @@ async function AiRoomContent() {
       )}
       {engine.ready && !running && <AutoDaily />}
 
+      {dailyFailed && (
+        <div className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-xs text-warn">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            L&apos;analyse du jour n&apos;a pas abouti : {dailyFailed.error ?? "erreur inconnue"} Nouvel essai automatique dans 20 minutes, ou relancez-la ci-dessous.
+          </span>
+        </div>
+      )}
+
       {featured ? (
         <section>
           <SectionTitle
             icon={running ? <Radio className="size-4 text-neg" /> : <Trophy className="size-4 text-accent" />}
-            title={running ? "Discussion en direct" : today ? "Le pronostic du jour" : "Dernier pronostic"}
+            title={running ? "Analyse en cours" : today ? "L'analyse du jour" : "Dernière analyse"}
             hint={matchDays(featured)}
           />
-          {running ? (
+          {running && running.mode === ANALYST_MODE ? (
+            <AnalystRunner debateId={running.id} matches={running.matchLinks.length} />
+          ) : running ? (
             <div className="space-y-3">
               <MatchList d={running} />
               <LiveDebate
@@ -149,10 +166,9 @@ async function AiRoomContent() {
                   messages: running.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content })),
                 }}
               />
-              <p className="text-[11px] text-ink-3">Le billet (simples et combinés) s&apos;affiche ici dès que le Chairman a conclu.</p>
             </div>
           ) : (
-            <AnalysisCard d={featured} agents={chatAgents} openChat />
+            <DebateBody d={featured} agents={chatAgents} featured />
           )}
         </section>
       ) : (
@@ -160,8 +176,8 @@ async function AiRoomContent() {
           <Suspense fallback={<Skeleton className="h-72" />}>
             <ScanSection />
           </Suspense>
-          <EmptyState icon={<MessagesSquare className="size-4" />} title="Pas encore de discussion">
-            Le pronostic du jour se lance tout seul dès qu&apos;un match coté est au programme.
+          <EmptyState icon={<MessagesSquare className="size-4" />} title="Pas encore d'analyse">
+            L&apos;analyse du jour se lance toute seule dès qu&apos;un match coté est au programme.
           </EmptyState>
         </>
       )}
@@ -175,27 +191,11 @@ async function AiRoomContent() {
 
       <details className="group rounded-2xl border border-line bg-surface">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
-          <Sparkles className="size-4 text-accent" /> Lancer une autre analyse
+          <Sparkles className="size-4 text-accent" /> Relancer l&apos;analyse
           <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-4 border-t border-line p-4">
           <DailyLauncher disabledReason={launchBlocked} />
-          <details className="border-t border-line pt-3">
-            <summary className="cursor-pointer list-none text-xs text-ink-2 hover:text-ink">Ou choisir les matchs moi-même ›</summary>
-            <div className="mt-3">
-              <NewDebateForm
-                matches={debatable.map((m) => ({
-                  id: m.id,
-                  label: `${m.homeTeam.name} – ${m.awayTeam.name}`,
-                  competition: m.competition.name,
-                  kickoffLabel: formatTime(m.kickoff),
-                  dayLabel: formatDay(m.kickoff),
-                  quotes: m._count.odds,
-                }))}
-                disabledReason={launchBlocked}
-              />
-            </div>
-          </details>
         </div>
       </details>
 
@@ -222,7 +222,7 @@ async function AiRoomContent() {
                       <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
                     </summary>
                     <div className="border-t border-line p-3 sm:p-4">
-                      <AnalysisCard d={d} agents={chatAgents} bare />
+                      <DebateBody d={d} agents={chatAgents} />
                     </div>
                   </details>
                 </li>
@@ -233,6 +233,20 @@ async function AiRoomContent() {
       )}
     </div>
   );
+}
+
+/** Une analyse terminée : rapport de l'analyste, ou ancienne discussion des spécialistes. */
+function DebateBody({ d, agents, featured = false }: { d: Debate; agents: Agents; featured?: boolean }) {
+  const report = d.mode === ANALYST_MODE ? d.messages.map((m) => readReport(m.content)).find(Boolean) : null;
+  if (report) return <AnalystView report={report} suggestions={d.suggestions} agents={agents} verdict={verdictOf(d)} />;
+  if (d.mode === ANALYST_MODE)
+    return (
+      <div className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-xs text-warn">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+        <span>{d.error ?? "Analyse interrompue."} Aucun billet n&apos;a été proposé.</span>
+      </div>
+    );
+  return featured ? <AnalysisCard d={d} agents={agents} openChat /> : <AnalysisCard d={d} agents={agents} bare />;
 }
 
 function SectionTitle({ icon, title, hint }: { icon: React.ReactNode; title: string; hint?: string }) {

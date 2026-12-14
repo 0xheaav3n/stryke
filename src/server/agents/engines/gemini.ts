@@ -14,7 +14,7 @@ export class GeminiDailyQuotaError extends EngineRateLimitError {}
 
 export async function geminiRequest(
   model: string,
-  { system, prompt, schema, temperature, timeoutMs }: { system: string; prompt: string; schema: unknown; temperature: number; timeoutMs: number },
+  { system, prompt, schema, temperature, timeoutMs, maxTokens = 4000 }: { system: string; prompt: string; schema: unknown; temperature: number; timeoutMs: number; maxTokens?: number },
 ) {
   let res: Response;
   try {
@@ -25,7 +25,7 @@ export async function geminiRequest(
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `${system}\nRéponds uniquement en français, au format JSON demandé.` }] },
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature, maxOutputTokens: 4000, responseMimeType: "application/json", responseJsonSchema: schema },
+        generationConfig: { temperature, maxOutputTokens: Math.max(4000, maxTokens), responseMimeType: "application/json", responseJsonSchema: schema },
       }),
     });
   } catch (e) {

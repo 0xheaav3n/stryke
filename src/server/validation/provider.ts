@@ -57,6 +57,7 @@ export const ProviderOddsSchema = z.object({
   bookmaker: z.string().min(1),
   avgPrice: z.number().finite().gt(1).lt(1000).nullable().optional(),
   winamax: z.number().finite().gt(1).lt(1000).nullable().optional(),
+  betclic: z.number().finite().gt(1).lt(1000).nullable().optional(),
   books: z.number().int().positive().nullable().optional(),
 });
 

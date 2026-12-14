@@ -51,15 +51,17 @@ type Quote = NonNullable<ProviderMatch["odds"]>[number];
  * Marchés retenus : 1X2 et Plus/Moins (lignes en ,5 uniquement, réglables sans remboursement).
  */
 export function aggregateOdds(ev: OddsEvent): Quote[] {
-  const acc = new Map<string, { market: string; selection: string; best: number; bookmaker: string; sum: number; n: number; winamax: number | null }>();
+  const acc = new Map<string, { market: string; selection: string; best: number; bookmaker: string; sum: number; n: number; winamax: number | null; betclic: number | null }>();
   const add = (market: string, selection: string, price: number, bookmaker: string, key: string) => {
     if (!(price > 1 && price < 1000)) return;
     const k = `${market}|${selection}`;
     const cur = acc.get(k);
     const wmx = key.startsWith("winamax") ? price : null;
-    if (!cur) acc.set(k, { market, selection, best: price, bookmaker, sum: price, n: 1, winamax: wmx });
+    const bcl = key.startsWith("betclic") ? price : null;
+    if (!cur) acc.set(k, { market, selection, best: price, bookmaker, sum: price, n: 1, winamax: wmx, betclic: bcl });
     else {
       if (wmx !== null) cur.winamax = wmx;
+      if (bcl !== null) cur.betclic = bcl;
       cur.sum += price;
       cur.n++;
       if (price > cur.best) {
@@ -90,7 +92,7 @@ export function aggregateOdds(ev: OddsEvent): Quote[] {
   for (const q of acc.values()) {
     // un marché n'est gardé que s'il est coté par au moins 2 bookmakers
     if (q.n < 2) continue;
-    out.push({ market: q.market, selection: q.selection, price: q.best, bookmaker: q.bookmaker, avgPrice: Math.round((q.sum / q.n) * 100 + 1e-6) / 100, books: q.n, winamax: q.winamax });
+    out.push({ market: q.market, selection: q.selection, price: q.best, bookmaker: q.bookmaker, avgPrice: Math.round((q.sum / q.n) * 100 + 1e-6) / 100, books: q.n, winamax: q.winamax, betclic: q.betclic });
   }
   // ne garder que les marchés complets (toutes les issues présentes)
   const byMarket = new Map<string, Quote[]>();
@@ -147,7 +149,7 @@ export function aggregateExtended(ev: OddsEvent & { bookmakers: { markets: { out
       }
     }
   }
-  const all = [...acc.values()].filter((q) => q.n >= 2).map((q) => ({ market: q.market, selection: q.selection, price: q.best, bookmaker: q.bookmaker, avgPrice: Math.round((q.sum / q.n) * 100 + 1e-6) / 100, books: q.n, winamax: null }));
+  const all = [...acc.values()].filter((q) => q.n >= 2).map((q) => ({ market: q.market, selection: q.selection, price: q.best, bookmaker: q.bookmaker, avgPrice: Math.round((q.sum / q.n) * 100 + 1e-6) / 100, books: q.n, winamax: null, betclic: null }));
   const complete = (market: string, n: number) => {
     const qs = all.filter((q) => q.market === market);
     return qs.length === n ? qs : [];

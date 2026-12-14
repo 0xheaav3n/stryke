@@ -133,6 +133,8 @@ model OddsQuote {
   bookmaker String
   /// Cote proposée par Winamax (FR), si Winamax cote cette sélection
   winamax   Float?
+  /// Cote proposée par Betclic (FR), si Betclic cote cette sélection : base du billet du Lab
+  betclic   Float?
   /// Cote moyenne sur l'ensemble des bookmakers, et leur nombre
   avgPrice  Float?
   books     Int?

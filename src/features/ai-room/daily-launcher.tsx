@@ -8,11 +8,9 @@ import { cn } from "@/lib/cn";
 const SCOPES = [
   { id: "today", label: "Aujourd'hui" },
   { id: "tomorrow", label: "Demain" },
-  { id: "48h", label: "48 h" },
-  { id: "week", label: "7 jours" },
 ] as const;
 
-/** Un bouton : l'application choisit les matchs avec cotes, les agents en discutent brièvement, le Chairman sort 3 options. */
+/** Un bouton : l'application prend les matchs cotés de la journée choisie et l'analyste en sort l'analyse et le billet. */
 export function DailyLauncher({ disabledReason }: { disabledReason: string | null }) {
   const [state, action, pending] = useActionState<StartDebateState, FormData>(startDailyAction, { ok: false, message: null });
   const [scope, setScope] = useState<(typeof SCOPES)[number]["id"]>("today");
@@ -39,7 +37,7 @@ export function DailyLauncher({ disabledReason }: { disabledReason: string | nul
         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3.5 text-sm font-semibold text-bg transition-opacity disabled:opacity-40"
       >
         {pending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-        Lancer le pronostic
+        Lancer l&apos;analyse
       </button>
       {(disabledReason || state.message) && (
         <p role="status" className={cn("text-xs", state.ok ? "text-pos" : "text-ink-3")}>

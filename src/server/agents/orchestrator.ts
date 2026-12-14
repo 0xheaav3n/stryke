@@ -4,6 +4,8 @@ import { db } from "@/server/db";
 import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
 import { SCAN_PREFIX, pickMarket, scanAuthor, scanMatch, type ScanPost } from "./scan";
+import { ANALYST_MODE, createAnalystRun } from "./analyst";
+import { MAX_ANALYST_MATCHES } from "./analyst-core";
 import {
   VALUE_MIN_EV,
   buildCandidates,
@@ -185,7 +187,12 @@ function candidateTable(matches: MatchIn[], cands: Candidate[], now: Date) {
   return out.join("\n");
 }
 
-async function loadTable(debateId: string, now: Date) {
+/** Cotes Betclic seules (prix Betclic, probabilité du marché toujours tirée de la moyenne des bookmakers). */
+function betclicOnly<T extends { price: number; bookmaker: string; betclic: number | null }>(odds: T[]): T[] {
+  return odds.filter((o) => o.betclic !== null).map((o) => ({ ...o, price: o.betclic!, bookmaker: "Betclic" }));
+}
+
+export async function loadTable(debateId: string, now: Date, opts: { betclic?: boolean } = {}) {
   const links = await db.debateMatch.findMany({
     where: { debateId },
     orderBy: { ref: "asc" },
@@ -284,7 +291,7 @@ async function loadTable(debateId: string, now: Date) {
       away: m.awayTeam.name,
       competition: m.competition.name,
       kickoff: m.kickoff,
-      odds: m.status === "SCHEDULED" && m.kickoff.getTime() > now.getTime() + 5 * 60_000 ? m.odds : [],
+      odds: m.status === "SCHEDULED" && m.kickoff.getTime() > now.getTime() + 5 * 60_000 ? (opts.betclic ? betclicOnly(m.odds) : m.odds) : [],
       model: hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null,
       scorers: [
         ...playersOf(m.homeTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "home", hs?.goalsFor ?? null),
@@ -301,6 +308,12 @@ async function loadTable(debateId: string, now: Date) {
       odds: m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice })),
     });
     scanRef.set(m.id, `${ref} ${label}`);
+    // billet Betclic : la cote affichée sur la fiche est celle de Betclic (absente si Betclic ne propose pas ce pari)
+    if (sc && opts.betclic) {
+      const mk = pickMarket(sc.pick.kind);
+      const q = mk ? m.odds.find((o) => o.market === mk.market && o.selection === mk.selection && o.betclic !== null) : undefined;
+      sc.pick = { ...sc.pick, odds: q?.betclic ?? null, bookmaker: q ? "Betclic" : null };
+    }
     if (sc)
       scanPosts.push({
         matchId: m.id,
@@ -345,6 +358,7 @@ async function loadTable(debateId: string, now: Date) {
     candidates,
     watch,
     scanPosts,
+    matchesIn,
     brief:
       buildBrief(brief, now, { withOdds: false }) +
       "\n" +
@@ -422,7 +436,7 @@ export async function startDebate(
 export type DailyScope = "today" | "tomorrow" | "48h" | "week";
 
 /** Bornes UTC d'un jour de Paris décalé de `offset` jours. */
-function parisDayBounds(now: Date, offset: number) {
+export function parisDayBounds(now: Date, offset: number) {
   const day = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
@@ -440,8 +454,8 @@ function parisDayBounds(now: Date, offset: number) {
 }
 
 /**
- * Analyse du jour : l'application choisit elle-même les matchs à venir qui ont des cotes réelles
- * (les plus proches d'abord, au plus MAX_DEBATE_MATCHES), puis lance l'analyse courte avec ticket final.
+ * Analyse du jour : l'application prend tous les matchs de la période qui ont des cotes réelles (au plus
+ * MAX_ANALYST_MATCHES, ceux cotés chez Betclic d'abord) et crée l'analyse ; l'analyste la réalise (runAnalyst).
  */
 export async function startDailyAnalysis(
   scope: DailyScope,
@@ -468,31 +482,13 @@ export async function startDailyAnalysis(
       take: 120,
       include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } }, odds: true },
     });
-    if (rows.length <= MAX_DEBATE_MATCHES) return rows;
-    // trop de matchs pour une discussion : on garde ceux dont les chiffres dégagent la tendance la plus nette
-    const teamIds = [...new Set(rows.flatMap((m) => [m.homeTeamId, m.awayTeamId]))];
-    const past = await db.match.findMany({
-      where: { source: "real", status: "FINISHED", homeScore: { not: null }, awayScore: { not: null }, kickoff: { lt: now, gte: new Date(now.getTime() - 200 * 86400_000) }, OR: [{ homeTeamId: { in: teamIds } }, { awayTeamId: { in: teamIds } }] },
-      select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
-      orderBy: { kickoff: "desc" },
-    });
-    const games = (id: string) => past.filter((g) => g.homeTeamId === id || g.awayTeamId === id).slice(0, 20).map((g) => ({ ...g, homeScore: g.homeScore!, awayScore: g.awayScore! }));
-    const scored = rows.map((m) => {
-      const sc = scanMatch({
-        matchId: m.id,
-        home: { id: m.homeTeamId, name: m.homeTeam.name },
-        away: { id: m.awayTeamId, name: m.awayTeam.name },
-        homeGames: games(m.homeTeamId),
-        awayGames: games(m.awayTeamId),
-        odds: m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice })),
-      });
-      return { m, score: sc ? sc.pick.p : 0 };
-    });
-    return scored
-      .sort((a, b) => b.score - a.score || a.m.kickoff.getTime() - b.m.kickoff.getTime())
-      .slice(0, MAX_DEBATE_MATCHES)
-      .map((x) => x.m)
-      .sort((a, b) => a.kickoff.getTime() - b.kickoff.getTime());
+    // l'analyste prend tous les matchs de la période ; au-delà de la limite, ceux cotés chez Betclic d'abord
+    const betclic = (m: (typeof rows)[number]) => m.odds.some((o) => o.betclic !== null);
+    return rows
+      .slice()
+      .sort((x, y) => Number(betclic(y)) - Number(betclic(x)) || x.kickoff.getTime() - y.kickoff.getTime())
+      .slice(0, MAX_ANALYST_MATCHES)
+      .sort((x, y) => x.kickoff.getTime() - y.kickoff.getTime());
   };
   let matches = await pick(start, end);
   // soirée finie : on passe aux matchs de demain plutôt que de ne rien proposer
@@ -504,7 +500,20 @@ export async function startDailyAnalysis(
       error:
         "Aucun match à venir avec des cotes publiées pour le moment.",
     };
-  return startDebate(matches.map((m) => m.id));
+  if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { ok: false, error: "Une analyse est déjà en cours." };
+  const status = await activeEngineStatus();
+  if (!status.ready) return { ok: false, error: status.detail };
+  const day = matches[0]!.kickoff.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
+  const id = await createAnalystRun(
+    matches.map((m) => m.id),
+    `Analyse du ${day} · ${matches.length} match${matches.length > 1 ? "s" : ""}`,
+  );
+  // relance manuelle de la journée : elle devient l'analyse du jour affichée
+  if (scope === "today") {
+    const value = JSON.stringify({ day: parisDayBounds(now, 0).day, debateId: id, triedAt: now.toISOString() });
+    await db.appState.upsert({ where: { key: DAILY_KEY }, create: { key: DAILY_KEY, value }, update: { value } });
+  }
+  return { ok: true, id };
 }
 
 const DAILY_KEY = "lab-daily";
@@ -523,7 +532,14 @@ export async function ensureDailyAnalysis(): Promise<{ started: string | null; r
   } catch {
     cur = null;
   }
-  if (cur?.day === day && (cur.debateId || now.getTime() - new Date(cur.triedAt).getTime() < 3600_000)) return { started: null, reason: null };
+  if (cur?.day === day) {
+    const recent = now.getTime() - new Date(cur.triedAt).getTime() < (cur.debateId ? 20 * 60_000 : 3600_000);
+    // analyse du jour réussie ou en cours : rien à faire ; échouée (quota, erreur) : nouvel essai après 20 min
+    const prev = cur.debateId ? await db.debate.findUnique({ where: { id: cur.debateId }, select: { status: true, mode: true } }) : null;
+    // une ancienne discussion à plusieurs agents ne compte pas : l'analyste refait la journée
+    const legacy = prev && prev.mode !== ANALYST_MODE;
+    if (!legacy && (recent || (prev && prev.status !== "ERROR" && prev.status !== "CANCELLED"))) return { started: null, reason: null };
+  }
   if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { started: null, reason: "Une analyse est déjà en cours." };
   const status = await activeEngineStatus();
   if (!status.ready) return { started: null, reason: status.detail };
@@ -950,7 +966,7 @@ const TIER_TITLE: Record<Tier, string> = {
 };
 
 /** Capital fictif actuel (bankroll de l'utilisateur), pour la mise conseillée. */
-async function currentCapital() {
+export async function currentCapital() {
   const [settings, bets] = await Promise.all([
     db.bankrollSettings.findUnique({ where: { id: 1 } }),
     db.bet.findMany({ select: { status: true, stake: true, odds: true, settledOdds: true } }),
