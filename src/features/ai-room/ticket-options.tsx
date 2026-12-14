@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Flame, Plus, Scale, ShieldCheck, X } from "lucide-react";
+import { Check, Flame, Plus, Scale, ShieldCheck, Utensils, X } from "lucide-react";
 import { AgentAvatar } from "@/features/ai-room/agent-avatar";
 import { plainChance, plainPick, plainValue } from "@/server/agents/plain";
 import { tidy } from "@/features/ai-room/chat-text";
@@ -41,6 +41,7 @@ const RISK = {
   PRUDENT: { label: "Prudent", icon: ShieldCheck, cls: "border-pos/40 bg-pos/10 text-pos" },
   EQUILIBRE: { label: "Équilibré", icon: Scale, cls: "border-accent/40 bg-accent/10 text-accent" },
   AUDACIEUX: { label: "Audacieux", icon: Flame, cls: "border-warn/40 bg-warn/10 text-warn" },
+  CARTE: { label: "À la carte", icon: Utensils, cls: "border-line-strong bg-surface-3 text-ink-2" },
 } as const;
 
 const pct = (p: number) => `${Math.round(p * 100)} %`;
@@ -60,13 +61,13 @@ function parseSupport(raw: string | null): { legs: LegSupport[]; capital: number
  * Ticket final : options construites par l'application à partir des chiffres et des votes des spécialistes.
  * Probabilités et espérance calculées par l'application ; pour chaque sélection, qui la soutient et qui s'y oppose.
  */
-export function TicketOptions({ suggestions, agents }: { suggestions: TicketSuggestion[]; agents: { id: string; name: string; accent: string }[] }) {
+export function TicketOptions({ suggestions, agents, title = "Les 3 tickets proposés", hint = "rien n'est joué sans vous" }: { suggestions: TicketSuggestion[]; agents: { id: string; name: string; accent: string }[]; title?: string; hint?: string }) {
   const agent = new Map(agents.map((a) => [a.id, a]));
   return (
     <div className="rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <p className="text-sm font-semibold">Les 3 tickets proposés</p>
-        <p className="text-[11px] text-ink-3">rien n&apos;est joué sans vous</p>
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="text-[11px] text-ink-3">{hint}</p>
       </div>
       <ul className="space-y-3">
         {suggestions.map((s) => {
@@ -85,7 +86,7 @@ export function TicketOptions({ suggestions, agents }: { suggestions: TicketSugg
                     <span className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold", r.cls)}>
                       <r.icon className="size-3" /> {r.label}
                     </span>
-                    <span className="text-[11px] text-ink-3">{title}</span>
+                    {s.risk !== "CARTE" && <span className="text-[11px] text-ink-3">{title}</span>}
                     {s.result === "WON" && <span className="rounded-md border border-pos/40 bg-pos/10 px-1.5 py-0.5 text-[11px] font-semibold text-pos">Gagné</span>}
                     {s.result === "LOST" && <span className="rounded-md border border-neg/40 bg-neg/10 px-1.5 py-0.5 text-[11px] font-semibold text-neg">Perdu</span>}
                   </div>
@@ -168,7 +169,9 @@ export function TicketOptions({ suggestions, agents }: { suggestions: TicketSugg
         })}
       </ul>
       <p className="mt-3 text-[10px] leading-relaxed text-ink-3">
-        Cotes réelles des bookmakers agréés en France. Les chances sont calculées par l&apos;application, pas par l&apos;IA. Rien n&apos;est joué sans vous.
+        Cotes réelles des bookmakers agréés en France
+        {suggestions.some((x) => x.legs.some((l) => l.bookmaker?.endsWith("(UK)"))) ? " ; celles marquées (UK) viennent de bookmakers britanniques (buteur, double chance, les deux équipes marquent) : vérifiez la cote chez votre opérateur avant de jouer" : ""}
+        . Les chances sont calculées par l&apos;application, pas par l&apos;IA. Rien n&apos;est joué sans vous.
       </p>
     </div>
   );

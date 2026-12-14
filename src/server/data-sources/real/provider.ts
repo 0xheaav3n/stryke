@@ -2,7 +2,7 @@ import "server-only";
 import type { FootballDataProvider, FetchContext } from "../types";
 import type { ProviderCompetition, ProviderMatch, ProviderSnapshot, ProviderTeam } from "@/server/validation/provider";
 import { FD_BASE, dateChunks, fdCompRef, fdMatch, fdTeam, fdTeamRef, type FdMatch, type FdStandings } from "./football-data";
-import { ODDS_BASE, SPORT_KEYS, aggregateOdds, type OddsEvent } from "./odds-api";
+import { EXTENDED_KEYS, ODDS_BASE, SPORT_KEYS, aggregateExtended, aggregateOdds, type OddsEvent } from "./odds-api";
 import { matchEvent, type Candidate } from "./names";
 import { RateLimitError, SourceError, getJson } from "./http";
 import { AF_BASE, afError, afLeagues, afMatch, type AfResponse, type KnownTeam } from "./api-football";
@@ -129,6 +129,49 @@ export async function fetchOddsPart(cfg: RealConfig, code: string, candidates: C
     }
   }
   return { odds, matched, unmatched, remaining: h.get("x-requests-remaining") };
+}
+
+/** Événements à venir d'une compétition chez The Odds API (gratuit : aucun crédit). */
+export async function fetchOddsEvents(cfg: RealConfig, code: string) {
+  const sport = SPORT_KEYS[code];
+  if (!sport || !cfg.oddsKey) return [];
+  const { data } = await getJson<{ id: string; commence_time: string; home_team: string; away_team: string }[]>(
+    `${ODDS_BASE}/sports/${sport}/events?apiKey=${encodeURIComponent(cfg.oddsKey)}&dateFormat=iso`,
+    { source: "The Odds API", noWait: true },
+  );
+  return data;
+}
+
+/** Cotes étendues d'un match (buteur, les deux équipes marquent, double chance) : 3 crédits. */
+export async function fetchExtendedOdds(cfg: RealConfig, code: string, eventId: string) {
+  const sport = SPORT_KEYS[code]!;
+  const { data, headers } = await getJson<OddsEvent>(
+    `${ODDS_BASE}/sports/${sport}/events/${encodeURIComponent(eventId)}/odds?apiKey=${encodeURIComponent(cfg.oddsKey!)}&regions=uk&markets=${EXTENDED_KEYS}&oddsFormat=decimal&dateFormat=iso`,
+    { source: "The Odds API", noWait: true },
+  );
+  const left = Number(headers.get("x-requests-remaining"));
+  return { quotes: aggregateExtended(data), remaining: Number.isFinite(left) ? left : null };
+}
+
+export interface ScorerRow {
+  name: string;
+  teamRef: string;
+  goals: number;
+  penalties: number;
+  assists: number;
+  played: number;
+}
+
+/** Meilleurs buteurs d'une compétition (football-data.org, une requête). */
+export async function fetchScorersPart(cfg: RealConfig, code: string, opts: { noWait?: boolean } = {}) {
+  const { data, headers } = await getJson<{ scorers?: { player: { name: string }; team: { id: number | null }; goals: number | null; assists: number | null; penalties: number | null; playedMatches: number | null }[] }>(
+    `${FD_BASE}/competitions/${code}/scorers?limit=60`,
+    { headers: { "X-Auth-Token": cfg.fdToken! }, ...FD_SOURCE, noWait: opts.noWait },
+  );
+  const rows: ScorerRow[] = (data.scorers ?? [])
+    .filter((r) => r.team?.id != null && r.player?.name && (r.goals ?? 0) > 0)
+    .map((r) => ({ name: r.player.name, teamRef: fdTeamRef(r.team.id!), goals: r.goals ?? 0, penalties: r.penalties ?? 0, assists: r.assists ?? 0, played: r.playedMatches ?? 0 }));
+  return { rows, headers };
 }
 
 /**

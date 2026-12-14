@@ -8,7 +8,7 @@ import { dateChunks, fdCompRef } from "./football-data";
 import { SPORT_KEYS } from "./odds-api";
 import type { Candidate } from "./names";
 import { RateLimitError, SourceError } from "./http";
-import { fetchAfDay, fetchMatchesChunk, fetchOddsPart, fetchStandingsPart, realConfig } from "./provider";
+import { fetchAfDay, fetchMatchesChunk, fetchOddsPart, fetchScorersPart, fetchStandingsPart, realConfig } from "./provider";
 import type { KnownTeam } from "./api-football";
 
 /**
@@ -21,6 +21,8 @@ export type SyncStep =
   | { kind: "matches"; from: string; to: string }
   | { kind: "standings"; code: string }
   | { kind: "odds"; code: string }
+  /** meilleurs buteurs de la saison (football-data.org) : alimentent les paris « buteur » du Lab */
+  | { kind: "scorers"; code: string }
   /** API-Football : tous les matchs d'une date (Ligue 2, Europa League) ; seulement en mise à jour automatique */
   | { kind: "af-day"; date: string };
 
@@ -38,6 +40,7 @@ export async function planSync(db: PrismaClient, now = new Date()): Promise<{ st
   const from = new Date(Math.min(window.from.getTime(), now.getTime() - cfg.pastDays * 86400_000));
   const steps: SyncStep[] = dateChunks(from, window.to).map((c) => ({ kind: "matches", ...c }));
   for (const code of cfg.competitions) steps.push({ kind: "standings", code });
+  for (const code of cfg.competitions) steps.push({ kind: "scorers", code });
 
   const notes: string[] = [];
   if (!cfg.oddsKey) {
@@ -58,7 +61,7 @@ export function isValidStep(step: unknown): step is SyncStep {
   if (!s || typeof s !== "object") return false;
   const day = /^\d{4}-\d{2}-\d{2}$/;
   if (s.kind === "matches") return typeof s.from === "string" && typeof s.to === "string" && day.test(s.from) && day.test(s.to);
-  if (s.kind === "standings" || s.kind === "odds") return typeof s.code === "string" && cfg.competitions.includes(s.code);
+  if (s.kind === "standings" || s.kind === "odds" || s.kind === "scorers") return typeof s.code === "string" && cfg.competitions.includes(s.code);
   return false;
 }
 
@@ -107,6 +110,18 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
       } as ProviderSnapshot);
       await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
       return { ok: true, matches: snap.matches.length, afRemaining: part.remaining };
+    }
+
+    if (step.kind === "scorers") {
+      try {
+        const part = await fetchScorersPart(cfg, step.code, { noWait: true });
+        const value = JSON.stringify({ at: now.toISOString(), rows: part.rows });
+        await db.appState.upsert({ where: { key: `scorers:${step.code}` }, create: { key: `scorers:${step.code}`, value }, update: { value } });
+        return { ok: true, matches: 0, cooldown: cooldownFrom(part.headers) };
+      } catch (e) {
+        if (e instanceof RateLimitError) throw e;
+        return { ok: true, matches: 0, note: `Buteurs ${step.code} indisponibles : ${e instanceof Error ? e.message : e}` };
+      }
     }
 
     if (step.kind === "standings") {

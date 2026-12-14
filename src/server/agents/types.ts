@@ -212,7 +212,8 @@ export interface AgentEngine {
  * puis le Chairman commente les options construites à partir de ces votes. Aucune probabilité n'est demandée au modèle.
  * ------------------------------------------------------------------ */
 
-export const VOTES = ["POUR", "CONTRE", "VETO"] as const;
+/** ANNULER et REEVALUER : actions du Contrarian, acceptées seulement avec une preuve tirée du dossier. */
+export const VOTES = ["POUR", "CONTRE", "VETO", "ANNULER", "REEVALUER"] as const;
 
 export const VoteTurnSchema = z.object({
   headline: Short(140).refine((m) => !/^[\s{"]*[a-zA-Z_]+\s*[=:]\s*\S+[\s}"]*$/.test(m), "titre invalide"),
@@ -223,6 +224,8 @@ export const VoteTurnSchema = z.object({
         candidate: z.string().trim(),
         vote: z.enum(VOTES).catch("CONTRE"),
         reason: Short(160),
+        evidence: z.string().trim().max(200).optional().catch(undefined),
+        alternative: z.string().trim().max(20).optional().catch(undefined),
       }),
     )
     .max(10)
@@ -245,6 +248,12 @@ export function voteTurnJsonSchema(allowed: readonly (typeof VOTES)[number][]) {
             candidate: { type: "string", description: "Référence d'un candidat de la table : C1, C2…" },
             vote: { type: "string", enum: [...allowed] },
             reason: { type: "string", maxLength: 110, description: "Pourquoi, en 10 mots max et en mots simples." },
+            ...(allowed.includes("ANNULER") || allowed.includes("REEVALUER")
+              ? {
+                  evidence: { type: "string", maxLength: 160, description: "Pour ANNULER ou REEVALUER : le fait exact du dossier qui le prouve (chiffre du dossier ou actualité N#)." },
+                  alternative: { type: "string", description: "Pour REEVALUER : la référence C# du pari du même match qui couvre mieux le scénario." },
+                }
+              : {}),
           },
           required: ["candidate", "vote", "reason"],
         },

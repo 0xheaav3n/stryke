@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, ShieldAlert, X } from "lucide-react";
+import { Ban, Check, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { AgentAvatar } from "./agent-avatar";
 import { cn } from "@/lib/cn";
 import { ROLE, parseMessage, type Vote } from "./chat-text";
@@ -25,13 +25,25 @@ function VoteRow({ v }: { v: Vote }) {
   const pos = v.kind === "POUR";
   return (
     <li className="flex items-start gap-2 text-[13px] leading-snug">
-      <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full", pos ? "bg-pos/15 text-pos" : "bg-neg/15 text-neg")}>
-        {pos ? <Check className="size-3" strokeWidth={3} /> : v.kind === "VETO" ? <ShieldAlert className="size-3" /> : <X className="size-3" strokeWidth={3} />}
+      <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full", pos ? "bg-pos/15 text-pos" : v.kind === "REEVALUER" ? "bg-warn/15 text-warn" : "bg-neg/15 text-neg")}>
+        {pos ? (
+          <Check className="size-3" strokeWidth={3} />
+        ) : v.kind === "VETO" ? (
+          <ShieldAlert className="size-3" />
+        ) : v.kind === "ANNULER" ? (
+          <Ban className="size-3" strokeWidth={2.5} />
+        ) : v.kind === "REEVALUER" ? (
+          <RefreshCw className="size-2.5" strokeWidth={3} />
+        ) : (
+          <X className="size-3" strokeWidth={3} />
+        )}
       </span>
       <span className="min-w-0">
         <span className="font-medium text-ink">{v.pick}</span>
         {v.odds && <span className="data text-ink-3"> · {v.odds}</span>}
         {v.kind === "VETO" && <span className="text-neg"> · veto</span>}
+        {v.kind === "ANNULER" && <span className="font-medium text-neg"> · à annuler</span>}
+        {v.kind === "REEVALUER" && <span className="font-medium text-warn"> · à réévaluer</span>}
         <span className="text-ink-2"> — {v.reason}</span>
       </span>
     </li>

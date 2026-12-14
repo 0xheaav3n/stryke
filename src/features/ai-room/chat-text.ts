@@ -10,7 +10,7 @@ export const ROLE: Record<string, string> = {
 };
 
 export interface Vote {
-  kind: "POUR" | "CONTRE" | "VETO";
+  kind: "POUR" | "CONTRE" | "VETO" | "ANNULER" | "REEVALUER";
   pick: string;
   match: string | null;
   odds: string | null;
@@ -34,12 +34,15 @@ export function tidy(s: string) {
     .replace(/(\d)\s?pts\b/g, "$1 points")
     .replace(/@\s?(\d+[,.]\d+)/g, "à $1")
     .replace(/(L'Équipe|RMC Sport|So Foot|BBC Sport|Sky Sports|ESPN|The Guardian|The Athletic)\s+\(?\1\)?/g, "$1")
+    .replace(/(\d+) chances? sur 10/g, (_, n: string) => `${Number(n) * 10} % de chances`)
+    .replace(/moins d'1 chance sur 10/g, "moins de 10 % de chances")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([,.;:])/g, "$1")
     .trim();
 }
 
-const VOTE_LINE = /^(Pour|Contre|Veto) (.+?) — (.+)$/;
+const VOTE_LINE = /^(Pour|Contre|Veto|Annule|Réévalue) (.+?) — (.+)$/;
+const KIND: Record<string, Vote["kind"]> = { Pour: "POUR", Contre: "CONTRE", Veto: "VETO", Annule: "ANNULER", "Réévalue": "REEVALUER" };
 
 /** Découpe une intervention : argument, fait éventuel, votes, notes. */
 export function parseMessage(content: string) {
@@ -62,7 +65,7 @@ export function parseMessage(content: string) {
           pick = pick.slice(0, m.index).trim();
         }
       }
-      votes.push({ kind: v[1]!.toUpperCase() as Vote["kind"], pick, match: parts.length >= 3 ? parts[1]! : null, odds, reason: tidy(v[3]!) });
+      votes.push({ kind: KIND[v[1]!]!, pick, match: parts.length >= 3 ? parts[1]! : null, odds, reason: tidy(v[3]!) });
     } else if (l.startsWith("•")) points.push(tidy(l.slice(1)));
     else notes.push(tidy(l.replace(/^\((.*)\)$/, "$1")));
   }

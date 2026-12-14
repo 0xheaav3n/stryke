@@ -2,7 +2,10 @@ import "server-only";
 import { db } from "@/server/db";
 import { ACTIVE_PROVIDER_ID } from "./registry";
 import { planSync, runSyncStep, finishSync, type SyncStep } from "./real/steps";
-import { followedCodes, realConfig } from "./real/provider";
+import { fetchExtendedOdds, fetchOddsEvents, followedCodes, realConfig } from "./real/provider";
+import { matchEvent } from "./real/names";
+import { oddsStatements } from "./ingest";
+import { runStatements } from "./bulk";
 import { SPORT_KEYS } from "./real/odds-api";
 import { fdCompRef } from "./real/football-data";
 import { BANKROLL_TAG, LAB_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
@@ -24,7 +27,7 @@ const CAL_HOURS = Number(process.env.CALENDAR_REFRESH_HOURS || 6);
 const ODDS_HOURS = Number(process.env.ODDS_AUTO_HOURS || 24);
 const ODDS_MIN_CREDITS = Number(process.env.ODDS_MIN_CREDITS || 40);
 const LIVE_HOT_MS = 60_000;
-const CAL_VERSION = 3; // 3 : fenêtre de 14 jours et Championship
+const CAL_VERSION = 4; // 3 : fenêtre de 14 jours et Championship ; 4 : meilleurs buteurs
 const LIVE_CALM_MS = 15 * 60_000;
 
 interface CalendarState {
@@ -58,6 +61,8 @@ interface RefreshState {
   newsInitAt?: string | null;
   newsReassessAt?: string | null;
   af?: AfState;
+  /** dernière récupération des marchés étendus, par match */
+  extAt?: Record<string, string>;
 }
 
 const AF_DAILY_MAX = Number(process.env.API_FOOTBALL_DAILY_MAX || 90);
@@ -393,4 +398,61 @@ export async function refreshOddsForAnalysis(competitionRefs: string[], now = ne
   }
   if (lowCredits) return "Cotes non rafraîchies : crédits The Odds API presque épuisés ce mois-ci.";
   return Object.keys(updated).length ? `Cotes rafraîchies juste avant l'analyse : ${Object.keys(updated).join(", ")}.` : "";
+}
+
+const EXT_MIN_CREDITS = Number(process.env.EXTENDED_MIN_CREDITS || 150);
+const EXT_MS = 12 * 3600_000;
+const EXT_COST = 3;
+
+/**
+ * Avant une analyse du Lab : cotes « buteur », « les deux équipes marquent » et « double chance » des matchs analysés
+ * (une requête de 3 crédits par match, au plus toutes les 12 h, tant qu'il reste plus de 150 crédits).
+ * Ces marchés ne sont publiés que par des bookmakers britanniques : cotes indicatives, à vérifier chez un opérateur français.
+ */
+export async function refreshExtendedForAnalysis(matchIds: string[], now = new Date()): Promise<string> {
+  const cfg = realConfig();
+  if (ACTIVE_PROVIDER_ID !== "real" || !cfg.oddsKey || !matchIds.length) return "";
+  const st = { oddsRemaining: null as number | null, ...(await getJson<RefreshState>(KEY)) };
+  const extAt = st.extAt ?? {};
+  const rows = await db.match.findMany({
+    where: { id: { in: matchIds }, status: "SCHEDULED", kickoff: { gt: now } },
+    select: { id: true, kickoff: true, competition: { select: { sourceRef: true } }, homeTeam: { select: { name: true, aliases: true } }, awayTeam: { select: { name: true, aliases: true } } },
+  });
+  let due = rows.filter((m) => age(extAt[m.id], now) > EXT_MS && SPORT_KEYS[m.competition.sourceRef.replace(/^fd-c-/, "")]);
+  if (!due.length) return "";
+  let remaining = st.oddsRemaining;
+  if (remaining !== null) due = due.slice(0, Math.max(0, Math.floor((remaining - EXT_MIN_CREDITS) / EXT_COST)));
+  if (!due.length) return "Buteurs non récupérés : crédits de cotes réservés aux marchés principaux ce mois-ci.";
+  const updated: Record<string, string> = {};
+  let got = 0;
+  const names = (t: { name: string; aliases: string | null }) => [t.name, ...(t.aliases?.split("|") ?? [])];
+  for (const code of new Set(due.map((m) => m.competition.sourceRef.replace(/^fd-c-/, "")))) {
+    const events = await fetchOddsEvents(cfg, code).catch(() => []);
+    const cands = events.map((e) => ({ key: e.id, kickoff: new Date(e.commence_time), home: [e.home_team], away: [e.away_team] }));
+    for (const m of due.filter((x) => x.competition.sourceRef === `fd-c-${code}`)) {
+      let eventId: string | null = null;
+      for (const h of names(m.homeTeam)) {
+        for (const a of names(m.awayTeam)) {
+          eventId ??= matchEvent({ home: h, away: a, kickoff: m.kickoff }, cands);
+        }
+      }
+      if (!eventId) continue;
+      try {
+        const r = await fetchExtendedOdds(cfg, code, eventId);
+        if (r.remaining !== null) remaining = r.remaining;
+        updated[m.id] = now.toISOString();
+        if (r.quotes.length) {
+          await runStatements(db, oddsStatements([{ matchId: m.id, odds: r.quotes }], { isDemo: false, fetchedAt: now, extended: true }));
+          got++;
+        }
+      } catch {
+        // un match sans marchés étendus n'empêche pas l'analyse
+      }
+    }
+  }
+  if (Object.keys(updated).length) {
+    const cur = await getJson<RefreshState>(KEY);
+    if (cur) await setJson(KEY, { ...cur, extAt: { ...Object.fromEntries(Object.entries(cur.extAt ?? {}).filter(([, v]) => age(v, now) < 3 * 86400_000)), ...updated }, oddsRemaining: remaining });
+  }
+  return got ? `Buteurs, « les deux équipes marquent » et double chance récupérés pour ${got} match${got > 1 ? "s" : ""} (cotes de bookmakers britanniques, indicatives).` : "";
 }

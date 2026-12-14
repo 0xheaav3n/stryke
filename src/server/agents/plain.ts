@@ -26,12 +26,12 @@ export function plainPick(c: { matchLabel: string; market: string; selection: st
   return p;
 }
 
-/** « 6 chances sur 10 » : une probabilité dite simplement. */
+/** « 62 % de chances » : une probabilité dite simplement. */
 export function plainChance(p: number) {
-  if (p >= 0.95) return "quasi certain";
-  const n = Math.round(p * 10);
-  if (n < 1) return "moins d'1 chance sur 10";
-  return `${n} chance${n > 1 ? "s" : ""} sur 10`;
+  const n = Math.round(p * 100);
+  if (n >= 95) return "quasi certain";
+  if (n < 5) return "moins de 5 % de chances";
+  return `${n} % de chances`;
 }
 
 /** Ce que l'espérance veut dire pour le parieur, sans le mot « espérance ». */
@@ -73,6 +73,11 @@ export function plainText(text: string, cands: PlainCandidate[], news: PlainNews
   for (const name of new Set(src.values())) {
     const e = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     t = t.replace(new RegExp(`${e}\\s*\\(?${e}\\)?`, "g"), name).replace(new RegExp(`\\(${e}\\)\\s*\\(${e}\\)`, "g"), `(${name})`);
+  }
+  // libellé de pari répété (« Lazio ou nul en Lazio ou nul ») : une seule fois
+  for (const label of new Set(cands.map(plainPick))) {
+    const e = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp(`${e}(?:\\s+(?:en|sur|:|,|—|-))?\\s+${e}`, "gi"), label);
   }
   // sigles et notations
   t = t

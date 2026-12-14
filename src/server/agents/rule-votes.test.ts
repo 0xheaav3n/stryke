@@ -22,7 +22,7 @@ describe("votes par règles (IA indisponible)", () => {
   it("Quant puis Contrarian : meilleures EV soutenues, risques relevés sur ces choix", () => {
     const q = ruleTurn("QUANT", cands, [], 0);
     expect(q.votes.filter((v) => v.vote === "POUR").map((v) => v.candidate)[0]).toBe("C2");
-    const prior = q.votes.map((v) => ({ ...v, agentId: "QUANT" }));
+    const prior = q.votes.map((v) => ({ ...v, vote: v.vote === "POUR" ? ("POUR" as const) : ("CONTRE" as const), agentId: "QUANT" }));
     const c = ruleTurn("CONTRARIAN", cands, prior, 0);
     expect(c.votes.find((v) => v.candidate === "C2")).toMatchObject({ vote: "CONTRE" }); // écart 15 pts
     expect(c.votes.find((v) => v.candidate === "C4")).toMatchObject({ vote: "CONTRE" }); // marge 9 %

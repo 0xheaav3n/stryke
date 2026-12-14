@@ -23,13 +23,14 @@ describe("langage courant du Lab", () => {
     expect(plainText("La Lazio domine selon L'Équipe N3.", cands, news)).toBe("La Lazio domine selon L'Équipe.");
     expect(plainText("Lazio en grande forme N3.", cands, news)).toBe("Lazio en grande forme (L'Équipe).");
     expect(plainText("Lazio en forme (N3, L'Équipe) N3", cands, news)).toBe("Lazio en forme (L'Équipe)");
+    expect(plainText("C2 en Victoire de Lazio offre une sécurité", cands, news)).toBe("Victoire de Lazio offre une sécurité");
     expect(plainText("Écart entre p_marché et p_modèle, cote @2,20", cands, news)).toBe("Écart entre le marché et le modèle, cote à 2,20");
   });
 
   it("chances et rentabilité dites simplement", () => {
-    expect(plainChance(0.62)).toBe("6 chances sur 10");
-    expect(plainChance(0.15)).toBe("2 chances sur 10");
-    expect(plainChance(0.04)).toBe("moins d'1 chance sur 10");
+    expect(plainChance(0.62)).toBe("62 % de chances");
+    expect(plainChance(0.15)).toBe("15 % de chances");
+    expect(plainChance(0.04)).toBe("moins de 5 % de chances");
     expect(plainValue(0.05)).toMatch(/rentable/);
     expect(plainValue(-0.07)).toMatch(/trop basse/);
   });

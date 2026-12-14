@@ -147,6 +147,12 @@ export function modelProbability(model: ScoreModel, market: string, selection: s
     if (selection === "2") return sumIf((i, j) => i < j);
     return null;
   }
+  if (market === "Double chance") {
+    const p1 = sumIf((i, j) => i > j);
+    const px = sumIf((i, j) => i === j);
+    const p2 = sumIf((i, j) => i < j);
+    return selection === "1X" ? p1 + px : selection === "X2" ? px + p2 : selection === "12" ? p1 + p2 : null;
+  }
   if (market === "Les deux équipes marquent") {
     const yes = sumIf((i, j) => i > 0 && j > 0);
     return selection === "Oui" ? yes : selection === "Non" ? 1 - yes : null;
@@ -188,6 +194,36 @@ export interface MatchIn {
   kickoff: Date;
   odds: QuoteIn[];
   model: ScoreModel | null;
+  /** buteurs de la saison des deux équipes (football-data.org), pour le marché « Buteur » */
+  scorers?: PlayerIn[];
+}
+
+export interface PlayerIn {
+  name: string;
+  side: "home" | "away";
+  goals: number;
+  penalties: number;
+  /** part des buts de son équipe cette saison */
+  share: number;
+}
+
+/** Joueur des données de la saison correspondant à un nom de cote (« Kylian Mbappé » / « K. Mbappe »). */
+export function findPlayer(name: string, players: PlayerIn[]): PlayerIn | null {
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean);
+  const a = norm(name);
+  const hits = players.filter((p) => {
+    const b = norm(p.name);
+    const lastA = a[a.length - 1];
+    const lastB = b[b.length - 1];
+    return !!lastA && lastA === lastB && (a.length === 1 || b.length === 1 || a[0]![0] === b[0]![0]);
+  });
+  return hits.length === 1 ? hits[0]! : null;
+}
+
+/** Probabilité qu'un joueur marque : 1 − e^(−buts attendus de son équipe × sa part des buts). */
+export function scorerProbability(model: ScoreModel, p: PlayerIn) {
+  const lambda = p.side === "home" ? model.lambdaHome : model.lambdaAway;
+  return 1 - Math.exp(-lambda * p.share);
 }
 
 export interface Candidate {
@@ -213,6 +249,8 @@ export interface Candidate {
   value: boolean;
   fresh: boolean;
   margin: number;
+  /** donnée factuelle utile au débat (ex. buts du joueur cette saison) */
+  info?: string;
 }
 
 /**
@@ -225,9 +263,16 @@ export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
     const byMarket = new Map<string, QuoteIn[]>();
     for (const q of m.odds) byMarket.set(q.market, [...(byMarket.get(q.market) ?? []), q]);
     for (const [market, qs] of byMarket) {
-      if (qs.length !== (market === "1X2" ? 3 : 2)) continue;
+      if (market === "Buteur") {
+        out.push(...scorerCandidates(m, qs, now));
+        continue;
+      }
+      if (qs.length !== (market === "1X2" || market === "Double chance" ? 3 : 2)) continue;
       // probabilité marché : cote moyenne des bookmakers (plus représentative que la meilleure cote)
-      const { probs, margin } = devig(qs.map((q) => q.avgPrice ?? q.price));
+      const dv = devig(qs.map((q) => q.avgPrice ?? q.price));
+      // double chance : chaque issue couvre deux résultats, les probabilités somment à 2
+      const probs = market === "Double chance" ? dv.probs.map((p) => p * 2) : dv.probs;
+      const margin = market === "Double chance" ? qs.reduce((a, q) => a + 1 / (q.avgPrice ?? q.price), 0) / 2 - 1 : dv.margin;
       qs.forEach((q, k) => {
         const pMarket = probs[k]!;
         const pModel = m.model ? modelProbability(m.model, market, q.selection) : null;
@@ -259,6 +304,50 @@ export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
     }
   }
   return out.map((c, i) => ({ ...c, ref: `C${i + 1}` }));
+}
+
+const MAX_SCORER_CANDIDATES = 4;
+
+/**
+ * Candidats « Buteur » : le marché n'est pas complet (une cote par joueur), sa marge ne peut pas être retirée :
+ * p_marché = 1 / cote moyenne, marge comprise (donc un peu sous-estimée). Modèle : buts attendus de l'équipe × part
+ * des buts du joueur cette saison. Joueur absent des données de la saison : pas de modèle.
+ */
+function scorerCandidates(m: MatchIn, qs: QuoteIn[], now: Date): Omit<Candidate, "ref">[] {
+  return qs
+    .map((q) => {
+      const pMarket = 1 / (q.avgPrice ?? q.price);
+      const player = m.scorers ? findPlayer(q.selection, m.scorers) : null;
+      const pModel = player && m.model ? scorerProbability(m.model, player) : null;
+      const pFinal = pModel === null ? pMarket : MARKET_WEIGHT * pMarket + (1 - MARKET_WEIGHT) * pModel;
+      const ev = pFinal * q.price - 1;
+      const fresh = !!q.fetchedAt && now.getTime() - q.fetchedAt.getTime() <= ODDS_FRESH_MS;
+      return {
+        matchRef: m.ref,
+        matchId: m.id,
+        matchLabel: m.label,
+        competition: m.competition,
+        market: "Buteur",
+        selection: q.selection,
+        odds: q.price,
+        bookmaker: q.bookmaker,
+        winamax: null,
+        books: q.books ?? null,
+        pMarket,
+        pModel,
+        pFinal,
+        ev,
+        value: ev > VALUE_MIN_EV && pModel !== null && pModel > pMarket && fresh,
+        fresh,
+        margin: 0,
+        info: player
+          ? `${player.goals} but${player.goals > 1 ? "s" : ""} cette saison${player.penalties ? ` dont ${player.penalties} sur penalty` : ""}, ${Math.round(player.share * 100)} % des buts de ${player.side === "home" ? m.home : m.away}`
+          : "joueur absent du classement des buteurs de la saison",
+      };
+    })
+    .filter((c) => c.pFinal >= 0.18 && c.odds >= 1.15)
+    .sort((a, b) => b.pFinal - a.pFinal)
+    .slice(0, MAX_SCORER_CANDIDATES);
 }
 
 /* ------------------------------------------------------------------ votes des spécialistes */

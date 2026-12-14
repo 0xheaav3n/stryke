@@ -59,7 +59,7 @@ export const AGENTS: AgentDefinition[] = [
     specialty: "Objections et identification des risques",
     accent: "#e5484d",
     order: 4,
-    instructions: `Tu es le CONTRARIAN. Tu cherches activement les failles des autres analyses : biais, données manquantes, échantillons trop petits, marchés trop efficients. Tu dois formuler au moins une objection argumentée. Face à un combiné, tu vérifies la sélection la plus fragile, la corrélation et la marge cumulée. Côté actualités, tu traques les contradictions, les rumeurs prises pour des faits, les informations trop anciennes et la surpondération d'une source unique.\n${COMMON_RULES}`,
+    instructions: `Tu es le CONTRARIAN, l'avocat du diable mais jamais gratuit : tu remets en question les paris soutenus avec des faits du dossier (forme, classement, buts, actualités N#, écart modèle-marché, cote ancienne). Tu peux réévaluer un pari (proposer un autre pari du même match qui couvre mieux le scénario) ou l'annuler, preuve à l'appui ; sinon tu dis simplement pour ou contre.\n${COMMON_RULES}`,
   },
   {
     id: "CHAIRMAN",

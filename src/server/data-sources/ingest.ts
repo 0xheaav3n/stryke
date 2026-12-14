@@ -146,10 +146,17 @@ export async function writeSnapshot(db: PrismaClient, snap: ProviderSnapshot, me
 type SqlLike = Record<string, string | number | boolean | Date | null | undefined>;
 
 /** Remplace les cotes de chaque match (liste vide = plus de cote) et date leur récupération. */
-export function oddsStatements(items: { matchId: string; odds: NonNullable<ProviderSnapshot["matches"][number]["odds"]> }[], meta: { isDemo: boolean; fetchedAt: Date }): Statement[] {
+/** Marchés « étendus » (récupérés à part, au lancement d'une analyse) : jamais effacés par la mise à jour des cotes principales. */
+export const EXTENDED_MARKETS = ["Double chance", "Les deux équipes marquent", "Buteur"] as const;
+const extendedIn = (not: boolean) => ({ sql: `"market" ${not ? "NOT " : ""}IN (${EXTENDED_MARKETS.map(() => "?").join(", ")})`, params: [...EXTENDED_MARKETS] });
+
+export function oddsStatements(
+  items: { matchId: string; odds: NonNullable<ProviderSnapshot["matches"][number]["odds"]> }[],
+  meta: { isDemo: boolean; fetchedAt: Date; /** true : ne remplace que les marchés étendus */ extended?: boolean },
+): Statement[] {
   const ids = items.map((i) => i.matchId);
   return [
-    ...deleteInStatements("OddsQuote", "matchId", ids),
+    ...deleteInStatements("OddsQuote", "matchId", ids, 500, extendedIn(!meta.extended)),
     ...insertStatements(
       "OddsQuote",
       items.flatMap((i) =>
@@ -167,6 +174,6 @@ export function oddsStatements(items: { matchId: string; odds: NonNullable<Provi
         })),
       ),
     ),
-    ...updateInStatements("Match", { oddsFetchedAt: meta.fetchedAt }, "id", ids),
+    ...(meta.extended ? [] : updateInStatements("Match", { oddsFetchedAt: meta.fetchedAt }, "id", ids)),
   ];
 }

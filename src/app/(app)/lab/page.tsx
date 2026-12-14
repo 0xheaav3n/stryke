@@ -267,7 +267,8 @@ function MatchList({ d }: { d: Debate }) {
 /** Un pronostic : verdict en une phrase, les 3 tickets, puis la discussion qui y a mené. */
 function AnalysisCard({ d, agents, openChat = false, bare = false }: { d: Debate; agents: Agents; openChat?: boolean; bare?: boolean }) {
   const v = verdictOf(d);
-  const tickets = d.suggestions.filter((x) => x.risk);
+  const tickets = d.suggestions.filter((x) => x.risk && x.risk !== "CARTE");
+  const carte = d.suggestions.filter((x) => x.risk === "CARTE");
   const legacy = d.suggestions.filter((x) => !x.risk && x.status !== "REJECTED" && x.status !== "DRAFT");
   const messages = d.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content }));
   return (
@@ -298,6 +299,7 @@ function AnalysisCard({ d, agents, openChat = false, bare = false }: { d: Debate
       )}
 
       {tickets.length > 0 && <TicketOptions suggestions={tickets} agents={agents} />}
+      {carte.length > 0 && <TicketOptions suggestions={carte} agents={agents} title="Paris à la carte" hint="soutenus par les spécialistes" />}
       {legacy.length > 0 && <LegacySuggestions suggestions={legacy} />}
 
       {messages.length > 0 && (

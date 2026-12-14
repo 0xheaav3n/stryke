@@ -67,11 +67,11 @@ export function insertStatements(table: string, rows: SqlRow[], chunk?: number):
 }
 
 /** DELETE … WHERE col IN (…), découpé en lots. */
-export function deleteInStatements(table: string, col: string, values: string[], chunk = 500): Statement[] {
+export function deleteInStatements(table: string, col: string, values: string[], chunk = 500, extra?: { sql: string; params: (string | number)[] }): Statement[] {
   const out: Statement[] = [];
   for (let i = 0; i < values.length; i += chunk) {
     const part = values.slice(i, i + chunk);
-    out.push({ sql: `DELETE FROM ${q(table)} WHERE ${q(col)} IN (${part.map(() => "?").join(", ")})`, params: part });
+    out.push({ sql: `DELETE FROM ${q(table)} WHERE ${q(col)} IN (${part.map(() => "?").join(", ")})${extra ? ` AND ${extra.sql}` : ""}`, params: [...part, ...(extra?.params ?? [])] });
   }
   return out;
 }

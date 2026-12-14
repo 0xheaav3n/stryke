@@ -11,6 +11,8 @@ import {
   teamRates,
   type Candidate,
   type PastMatch,
+  findPlayer,
+  scorerProbability,
 } from "./quant-engine";
 
 const now = new Date("2026-12-13T12:00:00Z");
@@ -131,5 +133,36 @@ describe("moteur quantitatif", () => {
     expect(kellyStake(0.5, 1.8, 1000)).toBe(0);
     expect(kellyStake(0.6, 2, 1000)).toBe(20); // Kelly 20 % → quart 5 % → plafond 2 %
     expect(kellyStake(0.52, 2, 1000)).toBe(10); // Kelly 4 % → quart 1 %
+  });
+});
+
+describe("marchés étendus", () => {
+  const now = new Date("2026-12-14T12:00:00Z");
+  const at = new Date("2026-12-14T11:00:00Z");
+  const model = { lambdaHome: 1.8, lambdaAway: 0.9, matrix: [] as number[][], sampleHome: 10, sampleAway: 10 };
+  it("buteur : joueur retrouvé malgré l'orthographe, probabilité = 1 − e^(−λ × part)", () => {
+    const players = [{ name: "Kylian Mbappé", side: "home" as const, goals: 10, penalties: 2, share: 0.4 }];
+    expect(findPlayer("K. Mbappe", players)?.goals).toBe(10);
+    expect(findPlayer("Ethan Mbappe", players)).toBeNull();
+    expect(scorerProbability(model, players[0]!)).toBeCloseTo(1 - Math.exp(-0.72), 6);
+  });
+  it("double chance : probabilités ramenées à une somme de 2, buteurs limités et annotés", () => {
+    const m = {
+      ref: "M1", id: "m1", label: "A – B", home: "A", away: "B", competition: "L", kickoff: now, model: null,
+      scorers: [{ name: "Jean Dupont", side: "home" as const, goals: 8, penalties: 0, share: 0.3 }],
+      odds: [
+        { market: "Double chance", selection: "1X", price: 1.25, avgPrice: 1.22, bookmaker: "X (UK)", fetchedAt: at },
+        { market: "Double chance", selection: "X2", price: 2.2, avgPrice: 2.1, bookmaker: "X (UK)", fetchedAt: at },
+        { market: "Double chance", selection: "12", price: 1.3, avgPrice: 1.28, bookmaker: "X (UK)", fetchedAt: at },
+        { market: "Buteur", selection: "Jean Dupont", price: 2.6, avgPrice: 2.5, bookmaker: "Y (UK)", fetchedAt: at },
+      ],
+    };
+    const c = buildCandidates([m], now);
+    const dc = c.filter((x) => x.market === "Double chance");
+    expect(dc.reduce((a, x) => a + x.pMarket, 0)).toBeCloseTo(2, 6);
+    const sc = c.find((x) => x.market === "Buteur")!;
+    expect(sc.pMarket).toBeCloseTo(0.4, 6);
+    expect(sc.pModel).toBeNull(); // pas de modèle de match : pas de probabilité modèle
+    expect(sc.info).toMatch(/8 buts/);
   });
 });

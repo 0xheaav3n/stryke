@@ -42,8 +42,11 @@ export function impliedProbability(legs: { odds: number }[]) {
 export function legPick(matchLabel: string, market: string, selection: string) {
   // « Plus/Moins 3,5 » + « Plus de 3,5 » → « Plus de 3,5 buts »
   if (/^(plus|moins) de [\d.,]+$/i.test(selection.trim())) return `${selection.trim()} buts`;
-  if (market !== "1X2") return `${market} ${selection}`;
   const [home, away] = matchLabel.split(" – ");
+  if (market === "Buteur") return `${selection} buteur`;
+  if (market === "Double chance") return selection === "1X" ? `${home} ou nul` : selection === "X2" ? `${away} ou nul` : selection === "12" ? "Pas de match nul" : `Double chance ${selection}`;
+  if (market === "Les deux équipes marquent") return selection === "Oui" ? "Les deux équipes marquent" : selection === "Non" ? "Au moins une équipe ne marque pas" : `${market} ${selection}`;
+  if (market !== "1X2") return `${market} ${selection}`;
   if (selection === "1") return home ?? selection;
   if (selection === "2") return away ?? selection;
   if (selection === "X") return "Match nul";

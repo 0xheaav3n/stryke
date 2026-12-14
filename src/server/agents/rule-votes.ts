@@ -9,7 +9,7 @@ import type { Candidate, CastVote } from "./quant-engine";
 export interface RuleTurn {
   headline: string;
   points: string[];
-  votes: { candidate: string; vote: "POUR" | "CONTRE"; reason: string }[];
+  votes: { candidate: string; vote: "POUR" | "CONTRE" | "REEVALUER"; reason: string; evidence?: string; alternative?: string }[];
 }
 
 const pct = (p: number) => `${Math.round(p * 100)} %`;
@@ -62,6 +62,10 @@ export function ruleTurn(agentId: string, cands: Candidate[], prior: CastVote[],
         c.margin > 0.07 ? "les bookmakers se gardent une grosse marge" : null,
         !c.fresh ? "cote pas mise à jour récemment" : null,
       ].filter(Boolean);
+      // victoire contestée : la double chance du même match couvre le nul
+      const cover = c.market === "1X2" && c.selection !== "X" ? cands.find((x) => x.matchId === c.matchId && x.market === "Double chance" && x.selection === (c.selection === "1" ? "1X" : "X2")) : undefined;
+      if (risks.length && cover)
+        return [{ candidate: ref, vote: "REEVALUER" as const, reason: `${risks[0]} : mieux vaut couvrir le nul`, evidence: `cote ${odds(c.odds)}, bookmakers à ${pct(c.pMarket)}`, alternative: cover.ref }];
       return risks.length
         ? [{ candidate: ref, vote: "CONTRE" as const, reason: risks.join(", ") }]
         : [{ candidate: ref, vote: "POUR" as const, reason: "rien d'inquiétant relevé" }];

@@ -16,6 +16,7 @@ import {
   type CastVote,
   type MatchIn,
   type PastMatch,
+  type PlayerIn,
   type TicketOption,
   type Tier,
 } from "./quant-engine";
@@ -42,10 +43,10 @@ import { isServerless } from "@/server/runtime";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { legPick } from "@/features/bankroll/combo";
 import { plainChance, plainPick, plainText, plainValue } from "./plain";
-import { flagUnverified } from "./guards";
+import { flagUnverified, grounded } from "./guards";
 import { summarize } from "@/features/bankroll/calc";
 import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
-import { refreshOddsForAnalysis } from "@/server/data-sources/auto-refresh";
+import { refreshExtendedForAnalysis, refreshOddsForAnalysis } from "@/server/data-sources/auto-refresh";
 import type { z } from "zod";
 import { attachNewsToDebate, markCited } from "@/server/news/agent-news";
 
@@ -164,10 +165,18 @@ function candidateTable(matches: MatchIn[], cands: Candidate[], now: Date) {
     out.push(
       `[${m.ref}] ${m.label} · ${m.model ? `modèle : buts attendus ${m.model.lambdaHome.toFixed(2).replace(".", ",")} – ${m.model.lambdaAway.toFixed(2).replace(".", ",")} (données : ${m.model.sampleHome} et ${m.model.sampleAway} matchs)` : "modèle non calculable (trop peu de matchs en base) : p_retenue = p_marché"}${ageH !== null ? ` · cotes d'il y a ${ageH} h` : ""}`,
     );
+    const top = (side: "home" | "away") =>
+      (m.scorers ?? [])
+        .filter((p) => p.side === side)
+        .sort((a, b) => b.goals - a.goals)
+        .slice(0, 3)
+        .map((p) => `${p.name} ${p.goals} but${p.goals > 1 ? "s" : ""}`)
+        .join(", ") || "inconnus";
+    if (m.scorers?.length) out.push(`  Buteurs de la saison : ${m.home} : ${top("home")} ; ${m.away} : ${top("away")}.`);
     if (!mine.length) out.push("  aucun candidat (pas de cote exploitable).");
     for (const c of mine)
       out.push(
-        `  ${c.ref} ${legPick(c.matchLabel, c.market, c.selection)} [${c.market} « ${c.selection} »] : cote ${c.odds.toFixed(2).replace(".", ",")} (${c.bookmaker})${c.winamax ? `, Winamax ${c.winamax.toFixed(2).replace(".", ",")}` : ""} ; p_marché ${pct0(c.pMarket)} ; p_modèle ${c.pModel === null ? "—" : `${pct0(c.pModel)} (écart ${c.pModel - c.pMarket >= 0 ? "+" : ""}${Math.round((c.pModel - c.pMarket) * 100)} pts)`} ; p_retenue ${pct0(c.pFinal)} ; EV ${signed(c.ev)}${c.value ? " [VALEUR]" : ""}`,
+        `  ${c.ref} ${legPick(c.matchLabel, c.market, c.selection)} [${c.market} « ${c.selection} »] : cote ${c.odds.toFixed(2).replace(".", ",")} (${c.bookmaker})${c.winamax ? `, Winamax ${c.winamax.toFixed(2).replace(".", ",")}` : ""} ; p_marché ${pct0(c.pMarket)} ; p_modèle ${c.pModel === null ? "—" : `${pct0(c.pModel)} (écart ${c.pModel - c.pMarket >= 0 ? "+" : ""}${Math.round((c.pModel - c.pMarket) * 100)} pts)`} ; p_retenue ${pct0(c.pFinal)} ; EV ${signed(c.ev)}${c.value ? " [VALEUR]" : ""}${c.market === "Buteur" ? ` · p_marché marge comprise (cote de bookmakers britanniques)` : ""}${c.info ? ` · ${c.info}` : ""}`,
       );
   }
   return out.join("\n");
@@ -215,6 +224,23 @@ async function loadTable(debateId: string, now: Date) {
     competitionId: r.competitionId,
   }));
 
+  // buteurs de la saison (toutes compétitions suivies) : alimentent le marché « Buteur »
+  const scorerLists = await db.appState.findMany({ where: { key: { startsWith: "scorers:" } } });
+  const scorerRows = scorerLists.flatMap((r) => {
+    try {
+      return (JSON.parse(r.value) as { rows: { name: string; teamRef: string; goals: number; penalties: number }[] }).rows.map((x) => ({ ...x, comp: r.key.slice(8) }));
+    } catch {
+      return [];
+    }
+  });
+  const playersOf = (teamRef: string, comp: string, side: "home" | "away", goalsFor: number | null): PlayerIn[] => {
+    // la liste de la compétition du match d'abord ; à défaut, celle d'une autre compétition où l'équipe figure
+    const own = scorerRows.filter((r) => r.teamRef === teamRef && r.comp === comp);
+    const rows = own.length ? own : scorerRows.filter((r) => r.teamRef === teamRef);
+    const total = Math.max(goalsFor ?? 0, rows.reduce((a, r) => a + r.goals, 0));
+    return total > 0 ? rows.map((r) => ({ name: r.name, side, goals: r.goals, penalties: r.penalties, share: r.goals / total })) : [];
+  };
+
   const brief: BriefMatch[] = [];
   const matchesIn: MatchIn[] = [];
   for (const { ref, match: m } of links) {
@@ -246,6 +272,10 @@ async function loadTable(debateId: string, now: Date) {
       kickoff: m.kickoff,
       odds: m.status === "SCHEDULED" && m.kickoff.getTime() > now.getTime() + 5 * 60_000 ? m.odds : [],
       model: hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null,
+      scorers: [
+        ...playersOf(m.homeTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "home", hs?.goalsFor ?? null),
+        ...playersOf(m.awayTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "away", as?.goalsFor ?? null),
+      ],
     });
     brief.push({
       ref,
@@ -536,7 +566,7 @@ function dailyPlan(): Task[] {
       defaultReply: null,
       votes: ["POUR", "CONTRE"],
       mission:
-        "Ton domaine : la fiabilité des chiffres. Lis l'écart modèle-marché indiqué pour chaque candidat : moins de 5 points = chiffres concordants (POUR possible) ; plus de 8 points = le modèle diverge du marché, c'est un doute, pas une preuve de valeur. Tiens compte du nombre de matchs du modèle, de la forme et du classement. Vote POUR sur les candidats aux chiffres solides, CONTRE sur ceux dont les chiffres sont douteux (4 à 8 votes). Ne parle ni d'actualité ni de cote.",
+        "Ton domaine : la fiabilité des chiffres. Lis l'écart modèle-marché indiqué pour chaque candidat : moins de 5 points = chiffres concordants (POUR possible) ; plus de 8 points = le modèle diverge du marché, c'est un doute, pas une preuve de valeur. Tiens compte du nombre de matchs du modèle, de la forme et du classement. Pour un buteur, regarde ses buts de la saison, sa part des buts de l'équipe et la part de penalties. Vote POUR sur les candidats aux chiffres solides, CONTRE sur ceux dont les chiffres sont douteux (4 à 8 votes). Ne parle ni d'actualité ni de cote.",
     },
     {
       kind: "turn",
@@ -545,7 +575,7 @@ function dailyPlan(): Task[] {
       defaultReply: "DATA_SCIENTIST",
       votes: ["POUR", "CONTRE", "VETO"],
       mission:
-        "Ton domaine : le terrain. Confronte les candidats aux ACTUALITÉS (absences, rotation, enjeu, calendrier) et à la forme récente. VETO uniquement si une actualité N# de niveau A, B ou C contredit directement la sélection : cite N# et la source dans la raison. Sans actualité pertinente, dis-le en une ligne et vote seulement POUR/CONTRE sur la forme (3 à 6 votes).",
+        "Ton domaine : le terrain. Confronte les candidats aux ACTUALITÉS (absences, rotation, enjeu, calendrier) et à la forme récente. VETO uniquement si une actualité N# de niveau A, B ou C contredit directement la sélection : cite N# et la source dans la raison. Pour un pari buteur, ton avis compte d'abord : joueur blessé, suspendu, ménagé ou incertain selon une actualité = VETO (avec N#). Sans actualité pertinente, dis-le en une ligne et vote seulement POUR/CONTRE sur la forme (3 à 6 votes).",
     },
     {
       kind: "turn",
@@ -554,16 +584,16 @@ function dailyPlan(): Task[] {
       defaultReply: "SCOUT",
       votes: ["POUR", "CONTRE"],
       mission:
-        "Ton domaine : la valeur. En tenant compte de l'avis du Data Scientist et du Scout, vote POUR sur les 3 à 6 candidats que tu jouerais (EV la moins négative ou positive, marge faible, cote juste, un mélange de sélections sûres et payantes) et CONTRE sur les pièges (EV très négative, marge élevée). Chaque raison cite la cote et l'EV de la table.",
+        "Ton domaine : la valeur. En tenant compte de l'avis du Data Scientist et du Scout, pense comme un menu complet de bookmaker : 1N2, double chance, les deux équipes marquent, nombre de buts, buteur. Pour chaque match, choisis le pari qui traduit le mieux le scénario attendu (ex. favori fragile = double chance ; deux attaques prolifiques = les deux équipes marquent ; avant-centre en forme = buteur). Vote POUR sur 3 à 6 candidats que tu jouerais (rentabilité la moins négative ou positive, cote juste, un mélange de paris sûrs et payants, au moins un buteur s'il y en a un solide) et CONTRE sur les pièges (cote trop basse pour le risque, grosse marge).",
     },
     {
       kind: "turn",
       agentId: "CONTRARIAN",
       stance: "OBJECTION",
       defaultReply: "QUANT",
-      votes: ["POUR", "CONTRE"],
+      votes: ["POUR", "CONTRE", "ANNULER", "REEVALUER"],
       mission:
-        "Ton domaine : les risques. Pour chaque candidat soutenu par le Quant, donne le risque principal en une phrase, chiffres de la table à l'appui. Risques recevables : écart modèle-marché important (le modèle peut se tromper), petit échantillon, marge élevée, cote ancienne, actualité N#, combiné qui cumule la marge. Aucun chiffre de ton invention (pas de « variance » ni de pourcentage absent de la table). Vote CONTRE si le risque est sérieux, POUR si la sélection résiste à ton examen. Signale aussi un candidat oublié qui te paraît plus solide, s'il y en a un.",
+        "Ton domaine : remettre en question, preuves à l'appui. Pour chaque candidat soutenu jusqu'ici (surtout ceux du Quant), cherche dans le dossier le fait qui le fragilise : forme récente (résultats listés), classement, buts marqués ou encaissés, buteur qui dépend des penalties, joueur blessé ou incertain (actualité N#), écart modèle-marché important, cote ancienne, combiné qui cumule la marge. Puis choisis une action : REEVALUER si le scénario tient mais qu'un autre pari du MÊME match le couvre mieux (donne sa référence C# dans « alternative » : double chance au lieu d'une victoire, moins de buts, autre buteur…) ; ANNULER si un fait rend le pari injouable ; CONTRE si le doute est sérieux sans être décisif ; POUR si le pari résiste. Pour ANNULER et REEVALUER, « evidence » cite le fait exact du dossier (chiffre tel qu'il apparaît ou référence N#) : sans preuve vérifiable, l'application compte un simple CONTRE. Pas de contradiction gratuite : chaque objection repose sur une donnée. Obligatoire : au moins 2 objections étayées (REEVALUER, ANNULER, ou CONTRE avec un chiffre du dossier dans la raison) sur les paris les plus soutenus ; ne recopie jamais l'argument d'un autre spécialiste, et ne vote POUR qu'après avoir cherché la faille. Dès qu'un pari soutenu a, dans la table, une alternative plus sûre sur le même match (double chance, moins/plus de buts, autre buteur), propose au moins une REEVALUER vers elle, avec en preuve le chiffre du dossier qui justifie le changement (ex. « 3 nuls sur les 5 derniers », « 1,13 encaissé par match »).",
     },
     { kind: "ticket" },
   ];
@@ -579,6 +609,9 @@ async function initState(debateId: string): Promise<DebateState> {
     links.map((l) => l.match.competition.sourceRef),
     new Date(),
   ).catch((e) => `Cotes non rafraîchies : ${e instanceof Error ? e.message : e}.`);
+  const ext = await refreshExtendedForAnalysis(
+    (await db.debateMatch.findMany({ where: { debateId }, select: { matchId: true } })).map((l) => l.matchId),
+  ).catch(() => "");
   const now = new Date();
   const { brief: factual, candidates } = await loadTable(debateId, now);
   const news = await attachNewsToDebate(
@@ -615,7 +648,7 @@ async function initState(debateId: string): Promise<DebateState> {
     candidates,
     votes: [],
     said: [],
-    oddsNote: odds,
+    oddsNote: [odds, ext].filter(Boolean).join(" "),
     skippedTurns: 0,
     failStreak: 0,
   };
@@ -754,7 +787,8 @@ async function runDebateJob(debateId: string) {
 }
 
 
-const VOTE_WORD: Record<VoteKind, string> = { POUR: "Pour", CONTRE: "Contre", VETO: "Veto" };
+const VOTE_WORD: Record<VoteKind, string> = { POUR: "Pour", CONTRE: "Contre", VETO: "Veto", ANNULER: "Annule", REEVALUER: "Réévalue" };
+
 const TIER_LABEL: Record<Tier, string> = { PRUDENT: "Prudent", EQUILIBRE: "Équilibré", AUDACIEUX: "Audacieux" };
 const TIER_TITLE: Record<Tier, string> = {
   PRUDENT: "Le plus sûr",
@@ -904,9 +938,22 @@ async function runStep(
       seen.add(c.ref);
       let vote: VoteKind = task.votes.includes(v.vote) ? v.vote : "CONTRE";
       if (vote === "VETO" && !(/\bN\d+\b/.exec(v.reason)?.[0] && solidNews.has(/\bN\d+\b/.exec(v.reason)![0]))) vote = "CONTRE";
-      st.votes.push({ agentId: task.agentId, candidate: c.ref, vote, reason: v.reason });
-      lines.push(`${VOTE_WORD[vote]} ${candLabel(c)} — ${check(v.reason)}`);
-      shown.push(`${VOTE_WORD[vote]} ${plainPick(c)} · ${c.matchLabel} · ${fmt(c.odds)} — ${plain(check(v.reason))}`);
+      // actions du Contrarian : seulement avec une preuve vérifiable du dossier, sinon simple CONTRE
+      const evidence = v.evidence?.trim() ?? "";
+      const proof = grounded(evidence || v.reason, st.brief, st.news.map((n) => n.ref));
+      const alt = vote === "REEVALUER" ? byRef.get(/\bC\d+\b/i.exec(v.alternative ?? "")?.[0]?.toUpperCase() ?? "") : undefined;
+      if ((vote === "ANNULER" || vote === "REEVALUER") && !proof) vote = "CONTRE";
+      if (vote === "REEVALUER" && (!alt || alt.matchId !== c.matchId || alt.ref === c.ref)) vote = "CONTRE";
+      const why = `${v.reason}${(vote === "ANNULER" || vote === "REEVALUER") && evidence ? ` (preuve : ${evidence})` : ""}`;
+      // effet sur le ticket : ANNULER exclut le pari (comme un veto) ; REEVALUER = contre ce pari, pour l'alternative
+      st.votes.push({ agentId: task.agentId, candidate: c.ref, vote: vote === "ANNULER" ? "VETO" : vote === "REEVALUER" ? "CONTRE" : vote, reason: why });
+      if (vote === "REEVALUER" && alt && !seen.has(alt.ref)) {
+        seen.add(alt.ref);
+        st.votes.push({ agentId: task.agentId, candidate: alt.ref, vote: "POUR", reason: `meilleure couverture que ${candLabel(c)} : ${v.reason}` });
+      }
+      lines.push(`${VOTE_WORD[vote]} ${candLabel(c)}${alt && vote === "REEVALUER" ? ` → ${candLabel(alt)}` : ""} — ${check(why)}`);
+      const altTxt = alt && vote === "REEVALUER" ? `. Plutôt : ${plainPick(alt)} à ${fmt(alt.odds)}` : "";
+      shown.push(`${VOTE_WORD[vote]} ${plainPick(c)} · ${c.matchLabel} · ${fmt(c.odds)} — ${plain(check(v.reason)).replace(/[.\s]+$/, "")}${altTxt}${(vote === "ANNULER" || vote === "REEVALUER") && evidence ? ` (preuve : ${plain(evidence).replace(/[.\s]+$/, "")})` : ""}`);
     }
     await say(task.agentId, round, task.stance, shown.join("\n"), task.defaultReply, undefined, lines.join("\n"));
   };
@@ -990,7 +1037,53 @@ async function runStep(
       });
       saved.push({ id: s.id, o, text });
     }
+    await saveCarte(options, support, capital);
     return { headline: notes.headline, saved, capital };
+  };
+
+  /**
+   * « À la carte » : paris simples soutenus par les spécialistes mais absents des 3 tickets
+   * (buteur, les deux équipes marquent, double chance…), un par match et par type de pari, 5 au plus.
+   */
+  const saveCarte = async (options: TicketOption[], support: ReturnType<typeof tallyVotes>, capital: number) => {
+    const used = new Set(options.flatMap((o) => o.legs.map((l) => l.ref)));
+    const family = (c: Candidate) => (c.market.startsWith("Plus/Moins") ? "buts" : c.market);
+    const taken = new Set<string>();
+    const picks = st.candidates
+      .filter((c) => !used.has(c.ref) && !support.get(c.ref)?.veto && (support.get(c.ref)?.score ?? 0) >= 1 && c.odds >= 1.3)
+      .sort((a, b) => (support.get(b.ref)!.score - support.get(a.ref)!.score) || b.ev - a.ev)
+      .filter((c) => {
+        const k = `${c.matchId}|${family(c)}`;
+        if (taken.has(k)) return false;
+        taken.add(k);
+        return true;
+      })
+      .slice(0, 5);
+    for (const c of picks) {
+      const sup = support.get(c.ref)!;
+      const votes = st.votes.filter((v) => v.candidate === c.ref).map((v) => ({ agentId: v.agentId, vote: v.vote, reason: clip(v.reason, 160) }));
+      const pourNames = sup.pour.map((a) => def(a as AgentId).name);
+      await db.suggestion.create({
+        data: {
+          debateId,
+          agentId: "CHAIRMAN",
+          kind: "SINGLE",
+          market: c.market,
+          selection: c.selection,
+          odds: c.odds,
+          rationale: clip(`À la carte — Soutenu par ${pourNames.join(", ")}${sup.contre.length ? `, réserves de ${sup.contre.map((a) => def(a as AgentId).name).join(", ")}` : ""}.${c.info ? ` ${c.info.charAt(0).toUpperCase()}${c.info.slice(1)}.` : ""}${c.bookmaker.endsWith("(UK)") ? " Cote d'un bookmaker britannique : à vérifier chez un opérateur français." : ""}`, 600),
+          confidence: c.pFinal,
+          status: "PROPOSED",
+          risk: "CARTE",
+          stake: kellyStake(c.pFinal, c.odds, capital),
+          expectedValue: c.ev,
+          support: JSON.stringify({ legs: [{ ref: c.ref, pour: sup.pour, contre: sup.contre, votes }], relaxed: false, capital }),
+          legs: {
+            create: [{ matchId: c.matchId, matchLabel: c.matchLabel, competition: c.competition, market: c.market, selection: c.selection, odds: c.odds, bookmaker: c.bookmaker, winamax: c.winamax, estimatedProbability: c.pFinal, marketProb: c.pMarket, modelProb: c.pModel, position: 0 }],
+          },
+        },
+      });
+    }
   };
 
   const finalize = async (round: number, result: Awaited<ReturnType<typeof ticket>>) => {
