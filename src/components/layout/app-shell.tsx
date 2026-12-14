@@ -47,7 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <LogoutButton withLabel />
           </div>
           <p className="px-1 text-[11px] leading-relaxed text-ink-3">
-            Usage privé. Bankroll fictive : aucun pari réel, aucune transaction.
+            Usage privé. Capital suivi : aucune transaction passe par l'application.
           </p>
           <p className="flex items-center gap-2 px-1 font-display text-[9px] uppercase tracking-[0.32em] text-ink-3/80">
             <span className="h-px flex-1 bg-accent/40" />

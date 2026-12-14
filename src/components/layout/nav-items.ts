@@ -8,7 +8,7 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Dashboard", short: "Accueil", icon: LayoutDashboard },
+  { href: "/", label: "Accueil", short: "Accueil", icon: LayoutDashboard },
   { href: "/live", label: "Direct", short: "Direct", icon: Radio },
   { href: "/news", label: "Actualité", short: "Actu", icon: Newspaper },
   { href: "/matches", label: "Match Center", short: "Matchs", icon: CalendarDays },
