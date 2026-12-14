@@ -16,6 +16,8 @@ import { OddsPicker } from "@/features/matches/odds-picker";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getMatch, getMatchContext } from "@/server/services/matches";
+import { ensureMatchOdds } from "@/server/data-sources/auto-refresh";
+import { headToHead } from "@/server/services/match-facts";
 import { MatchContext } from "@/features/matches/match-context";
 import { MatchNews } from "@/features/news/match-news";
 import { TeamCrest } from "@/components/ui/team-crest";
@@ -43,9 +45,11 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
 async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  const m = await getMatch(decodeURIComponent(id));
+  let m = await getMatch(decodeURIComponent(id));
   if (!m) notFound();
   const now = new Date();
+  // match proche sans cote : on va les chercher maintenant plutôt que d'attendre la prochaine mise à jour
+  if (await ensureMatchOdds({ competitionId: m.competitionId, kickoff: m.kickoff, status: m.status, oddsCount: m.odds.length }, now).catch(() => false)) m = (await getMatch(m.id)) ?? m;
   const finished = m.status === "FINISHED";
   // fin non confirmée par la source bien après la durée possible du match : plus affiché « en cours »
   const staleLive = m.status === "LIVE" && now.getTime() - m.kickoff.getTime() > (m.livePhase === "EXTRA_TIME" || m.livePhase === "PENALTY_SHOOTOUT" ? 200 : 160) * 60_000;
@@ -55,6 +59,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   const kickedOffNoLive = m.status === "SCHEDULED" && m.kickoff < now;
   const home = m.lineups.filter((p) => p.side === "HOME");
   const away = m.lineups.filter((p) => p.side === "AWAY");
+  const h2h = await headToHead(m.id).catch(() => []);
   const ctx = await getMatchContext({ id: m.id, competitionId: m.competitionId, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, kickoff: m.kickoff, source: m.source });
   const showOdds = m.odds.length > 0 || (m.status === "SCHEDULED" && m.kickoff > now);
 
@@ -192,7 +197,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
         </FadeIn>
         )}
 
-        <MatchContext ctx={ctx} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
+        <MatchContext ctx={ctx} h2h={h2h} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
       </div>
     </div>
   );

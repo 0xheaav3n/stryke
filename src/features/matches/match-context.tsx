@@ -2,6 +2,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/format";
 import type { getMatchContext } from "@/server/services/matches";
+import type { FactResult } from "@/server/services/key-facts";
 
 type Ctx = Awaited<ReturnType<typeof getMatchContext>>;
 type Team = { id: string; name: string; shortName: string };
@@ -41,7 +42,7 @@ function FormColumn({ team, rows }: { team: Team; rows: Row[] }) {
   );
 }
 
-export function MatchContext({ ctx, home, away, competition }: { ctx: Ctx; home: Team; away: Team; competition: string }) {
+export function MatchContext({ ctx, h2h, home, away, competition }: { ctx: Ctx; h2h: FactResult[]; home: Team; away: Team; competition: string }) {
   const rows = [
     { team: home, s: ctx.home },
     { team: away, s: ctx.away },
@@ -98,15 +99,16 @@ export function MatchContext({ ctx, home, away, competition }: { ctx: Ctx; home:
       <Card className="h-full">
         <CardHeader title="Confrontations directes" />
         <div className="p-4 sm:p-5">
-          {ctx.h2h.length === 0 ? (
-            <p className="text-xs text-ink-3">Aucune confrontation récente entre ces deux équipes dans les données disponibles.</p>
+          {h2h.length === 0 ? (
+            <p className="text-xs text-ink-3">Aucune confrontation entre ces deux équipes chez notre fournisseur de données.</p>
           ) : (
             <ul className="space-y-2">
-              {ctx.h2h.map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-3 text-xs">
+              {h2h.map((m) => (
+                <li key={m.kickoff.toISOString()} className="flex items-center justify-between gap-3 text-xs">
                   <span className="shrink-0 text-ink-3">{formatDay(m.kickoff)}</span>
                   <span className="min-w-0 flex-1 truncate text-right">
-                    {m.homeTeam.shortName} <span className="data font-semibold">{m.homeScore}–{m.awayScore}</span> {m.awayTeam.shortName}
+                    {m.homeName} <span className="data font-semibold">{m.homeScore}–{m.awayScore}</span> {m.awayName}
+                    {m.competition && <span className="block truncate text-[10px] text-ink-3">{m.competition}</span>}
                   </span>
                 </li>
               ))}

@@ -167,9 +167,14 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
       let label = "";
       const af = await nextAfDay(st, now);
 
+      const urgent = cfg.oddsKey && (st.oddsRemaining === null || st.oddsRemaining > ODDS_MIN_CREDITS) ? await urgentOddsCompetition(st, now) : null;
       if (fdReady && age(st.liveAt, now) > ((await liveIsHot(now)) ? LIVE_HOT_MS : LIVE_CALM_MS)) {
         step = { kind: "matches", from: day(new Date(now.getTime() - 86400_000)), to: day(now) };
         label = "live";
+      } else if (urgent) {
+        // un match des 36 prochaines heures sans cote passe avant le calendrier (sinon il attend la fin des 20 étapes)
+        step = { kind: "odds", code: urgent };
+        label = "odds";
       } else if (af?.hot) {
         step = { kind: "af-day", date: af.date };
         label = "af";
@@ -356,6 +361,42 @@ async function nextOddsCompetition(st: RefreshState, now: Date) {
     })
     .sort((a, b) => (st.oddsAt[a] ?? "").localeCompare(st.oddsAt[b] ?? ""));
   return due[0] ?? null;
+}
+
+/**
+ * Compétition dont un match des 36 prochaines heures n'a encore aucune cote, et dont les cotes datent de plus de 3 h :
+ * les bookmakers ouvrent souvent les matchs 1 à 3 jours avant, il faut aller les chercher sans attendre le calendrier.
+ */
+async function urgentOddsCompetition(st: RefreshState, now: Date) {
+  const bare = await db.match.groupBy({
+    by: ["competitionId"],
+    where: { source: "real", status: "SCHEDULED", kickoff: { gte: now, lte: new Date(now.getTime() + 36 * 3600_000) }, odds: { none: {} } },
+  });
+  const comps = new Set(bare.map((b) => b.competitionId));
+  return (
+    followedCodes()
+      .filter((c) => SPORT_KEYS[c] && comps.has(`real:${fdCompRef(c)}`) && age(st.oddsAt[c], now) > URGENT_ODDS_MS)
+      .sort((a, b) => (st.oddsAt[a] ?? "").localeCompare(st.oddsAt[b] ?? ""))[0] ?? null
+  );
+}
+const URGENT_ODDS_MS = 3 * 3600_000;
+
+/**
+ * Page d'un match des 3 prochains jours sans cote : va chercher les cotes de sa compétition tout de suite
+ * (au plus une fois par heure et par compétition, tant qu'il reste des crédits). Renvoie vrai si des cotes ont été écrites.
+ */
+export async function ensureMatchOdds(match: { competitionId: string; kickoff: Date; status: string; oddsCount: number }, now = new Date()) {
+  const cfg = realConfig();
+  if (ACTIVE_PROVIDER_ID !== "real" || !cfg.oddsKey || match.oddsCount > 0 || match.status !== "SCHEDULED") return false;
+  if (match.kickoff <= now || match.kickoff.getTime() - now.getTime() > 3 * 86400_000) return false;
+  const code = match.competitionId.replace(/^real:fd-c-/, "");
+  if (!SPORT_KEYS[code] || !followedCodes(cfg).includes(code)) return false;
+  const st = { oddsAt: {} as Record<string, string>, oddsRemaining: null as number | null, ...(await getJson<RefreshState>(KEY)) };
+  if (age(st.oddsAt[code], now) < 3600_000 || (st.oddsRemaining !== null && st.oddsRemaining <= ODDS_MIN_CREDITS)) return false;
+  const r = await runSyncStep(db, { kind: "odds", code }, now);
+  const cur = await getJson<RefreshState>(KEY);
+  if (cur) await setJson(KEY, { ...cur, oddsAt: { ...cur.oddsAt, [code]: now.toISOString() }, oddsRemaining: r.ok && r.oddsRemaining !== undefined ? r.oddsRemaining : cur.oddsRemaining });
+  return r.ok && r.matches > 0;
 }
 
 /** Fraîcheur des données, pour l'affichage (« à jour il y a 2 min »). */

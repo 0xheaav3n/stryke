@@ -297,3 +297,25 @@ export const realLiveProvider: FootballDataProvider = {
     return { competitions: [...competitions.values()], teams: [...teams.values()], matches };
   },
 };
+
+/** Confrontations directes d'un match (football-data.org), toutes saisons et compétitions confondues. */
+export async function fetchHead2Head(cfg: RealConfig, fdMatchId: number, limit = 10) {
+  const { data } = await getJson<{ matches: FdMatch[] }>(`${FD_BASE}/matches/${fdMatchId}/head2head?limit=${limit}`, {
+    headers: { "X-Auth-Token": cfg.fdToken! },
+    ...FD_SOURCE,
+    noWait: true,
+  });
+  return (data.matches ?? [])
+    .filter((m) => m.status === "FINISHED" && m.score?.fullTime?.home != null && m.score?.fullTime?.away != null)
+    .map((m) => ({
+      kickoff: m.utcDate,
+      homeRef: fdTeamRef(m.homeTeam.id!),
+      awayRef: fdTeamRef(m.awayTeam.id!),
+      homeName: m.homeTeam.shortName || m.homeTeam.name || "",
+      awayName: m.awayTeam.shortName || m.awayTeam.name || "",
+      homeScore: m.score.fullTime.home!,
+      awayScore: m.score.fullTime.away!,
+      competition: m.competition?.name ?? null,
+    }));
+}
+export type H2hRow = Awaited<ReturnType<typeof fetchHead2Head>>[number];
