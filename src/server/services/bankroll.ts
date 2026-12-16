@@ -3,7 +3,7 @@ import { db } from "@/server/db";
 import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
 import { cacheLife, cacheTag } from "next/cache";
 import { BANKROLL_TAG } from "@/server/cache";
-import { breakdown, capitalTimeline, summarize } from "@/features/bankroll/calc";
+import { breakdown, capitalTimeline, pickRecord, summarize } from "@/features/bankroll/calc";
 
 export async function getSettings() {
   return (
@@ -28,6 +28,7 @@ export async function getBankroll() {
     settings,
     bets,
     summary,
+    picks: pickRecord(bets),
     timeline: capitalTimeline(settings.initialCapital, bets, firstBet),
     byCompetition: breakdown(bets, (b) => b.competition || "Sans compétition"),
     byMarket: breakdown(bets, (b) => b.market),

@@ -101,7 +101,7 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
         <Stat label="Résultat net" value={formatMoney(s.profit, currency, true)} tone={toneOf(s.profit)} showTrend />
         <Stat label="ROI" value={formatPct(s.roi)} tone={toneOf(s.roi)} showTrend sub="sur capital initial" />
         <Stat label="Yield" value={formatPct(s.yield)} tone={toneOf(s.yield)} showTrend sub="sur montants misés" />
-        <Stat label="Taux de réussite" value={formatPct(s.hitRate, false)} sub={`${s.won} G · ${s.lost} P · ${s.void} R`} />
+        <Stat label="Pronos justes" value={formatPct(bankroll.picks.rate, false)} sub={`${bankroll.picks.right} justes sur ${bankroll.picks.right + bankroll.picks.wrong} · combinés détaillés`} />
         <Stat label="Paris" value={String(s.totalBets)} sub={`${s.pending} en attente · ${s.cancelled} annulés`} />
         <Stat label="Capital initial" value={formatMoney(s.initialCapital, currency)} />
         <Stat label="Montant misé (réglés)" value={formatMoney(s.turnover, currency)} />

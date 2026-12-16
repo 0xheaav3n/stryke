@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { betProfit, breakdown, capitalTimeline, summarize, type BetLike } from "./calc";
+import { betProfit, breakdown, capitalTimeline, pickRecord, summarize, type BetLike } from "./calc";
 
 const d = (s: string) => new Date(s);
 const bet = (o: Partial<BetLike>): BetLike => ({
@@ -65,5 +65,19 @@ describe("breakdown & timeline", () => {
       d("2026-01-01"),
     );
     expect(pts.map((p) => p.capital)).toEqual([100, 110, 100]);
+  });
+});
+
+describe("pickRecord", () => {
+  it("compte chaque sélection d'un combiné, pas le combiné", () => {
+    const r = pickRecord([
+      { status: "LOST", legs: [{ status: "WON" }, { status: "WON" }, { status: "LOST" }] },
+      { status: "WON", legs: [] },
+      { status: "WON", legs: [{ status: "WON" }] },
+      { status: "CANCELLED", legs: [{ status: "WON" }] },
+      { status: "PENDING", legs: [{ status: "WON" }, { status: "PENDING" }] },
+      { status: "VOID", legs: [{ status: "VOID" }] },
+    ]);
+    expect(r).toEqual({ right: 5, wrong: 1, rate: 5 / 6 });
   });
 });

@@ -140,3 +140,20 @@ export function capitalTimeline(initialCapital: number, bets: BetLike[], start: 
   }
   return points;
 }
+
+/**
+ * Pronostics justes, sélection par sélection : chaque sélection d'un combiné compte pour elle-même,
+ * qu'importe le résultat du combiné. Un pari simple compte pour une sélection. Remboursées, annulées et en attente : ignorées.
+ */
+export function pickRecord(bets: { status: string; legs?: { status: string }[] | null }[]) {
+  let right = 0, wrong = 0;
+  for (const b of bets) {
+    if (b.status === "CANCELLED") continue;
+    const picks = b.legs?.length ? b.legs.map((l) => l.status) : [b.status];
+    for (const s of picks) {
+      if (s === "WON") right++;
+      else if (s === "LOST") wrong++;
+    }
+  }
+  return { right, wrong, rate: right + wrong > 0 ? right / (right + wrong) : null };
+}
