@@ -11,6 +11,8 @@ import { fdCompRef } from "./real/football-data";
 import { BANKROLL_TAG, LAB_TAG, invalidateFootball, invalidateNews, invalidateTag } from "@/server/cache";
 import { isServerless } from "@/server/runtime";
 import { espnLiveTick } from "./live-espn";
+import { flashscoreEnabled } from "./flashscore/client";
+import { flashscoreStatsStep } from "./flashscore/enrich";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -73,7 +75,14 @@ interface RefreshState {
   /** direct ESPN (score, statut, buteurs) : dernier passage, et dernier passage réussi */
   espnLiveAt?: string | null;
   espnLiveOkAt?: string | null;
+  /** Flashscore (statistiques et xG) : rien à faire ou erreur → pause jusqu'à cette date */
+  fsPauseUntil?: string | null;
+  fsError?: string | null;
 }
+
+/** Flashscore : pause après une erreur, ou quand aucun match n'attend de statistiques. */
+const FS_ERROR_PAUSE_MS = 10 * 60_000;
+const FS_IDLE_PAUSE_MS = 2 * 60_000;
 
 /** Direct ESPN : un passage toutes les 30 s tant qu'un match est en cours ou proche. */
 const ESPN_LIVE_MS = 30_000;
@@ -310,6 +319,19 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
           step = { kind: "odds", code };
           label = "odds";
         }
+      }
+      if (!step && flashscoreEnabled() && age(st.fsPauseUntil, now) >= 0) {
+        // 3 bis. statistiques et xG des matchs en cours et récents (Flashscore, sans clé, une requête par étape)
+        const fs = await flashscoreStatsStep(now).catch((e) => ({ did: "erreur", changed: false, error: e instanceof Error ? e.message : String(e) }));
+        if (fs) {
+          ran.push(`flashscore:${fs.did}`);
+          if (fs.changed) changed = true;
+          st.fsError = fs.error ?? null;
+          if (fs.error) st.fsPauseUntil = new Date(now.getTime() + FS_ERROR_PAUSE_MS).toISOString();
+          await setJson(KEY, st);
+          continue;
+        }
+        st.fsPauseUntil = new Date(now.getTime() + FS_IDLE_PAUSE_MS).toISOString();
       }
       if (!step) {
         // 4. actualités (flux publics) : une source due par étape, puis classement des nouveaux articles

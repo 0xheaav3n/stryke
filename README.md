@@ -107,6 +107,14 @@ src/server/actions      écritures (Server Actions validées)
 prisma                  schéma, migrations, seed
 ```
 
+**Statistiques et xG (Flashscore)** : `src/server/data-sources/flashscore/` lit les flux de données publics de Flashscore
+(sans clé, d'après omkarcloud/flashscore-scraper, licence MIT). La mise à jour automatique retrouve chaque match en cours
+ou terminé depuis moins de 7 jours dans la liste Flashscore du jour (mêmes équipes, coup d'envoi à moins de 3 h ; un doute = pas
+d'appariement), puis enregistre ses statistiques : xG, xGOT, tirs, possession, grosses occasions, passes, cartons…
+Elles s'affichent sur la fiche du match, et le Lab reçoit le xG moyen créé et concédé sur les 5 derniers matchs de chaque équipe.
+Une requête par étape, en direct toutes les 5 min. `FLASHSCORE_STATS="off"` désactive la source. Il s'agit de lecture
+automatisée d'un site : vérifiez que ses conditions d'utilisation vous conviennent.
+
 **Ajouter une source football réelle** : implémenter `FootballDataProvider` (`src/server/data-sources/types.ts`), l'enregistrer dans `registry.ts`. Les données sont validées par Zod puis stockées avec leur source et leur horodatage.
 
 **Moteur IA** : `engines/ollama.ts` appelle `/api/chat` avec un schéma JSON imposé ; `orchestrator.ts` déroule le débat en tâche de fond (sans limite de tours, jusqu'à la décision du Chairman) et l'enregistre intervention par intervention ; la salle se met à jour en direct.

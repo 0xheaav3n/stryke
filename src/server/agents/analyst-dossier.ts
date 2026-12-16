@@ -130,7 +130,10 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
       dataIssue = `buts de ${name} incohérents entre le classement (${s.goalsFor}-${s.goalsAgainst}) et les matchs en base (${g.home.gf + g.away.gf}-${g.home.ga + g.away.ga})`;
   }
   data.push({ title: "Buts dans ce championnat, domicile / extérieur", lines: goals });
-  data.push({ title: "xG", lines: ["Non disponible : aucune source de xG n'est branchée."] });
+  // xG (Flashscore) : moyenne sur les derniers matchs de chaque équipe qui en ont un
+  const xg = await Promise.all([xgLine(match.homeTeamId, H, match.kickoff), xgLine(match.awayTeamId, A, match.kickoff)]);
+  const hasXg = xg.some((l) => l.ok);
+  data.push({ title: "xG", lines: hasXg ? xg.map((l) => l.text) : ["Non disponible : Flashscore n'a pas encore fourni de xG pour les derniers matchs de ces équipes."] });
 
   // calendrier et fatigue
   const rest = (games: Res[], name: string) => {
@@ -167,7 +170,7 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
 
   const text = [
     `[${m.ref}] ${m.label} · ${match.competition.name} · ${hm(match.kickoff)}${match.venue ? ` · ${match.venue}` : ""}`,
-    ...data.filter((d) => d.title !== "Cotes et probabilités" && d.title !== "xG").map((d) => `${d.title} : ${d.lines.join(" ; ")}`),
+    ...data.filter((d) => d.title !== "Cotes et probabilités" && (d.title !== "xG" || hasXg)).map((d) => `${d.title} : ${d.lines.join(" ; ")}`),
     ...(dataIssue ? [`ALERTE DONNÉES : ${dataIssue}. Aucun verdict JOUER possible sur ce match.`] : []),
     ...(idea ? [`IDÉE DE L'UTILISATEUR : ${idea}`] : []),
     betLines.length ? `Paris évalués :\n  ${betLines.join("\n  ")}` : "Paris évalués : aucun (pas de cote exploitable).",
@@ -182,4 +185,24 @@ async function lastGames(teamId: string, before: Date): Promise<Res[]> {
     orderBy: { kickoff: "desc" },
     take: 8,
   });
+}
+
+/** xG moyen créé et concédé sur les 5 derniers matchs terminés de l'équipe qui ont un xG (source Flashscore). */
+async function xgLine(teamId: string, name: string, before: Date): Promise<{ ok: boolean; text: string }> {
+  const games = await db.match.findMany({
+    where: { status: "FINISHED", isDemo: false, kickoff: { lt: before }, stats: { some: { key: "xg" } }, OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
+    select: { homeTeamId: true, stats: { where: { key: "xg" }, select: { home: true, away: true } } },
+    orderBy: { kickoff: "desc" },
+    take: 5,
+  });
+  if (!games.length) return { ok: false, text: `${name} : xG non disponible` };
+  let made = 0, conceded = 0;
+  for (const g of games) {
+    const s = g.stats[0]!;
+    const home = g.homeTeamId === teamId;
+    made += home ? s.home : s.away;
+    conceded += home ? s.away : s.home;
+  }
+  const k = games.length;
+  return { ok: true, text: `${name} : ${n2(made / k)} xG créés et ${n2(conceded / k)} concédés par match (moyenne des ${k} derniers matchs avec xG, Flashscore)` };
 }
