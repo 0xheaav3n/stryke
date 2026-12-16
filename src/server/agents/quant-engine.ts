@@ -307,16 +307,21 @@ export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
 }
 
 const MAX_SCORER_CANDIDATES = 4;
+/**
+ * Marge estimée d'une cote « buteur » : le marché n'est pas complet (une cote par joueur), sa marge ne peut pas être
+ * mesurée. Elle dépasse 20 % sur l'ensemble du marché ; sur les joueurs les plus probables (ceux retenus ici),
+ * environ 15 %. Sans ce retrait, 1 / cote surestime la chance du joueur et fabrique de la fausse valeur.
+ */
+export const SCORER_MARGIN = 0.15;
 
 /**
- * Candidats « Buteur » : le marché n'est pas complet (une cote par joueur), sa marge ne peut pas être retirée :
- * p_marché = 1 / cote moyenne, marge comprise (donc un peu sous-estimée). Modèle : buts attendus de l'équipe × part
- * des buts du joueur cette saison. Joueur absent des données de la saison : pas de modèle.
+ * Candidats « Buteur » : p_marché = (1 / cote moyenne) / (1 + marge estimée). Modèle : buts attendus de l'équipe ×
+ * part des buts du joueur cette saison (ne sait pas si le joueur est titulaire). Joueur absent des données : pas de modèle.
  */
 function scorerCandidates(m: MatchIn, qs: QuoteIn[], now: Date): Omit<Candidate, "ref">[] {
   return qs
     .map((q) => {
-      const pMarket = 1 / (q.avgPrice ?? q.price);
+      const pMarket = 1 / (q.avgPrice ?? q.price) / (1 + SCORER_MARGIN);
       const player = m.scorers ? findPlayer(q.selection, m.scorers) : null;
       const pModel = player && m.model ? scorerProbability(m.model, player) : null;
       const pFinal = pModel === null ? pMarket : MARKET_WEIGHT * pMarket + (1 - MARKET_WEIGHT) * pModel;
@@ -339,7 +344,7 @@ function scorerCandidates(m: MatchIn, qs: QuoteIn[], now: Date): Omit<Candidate,
         ev,
         value: ev > VALUE_MIN_EV && pModel !== null && pModel > pMarket && fresh,
         fresh,
-        margin: 0,
+        margin: SCORER_MARGIN,
         info: player
           ? `${player.goals} but${player.goals > 1 ? "s" : ""} cette saison${player.penalties ? ` dont ${player.penalties} sur penalty` : ""}, ${Math.round(player.share * 100)} % des buts de ${player.side === "home" ? m.home : m.away}`
           : "joueur absent du classement des buteurs de la saison",

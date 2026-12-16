@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Candidate } from "./quant-engine";
+import { VALUE_MIN_EV, kellyStake, type Candidate } from "./quant-engine";
 import { plainPick } from "./plain";
 import { VERDICTS, type Verdict } from "./analyst-report";
 
@@ -7,23 +7,29 @@ import { VERDICTS, type Verdict } from "./analyst-report";
  * L'analyste du Lab : un appel au modèle de langage, qui lit le dossier des faits vérifiés (calculés par l'application)
  * et conclut match par match : JOUER, PASSER ou ATTENDRE. L'application contrôle tout avant publication :
  * un pari « JOUER » doit être jouable (cote d'un bookmaker agréé en France, récente, probabilité du modèle,
- * écart modèle / marché borné, espérance positive), et tout chiffre écrit doit figurer dans le dossier.
+ * écart modèle / marché borné, modèle plus optimiste que le marché, espérance d'au moins 3 %),
+ * et tout chiffre écrit doit figurer dans le dossier.
  * Aucune cote ni probabilité ne vient du modèle de langage.
  */
 
 export const MAX_ANALYST_MATCHES = 8;
 /** Écart maximal entre la probabilité du modèle et celle du marché : au-delà, les données sont suspectes. */
 export const MAX_MODEL_GAP = 0.12;
-/** Mise conseillée : 1 % du capital suivi. */
-export const STAKE_PCT = 0.01;
+/**
+ * Mise conseillée : quart de Kelly, plafonné à 2 % du capital suivi (plus l'avantage mesuré est grand, plus la mise
+ * l'est, sans jamais dépasser 2 %). 0 sans avantage.
+ */
+export const stakeFor = (c: Pick<Candidate, "pFinal" | "odds">, capital: number) => kellyStake(c.pFinal, c.odds, capital);
 
 export { VERDICTS };
 
 /** Bookmaker agréé en France : les cotes britanniques (marchés étendus) sont affichées mais jamais jouées. */
 export const isFrenchBook = (bookmaker: string) => !/\(UK\)\s*$/.test(bookmaker);
 
-/** Cote minimale acceptable : celle en dessous de laquelle l'espérance devient négative. */
-export const minOdds = (p: number) => Math.ceil((1 / p) * 100) / 100;
+/** Cote minimale acceptable : celle en dessous de laquelle l'espérance passe sous le seuil de valeur (3 %). */
+export const minOdds = (p: number) => Math.ceil(((1 + VALUE_MIN_EV) / p) * 100) / 100;
+
+const pct = (p: number) => `${Math.round(p * 100)} %`;
 
 /** Raison pour laquelle un pari ne peut pas être conseillé, ou null s'il est jouable. */
 export function playRefusal(c: Candidate): string | null {
@@ -32,7 +38,10 @@ export function playRefusal(c: Candidate): string | null {
   if (c.pModel === null) return "pas de probabilité du modèle pour ce pari";
   const gap = Math.abs(c.pModel - c.pMarket);
   if (gap > MAX_MODEL_GAP) return `écart de ${Math.round(gap * 100)} points entre le modèle et le marché : données à vérifier`;
-  if (c.ev <= 0) return `prix insuffisant : ${Math.round(c.pFinal * 100)} % de chance, la cote ${c.odds.toFixed(2).replace(".", ",")} en paie ${Math.round(100 / c.odds)} %`;
+  // La chance retenue est surtout celle du marché : sans un modèle plus optimiste, un « avantage » ne vient que
+  // d'une cote un peu au-dessus des autres, pas d'une vraie valeur.
+  if (c.pModel <= c.pMarket) return `le modèle (${pct(c.pModel)}) ne voit pas ce pari plus probable que le marché (${pct(c.pMarket)})`;
+  if (c.ev < VALUE_MIN_EV) return `prix insuffisant : ${pct(c.pFinal)} de chance, la cote ${c.odds.toFixed(2).replace(".", ",")} en paie ${Math.round(100 / c.odds)} % (il faut 3 % d'avance)`;
   return null;
 }
 
@@ -204,7 +213,7 @@ export function checkAnalysis(
   };
 }
 
-/** Billet du jour : uniquement les verdicts JOUER dont le pari est jouable (espérance positive après contrôle). */
+/** Billet du jour : uniquement les verdicts JOUER dont le pari est jouable (au moins 3 % d'avance, avec l'accord du modèle). */
 export function ticketOf(matches: CheckedMatch[], blocked: Set<string>) {
   return matches.filter((m) => m.verdict === "JOUER" && m.pick && !playRefusal(m.pick) && !blocked.has(m.ref)).map((m) => m.pick!);
 }

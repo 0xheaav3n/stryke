@@ -90,9 +90,9 @@ export function AnalystChat({
         <section className="space-y-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Ticket className="size-4 text-accent" /> Billet du jour
-            <span className="text-[11px] font-normal text-ink-3">espérance positive après contradiction · rien n&apos;est joué sans vous</span>
+            <span className="text-[11px] font-normal text-ink-3">au moins 3 % d&apos;avance, avec l&apos;accord du modèle · rien n&apos;est joué sans vous</span>
           </h3>
-          <TicketOptions suggestions={ticket} agents={agents} title={`Simples (${ticket.length})`} hint={`mise 1 % du capital suivi (${formatMoney(report.capital * 0.01)})`} />
+          <TicketOptions suggestions={ticket} agents={agents} title={`Simples (${ticket.length})`} hint="mise selon l'avance mesurée, 2 % du capital suivi au plus" />
         </section>
       )}
 
@@ -103,7 +103,7 @@ export function AnalystChat({
           </li>
         ))}
       </ul>
-      {!daily && suggestions.length > 0 && <TicketOptions suggestions={suggestions} agents={agents} title="Valider ce pari" hint="mise 1 % du capital suivi" />}
+      {!daily && suggestions.length > 0 && <TicketOptions suggestions={suggestions} agents={agents} title="Valider ce pari" hint="mise selon l'avance mesurée, 2 % du capital suivi au plus" />}
       {report.notes.length > 0 && (
         <ul className="space-y-1 text-[11px] text-ink-3">
           {report.notes.map((n, i) => (

@@ -37,17 +37,45 @@ export async function settleFromResults(db: PrismaClient) {
 
 /**
  * Suivi « papier » des options du Lab (aucun pari, aucune mise réelle) : chaque sélection est réglée à partir du score
- * final réel, avec sa cote de clôture (dernière cote connue avant le coup d'envoi) pour mesurer la CLV.
+ * final réel. Cote de clôture (CLV) : relevée dans l'heure avant le coup d'envoi (voir closingStatements) ; à défaut,
+ * une cote en base relevée moins de 2 h avant le coup d'envoi. Sinon aucune : une cote ancienne fausserait la CLV.
  */
+export const CLOSING_MAX_AGE_MS = 2 * 3600_000;
+
+/** Une cote vaut cote de clôture si elle a été relevée dans les 2 h avant le coup d'envoi (5 min de tolérance après). */
+export const isClosingQuote = (fetchedAt: Date, kickoff: Date) =>
+  fetchedAt.getTime() >= kickoff.getTime() - CLOSING_MAX_AGE_MS && fetchedAt.getTime() <= kickoff.getTime() + 5 * 60_000;
+
+/** Écrit la cote de clôture des sélections du Lab encore sans cote, pour les matchs donnés (juste après un relevé). */
+export async function recordClosingOdds(db: PrismaClient, matchIds: string[]) {
+  if (!matchIds.length) return 0;
+  const legs = await db.suggestionLeg.findMany({
+    where: { matchId: { in: matchIds }, closingOdds: null, result: null, suggestion: { risk: { not: null } } },
+    select: { id: true, matchId: true, market: true, selection: true },
+  });
+  const matches = await db.match.findMany({
+    where: { id: { in: [...new Set(legs.map((l) => l.matchId!))] } },
+    select: { id: true, kickoff: true, odds: { select: { market: true, selection: true, price: true, fetchedAt: true } } },
+  });
+  let n = 0;
+  for (const l of legs) {
+    const m = matches.find((x) => x.id === l.matchId);
+    const q = m?.odds.find((o) => o.market === l.market && o.selection === l.selection && isClosingQuote(o.fetchedAt, m.kickoff));
+    if (!q) continue;
+    await db.suggestionLeg.update({ where: { id: l.id }, data: { closingOdds: q.price } });
+    n++;
+  }
+  return n;
+}
 export async function settleLabOptions(db: PrismaClient) {
   const legs = await db.suggestionLeg.findMany({
     where: { result: null, matchId: { not: null }, suggestion: { risk: { not: null }, result: null } },
-    select: { id: true, suggestionId: true, matchId: true, market: true, selection: true },
+    select: { id: true, suggestionId: true, matchId: true, market: true, selection: true, closingOdds: true },
   });
   if (!legs.length) return 0;
   const matches = await db.match.findMany({
     where: { id: { in: [...new Set(legs.map((l) => l.matchId!))] }, status: "FINISHED", isDemo: false },
-    select: { id: true, homeScore: true, awayScore: true, odds: { select: { market: true, selection: true, price: true } } },
+    select: { id: true, kickoff: true, homeScore: true, awayScore: true, odds: { select: { market: true, selection: true, price: true, fetchedAt: true } } },
   });
   const byId = new Map(matches.map((m) => [m.id, m]));
   const touched = new Set<string>();
@@ -56,7 +84,7 @@ export async function settleLabOptions(db: PrismaClient) {
     if (!m || m.homeScore === null || m.awayScore === null) continue;
     const result = settleByScore(l.market, l.selection, m.homeScore, m.awayScore);
     if (!result) continue;
-    const closing = m.odds.find((o) => o.market === l.market && o.selection === l.selection)?.price ?? null;
+    const closing = l.closingOdds ?? m.odds.find((o) => o.market === l.market && o.selection === l.selection && isClosingQuote(o.fetchedAt, m.kickoff))?.price ?? null;
     await db.suggestionLeg.update({ where: { id: l.id }, data: { result, closingOdds: closing } });
     touched.add(l.suggestionId);
   }

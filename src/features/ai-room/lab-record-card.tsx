@@ -3,7 +3,7 @@ import { formatPct } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { AgentRecord, TierRecord } from "./lab-record";
 
-const TIER_LABEL: Record<string, string> = { PRUDENT: "Prudent", EQUILIBRE: "Équilibré", AUDACIEUX: "Audacieux" };
+const TIER_LABEL: Record<string, string> = { CARTE: "Analyste", PRUDENT: "Prudent", EQUILIBRE: "Équilibré", AUDACIEUX: "Audacieux" };
 
 const tone = (x: number | null) => (x === null ? "text-ink-3" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ink-2");
 
@@ -44,6 +44,8 @@ export function LabRecord({
                 <tbody>
                   {record.d30.map((r30, i) => {
                     const r7 = record.d7[i]!;
+                    // niveau sans aucune option sur 30 jours (ancien mode débat) : ligne masquée
+                    if (!r30.settled && !r30.pending) return null;
                     return (
                       <tr key={r30.tier} className="border-t border-line">
                         <td className="px-1 py-2 font-medium">{TIER_LABEL[r30.tier] ?? r30.tier}</td>
@@ -87,7 +89,7 @@ export function LabRecord({
           </>
         )}
         <p className="mt-3 text-[10px] leading-relaxed text-ink-3">
-          Suivi automatique sans argent réel : ROI à mise fixe d&apos;une unité par option ; CLV = cote prise comparée à la dernière cote connue avant le match (positive = l&apos;option battait le marché). Entre parenthèses : options en attente.
+          Suivi automatique sans argent réel : ROI à mise fixe d&apos;une unité par option ; CLV = cote prise comparée à la cote relevée dans l&apos;heure avant le match (positive = l&apos;option battait le marché ; « — » sans relevé). Entre parenthèses : options en attente.
         </p>
       </div>
     </section>

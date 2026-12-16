@@ -8,7 +8,7 @@ import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/e
 import type { Candidate } from "./quant-engine";
 import { currentCapital, loadTable } from "./orchestrator";
 import { ANALYST_PREFIX, type AnalystReportV2, type ReportMatchV2 } from "./analyst-report";
-import { AnalystOutput, STAKE_PCT, analystSchemaFor, checkAnalysis, playRefusal, ticketOf } from "./analyst-core";
+import { AnalystOutput, analystSchemaFor, checkAnalysis, playRefusal, stakeFor, ticketOf } from "./analyst-core";
 import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
 import { lastServedModel } from "./engines/groq";
 import { legPick } from "@/features/bankroll/combo";
@@ -21,7 +21,6 @@ const CLAIM_MS = 150_000;
 const BLOCKED_KEY = "analyst-blocked";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /** Réglages d'une analyse, gardés dans `Debate.state`. */
 export interface AnalystRunState {
@@ -134,7 +133,6 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
     await heartbeat(debateId);
     const { candidates, matchesIn } = await loadTable(debateId, now);
     const capital = await currentCapital();
-    const stake = round2(capital * STAKE_PCT);
 
     // dossier, dans l'ordre M1, M2…
     const ordered = links.map((l) => matchesIn.find((m) => m.ref === l.ref)).filter((m): m is NonNullable<typeof m> => !!m);
@@ -251,7 +249,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
         attente: isBlocked ? "Une nouvelle analyse, une fois les données vérifiées." : (c?.attente ?? ""),
         conclusion: isBlocked ? "Publication bloquée : rien n'est conseillé sur ce match." : (c?.conclusion ?? ""),
         pick,
-        stake: !isBlocked && verdict === "JOUER" && pick && !pick.refusal ? stake : null,
+        stake: !isBlocked && verdict === "JOUER" && pick && !pick.refusal && c?.pick ? stakeFor(c.pick, capital) : null,
         blocked: isBlocked,
         data: built[k]!.data,
         bets: bets.get(m.ref)!.map((b) => rb(b)!),
@@ -265,7 +263,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
         const fr = [...bets.values()].flat().filter((c) => c.pModel !== null && !/\(UK\)\s*$/.test(c.bookmaker));
         const best = fr.sort((a, b) => b.ev - a.ev)[0];
         resume = best
-          ? `Aucun des paris évalués aux cotes françaises n'a une espérance positive après contrôle. Le plus proche : ${plainPick(best)} à ${best.odds.toFixed(2).replace(".", ",")}, ${Math.round(best.pFinal * 100)} % de chance pour ${Math.round(100 / best.odds)} % payés par la cote.`
+          ? `Aucun des paris évalués aux cotes françaises n'a assez de valeur (au moins 3 % d'avance, avec l'accord du modèle). Le plus proche : ${plainPick(best)} à ${best.odds.toFixed(2).replace(".", ",")}, ${Math.round(best.pFinal * 100)} % de chance pour ${Math.round(100 / best.odds)} % payés par la cote.`
           : "Aucun pari n'a pu être évalué aux cotes françaises avec une probabilité du modèle. Mieux vaut attendre de nouvelles cotes.";
       }
       resume = `Rien à jouer aujourd'hui. ${resume}`;
@@ -310,7 +308,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
           confidence: c.pFinal,
           status: "PROPOSED",
           risk: "CARTE",
-          stake,
+          stake: stakeFor(c, capital),
           expectedValue: c.ev,
           support: JSON.stringify({ legs: [], relaxed: false, capital }),
           legs: {

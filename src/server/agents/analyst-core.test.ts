@@ -25,8 +25,8 @@ const cand = (ref: string, matchRef: string, pFinal: number, odds: number, extra
 });
 
 const C = [
-  cand("C1", "M1", 0.58, 1.8), // +4,4 % : jouable
-  cand("C2", "M1", 0.66, 1.45), // -4,3 % : prix insuffisant
+  cand("C1", "M1", 0.58, 1.8, { pMarket: 0.56, pModel: 0.64 }), // +4,4 %, modèle plus optimiste : jouable
+  cand("C2", "M1", 0.66, 1.45, { pMarket: 0.64, pModel: 0.72 }), // -4,3 % : prix insuffisant
   cand("C3", "M2", 0.6, 1.9, { bookmaker: "William Hill (UK)" }),
   cand("C4", "M2", 0.6, 1.9, { pModel: null }),
   cand("C5", "M2", 0.6, 1.9, { pModel: 0.8, pMarket: 0.55 }),
@@ -46,9 +46,16 @@ describe("playRefusal", () => {
     expect(playRefusal(C[4]!)).toMatch(/écart de 25 points/);
     expect(playRefusal({ ...C[0]!, fresh: false })).toMatch(/ancienne/);
   });
+  it("refuse un avantage qui ne vient que de la meilleure cote, sans l'accord du modèle", () => {
+    expect(playRefusal(cand("C9", "M1", 0.5, 2.1, { pMarket: 0.51, pModel: 0.47 }))).toMatch(/ne voit pas ce pari plus probable/);
+  });
+  it("refuse une espérance positive mais sous 3 %", () => {
+    expect(playRefusal(cand("C9", "M1", 0.5, 2.04, { pMarket: 0.49, pModel: 0.53 }))).toMatch(/prix insuffisant/);
+  });
   it("cote minimale = inverse de la probabilité, arrondie au-dessus", () => {
-    expect(minOdds(0.58)).toBe(1.73);
-    expect(minOdds(0.5)).toBe(2);
+    // cote sous laquelle l'avance passe sous 3 %
+    expect(minOdds(0.58)).toBe(1.78);
+    expect(minOdds(0.5)).toBe(2.06);
   });
 });
 

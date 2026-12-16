@@ -12,6 +12,7 @@ import { BANKROLL_TAG, LAB_TAG, invalidateFootball, invalidateNews, invalidateTa
 import { isServerless } from "@/server/runtime";
 import { espnLiveTick } from "./live-espn";
 import { flashscoreEnabled } from "./flashscore/client";
+import { recordClosingOdds } from "./settle";
 import { flashscoreStatsStep } from "./flashscore/enrich";
 
 /**
@@ -77,6 +78,8 @@ interface RefreshState {
   espnLiveOkAt?: string | null;
   /** Flashscore (statistiques et xG) : rien à faire ou erreur → pause jusqu'à cette date */
   fsPauseUntil?: string | null;
+  /** cote de clôture relevée (match → date), pour les matchs conseillés par le Lab */
+  closingAt?: Record<string, string>;
   fsError?: string | null;
 }
 
@@ -273,10 +276,15 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
       const af = await nextAfDay(st, now);
       const espn = await nextEspnStep(st, now);
 
+      const closing = cfg.oddsKey && (st.oddsRemaining === null || st.oddsRemaining > ODDS_MIN_CREDITS) ? await closingCompetition(st, now) : null;
       const urgent = cfg.oddsKey && (st.oddsRemaining === null || st.oddsRemaining > ODDS_MIN_CREDITS) ? await urgentOddsCompetition(st, now) : null;
       if (fdReady && age(st.liveAt, now) > ((await liveIsHot(now)) ? LIVE_HOT_MS : LIVE_CALM_MS)) {
         step = { kind: "matches", from: day(new Date(now.getTime() - 86400_000)), to: day(now) };
         label = "live";
+      } else if (closing) {
+        // cote de clôture des matchs conseillés par le Lab, dans l'heure avant le coup d'envoi (mesure de la CLV)
+        step = { kind: "odds", code: closing.code };
+        label = "closing";
       } else if (espn?.hot) {
         step = espn.step;
         label = "espn";
@@ -356,6 +364,21 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
           if (espn!.hist) st.es!.hist.push(espn!.hist);
           if (espn!.hot) await finishSync(db); // règle les sélections des matchs terminés
         } else st.lastError = r.error;
+        await setJson(KEY, st);
+        continue;
+      }
+      if (label === "closing") {
+        const c = closing!;
+        st.closingAt = st.closingAt ?? {};
+        for (const id of c.matchIds) st.closingAt[id] = now.toISOString();
+        for (const k of Object.keys(st.closingAt)) if (age(st.closingAt[k], now) > 2 * 86400_000) delete st.closingAt[k];
+        if (r.ok) {
+          st.oddsAt[c.code] = now.toISOString();
+          if (r.oddsRemaining !== undefined) st.oddsRemaining = r.oddsRemaining;
+          const n = await recordClosingOdds(db, c.matchIds).catch(() => 0);
+          ran[ran.length - 1] += `:${n} cote(s) de clôture`;
+          changed = true;
+        } else st.lastError = r.error; // un seul essai par match : pas de relevé tardif présenté comme cote de clôture
         await setJson(KEY, st);
         continue;
       }
@@ -489,6 +512,34 @@ async function newsStep(st: RefreshState, deadline: number): Promise<string | nu
 const loadNews = () => import("@/server/news/process").then(async (m) => ({ ...m, syncSourceConfig: (await import("@/server/news/collect")).syncSourceConfig }));
 
 /** Compétition dont les cotes sont les plus anciennes, parmi celles qui ont des matchs dans les 3 prochains jours. */
+/** Fenêtre de relevé de la cote de clôture : dans l'heure avant le coup d'envoi. */
+const CLOSING_WINDOW_MS = 60 * 60_000;
+
+/**
+ * Compétition dont un match conseillé par le Lab (sélection en attente, sans cote de clôture) commence dans l'heure
+ * et n'a pas encore eu son relevé. Une requête The Odds API (≈ 2 crédits) couvre tous les matchs de la compétition.
+ */
+async function closingCompetition(st: RefreshState, now: Date): Promise<{ code: string; matchIds: string[] } | null> {
+  const legs = await db.suggestionLeg.findMany({
+    where: { result: null, closingOdds: null, matchId: { not: null }, suggestion: { risk: { not: null } } },
+    select: { matchId: true },
+  });
+  const ids = [...new Set(legs.map((l) => l.matchId!))].filter((id) => !st.closingAt?.[id]);
+  if (!ids.length) return null;
+  const soon = await db.match.findMany({
+    where: { id: { in: ids }, status: "SCHEDULED", kickoff: { gt: now, lte: new Date(now.getTime() + CLOSING_WINDOW_MS) } },
+    select: { id: true, kickoff: true, competition: { select: { sourceRef: true } } },
+    orderBy: { kickoff: "asc" },
+  });
+  const followed = followedCodes(realConfig());
+  for (const m of soon) {
+    const code = m.competition.sourceRef.replace(/^fd-c-/, "");
+    if (!SPORT_KEYS[code] || !followed.includes(code)) continue;
+    return { code, matchIds: soon.filter((x) => x.competition.sourceRef === m.competition.sourceRef).map((x) => x.id) };
+  }
+  return null;
+}
+
 async function nextOddsCompetition(st: RefreshState, now: Date) {
   // compétitions avec un match dans les 7 jours (période de l'analyse « 7 jours ») ; cotes rafraîchies toutes les 24 h
   // quand un match est dans les 3 jours, toutes les 72 h sinon, pour ménager les crédits The Odds API

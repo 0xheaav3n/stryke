@@ -85,7 +85,7 @@ export interface ReportMatchV2 {
   attente: string;
   conclusion: string;
   pick: ReportBet | null;
-  /** mise conseillée (1 % du capital suivi) quand le verdict est JOUER */
+  /** mise conseillée (quart de Kelly, 2 % du capital suivi au plus) quand le verdict est JOUER */
   stake: number | null;
   /** publication bloquée par le contrôle de cohérence, avec la raison */
   blocked: string | null;

@@ -162,7 +162,7 @@ describe("marchés étendus", () => {
     const dc = c.filter((x) => x.market === "Double chance");
     expect(dc.reduce((a, x) => a + x.pMarket, 0)).toBeCloseTo(2, 6);
     const sc = c.find((x) => x.market === "Buteur")!;
-    expect(sc.pMarket).toBeCloseTo(0.4, 6);
+    expect(sc.pMarket).toBeCloseTo(0.4 / 1.15, 6); // 1 / cote moyenne 2,5, marge estimée de 15 % retirée
     expect(sc.pModel).toBeNull(); // pas de modèle de match : pas de probabilité modèle
     expect(sc.info).toMatch(/8 buts/);
   });

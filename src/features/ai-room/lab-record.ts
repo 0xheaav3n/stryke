@@ -35,7 +35,8 @@ export interface AgentRecord {
   won: number;
 }
 
-export const TIERS = ["PRUDENT", "EQUILIBRE", "AUDACIEUX"] as const;
+/** CARTE : paris conseillés par l'analyste (simples) ; les trois autres : options de l'ancien mode débat. */
+export const TIERS = ["CARTE", "PRUDENT", "EQUILIBRE", "AUDACIEUX"] as const;
 
 export function tierRecord(options: RecordOption[], now: Date, days: number): TierRecord[] {
   const since = now.getTime() - days * 86400_000;
