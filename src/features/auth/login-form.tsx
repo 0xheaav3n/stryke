@@ -37,7 +37,7 @@ export function LoginForm({ next }: { next: string }) {
         </button>
       </div>
       {state.error && <p className="text-xs text-neg" role="alert">{state.error}</p>}
-      <button disabled={pending} className="w-full rounded-lg bg-accent px-3 py-2.5 text-sm font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-60">
+      <button disabled={pending} className="btn-primary w-full rounded-lg bg-accent px-3 py-2.5 text-sm font-semibold text-bg disabled:opacity-60">
         {pending ? "Vérification…" : "Entrer"}
       </button>
     </form>

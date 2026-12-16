@@ -37,11 +37,13 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
             {active && (
               <motion.span
                 layoutId="sidebar-active"
-                className="absolute inset-0 rounded-lg border border-line-strong bg-surface-2"
+                className="sheen absolute inset-0 rounded-lg border border-line-strong bg-surface-2"
                 transition={{ type: "spring", stiffness: 500, damping: 40 }}
-              />
+              >
+                <span className="absolute inset-y-2.5 left-0 w-0.5 rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)]" />
+              </motion.span>
             )}
-            <Icon className="relative size-[18px]" strokeWidth={1.75} />
+            <Icon className={cn("relative size-[18px] transition-colors", active && "text-accent")} strokeWidth={1.75} />
             <span className="relative">{item.label}</span>
             {item.href === "/bankroll" && <SlipCount className="relative ml-auto" />}
           </Link>
@@ -64,19 +66,28 @@ export function BottomTabs({ pathname }: { pathname: string }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex min-h-14 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors",
+              "group relative flex min-h-14 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors",
               active ? "text-ink" : "text-ink-3 active:text-ink-2",
             )}
           >
             {active && (
-              <motion.span
-                layoutId="tab-active"
-                className="absolute top-0 h-0.5 w-8 rounded-full bg-accent"
-                transition={{ type: "spring", stiffness: 500, damping: 40 }}
-              />
+              <>
+                <motion.span
+                  layoutId="tab-active"
+                  className="absolute top-0 h-0.5 w-8 rounded-full bg-accent shadow-[0_0_12px_1px_var(--color-accent)]"
+                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                />
+                <motion.span
+                  layoutId="tab-active-glow"
+                  aria-hidden
+                  className="absolute top-0 h-8 w-14 rounded-b-full"
+                  style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--color-accent) 22%, transparent), transparent)" }}
+                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                />
+              </>
             )}
-            <span className="relative">
-              <Icon className="size-[22px]" strokeWidth={active ? 2 : 1.6} />
+            <span className="relative transition-transform duration-200 group-active:scale-90">
+              <Icon className={cn("size-[22px] transition-colors", active && "text-accent")} strokeWidth={active ? 2 : 1.6} />
               {item.href === "/bankroll" && <SlipCount className="absolute -right-2.5 -top-1.5" />}
             </span>
             {item.short}

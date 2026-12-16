@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import { CountUp } from "./count-up";
 
 export type Tone = "pos" | "neg" | "neutral";
 
@@ -26,7 +27,7 @@ export function Stat({
 }) {
   const Icon = tone === "pos" ? ArrowUpRight : tone === "neg" ? ArrowDownRight : Minus;
   return (
-    <div className={cn("rounded-2xl border border-line bg-surface p-4", className)}>
+    <div className={cn("sheen rounded-2xl border border-line bg-surface p-4", className)}>
       <p className="text-xs text-ink-3">{label}</p>
       <p
         className={cn(
@@ -36,7 +37,9 @@ export function Stat({
         )}
       >
         {showTrend && tone !== "neutral" && <Icon className="size-5 shrink-0" strokeWidth={2.25} aria-hidden />}
-        <span className="truncate">{value}</span>
+        <span className="truncate">
+          <CountUp value={value} />
+        </span>
       </p>
       {sub && <div className="mt-1 text-xs text-ink-3">{sub}</div>}
     </div>

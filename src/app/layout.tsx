@@ -7,6 +7,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
+import { OPENING_GATE, Opening } from "@/components/brand/opening";
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
@@ -27,8 +28,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className="h-full antialiased">
+    <html lang="fr" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        {/* avant le premier rendu : pas de cinématique si elle a déjà été vue ou si l'appareil réduit les animations */}
+        <script dangerouslySetInnerHTML={{ __html: OPENING_GATE }} />
+      </head>
       <body className="min-h-full">
+        <Opening />
         {children}
       </body>
     </html>

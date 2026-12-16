@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-xl bg-surface-2", className)} />;
+  return <div className={cn("shimmer rounded-xl", className)} />;
 }
 
 export function PageSkeleton() {
