@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnalystOutput, checkAnalysis, minOdds, numbersIn, pickProno, playRefusal, pronoRefusal, pronoStake, ticketOf, unknownNumbers } from "./analyst-core";
+import { AnalystOutput, checkAnalysis, minOdds, numbersIn, pickProno, playRefusal, pronoRefusal, ticketOf, unknownNumbers } from "./analyst-core";
 import type { Candidate } from "./quant-engine";
 
 const cand = (ref: string, matchRef: string, pFinal: number, odds: number, extra: Partial<Candidate> = {}): Candidate => ({
@@ -111,8 +111,5 @@ describe("prono du match", () => {
     expect(pronoRefusal(cand("P4", "M1", 0.85, 1.12))).toMatch(/cote hors/);
     expect(pronoRefusal(cand("P5", "M1", 0.45, 2.1, { market: "Buteur", selection: "X" }))).toMatch(/buteur/);
     expect(pickProno([cand("P3", "M1", 0.55, 1.75, { pMarket: 0.6, pModel: 0.5 })])).toBeNull();
-  });
-  it("mise réduite fixe : 0,5 % du capital", () => {
-    expect(pronoStake(1000)).toBe(5);
   });
 });

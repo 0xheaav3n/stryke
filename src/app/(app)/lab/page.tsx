@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AlertTriangle, ChevronDown, History, Layers, MessagesSquare, Plus, Radio, Search, Sparkles, Ticket, Trophy, WifiOff } from "lucide-react";
+import { AlertTriangle, ChevronDown, History, Layers, MessagesSquare, Plus, Radio, Search, Sparkles, Ticket, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { legPick } from "@/features/bankroll/combo";
 import { formatDateTime, formatOdds } from "@/lib/format";
@@ -17,7 +16,9 @@ import { AnalystView } from "@/features/ai-room/analyst-view";
 import { AnalystChat } from "@/features/ai-room/analyst-chat";
 import { MatchAnalysisForm } from "@/features/ai-room/match-analysis-form";
 import { ANALYST_MODE } from "@/server/agents/analyst";
-import { readReport } from "@/server/agents/analyst-report";
+import { readReport, type ReportMatchV2 } from "@/server/agents/analyst-report";
+import { getDayScan } from "@/server/services/day-scan";
+import { DayScan, DayTicket, DayVerdict } from "@/features/ai-room/lab-surface";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
@@ -46,23 +47,20 @@ const DEBATE_STATUS: Record<string, { label: string; tone: string }> = {
 export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ match?: string }> }) {
   return (
     <div className="relative">
-      {/* Ambiance propre au Lab */}
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-x-4 -top-5 h-80 sm:-inset-x-6 lg:-inset-x-10 lg:-top-10"
-        style={{ background: "radial-gradient(60% 100% at 50% 0%, rgba(197,243,104,0.09), transparent 70%)" }}
+        style={{ background: "radial-gradient(60% 100% at 50% 0%, rgba(197,243,104,0.08), transparent 70%)" }}
       />
-      <div className="relative">
+      <div className="relative mx-auto max-w-2xl">
         <div className="mb-5">
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-ink-2">
-            L&apos;analyste lit les faits vérifiés de chaque match, cherche le meilleur argument contre son idée, compare sa probabilité au prix de la cote, puis conclut : jouer, passer ou attendre. Rien n&apos;est joué sans vous.
-          </p>
+          <p className="mt-1 text-sm text-ink-2">Il prépare la décision, il ne parie pas pour vous. Une journée sans pari est un bon résultat.</p>
         </div>
         <Suspense
           fallback={
             <div className="space-y-4">
-              <Skeleton className="h-28" />
+              <Skeleton className="h-64 rounded-3xl" />
               <Skeleton className="h-96" />
             </div>
           }
@@ -103,22 +101,21 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
     ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
     : running ? "Une analyse est en cours : elle s'affiche juste au-dessus." : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
-  // à l'affiche : la discussion en cours, sinon le pronostic du jour, sinon le dernier abouti
   const dailyAny = dailyId ? debates.find((d) => d.id === dailyId) : undefined;
   const daily = dailyAny?.status === "CLOSED" ? dailyAny : undefined;
   const dailyFailed = dailyAny && (dailyAny.status === "ERROR" || dailyAny.status === "CANCELLED") ? dailyAny : undefined;
+  const dailyReport = daily ? reportOf(daily) : null;
   const dayStart = parisDayBounds(new Date(), 0).start;
-  // « Analyser un match » du jour : la dernière version de chaque analyse
+  // analyses d'un match demandées aujourd'hui : la dernière version de chacune
   const matchAnalyses = debates.filter((d) => d.mode === ANALYST_MODE && d.status === "CLOSED" && d.matchLinks.length === 1 && d.id !== dailyId && d.versions.length === 0 && d.createdAt >= dayStart && d.state?.includes('"match"'));
-  const featured = daily ?? debates.find((d) => d.status === "CLOSED" && !matchAnalyses.includes(d) && !(d.mode === ANALYST_MODE && d.matchLinks.length === 1));
-  const today = !!featured && featured === daily;
+  // le scan reprend le verdict de l'analyste pour chaque match étudié aujourd'hui (le plus récent d'abord)
+  const studied = [...matchAnalyses.map(reportOf), dailyReport].flatMap((r) => (r?.v === 2 ? r.matches : []));
   const dayAgo = new Date(new Date().getTime() - 86400_000);
-  // relances sur les mêmes matchs : seule la plus récente reste visible
   const key = (d: Debate) => matchNames(d).slice().sort().join("|");
-  const seen = new Set<string>(featured ? [key(featured)] : []);
+  const seen = new Set<string>(daily ? [key(daily)] : []);
   const history: Debate[] = [];
   for (const d of debates) {
-    if (d === featured || d === dailyFailed || d.status === "RUNNING" || matchAnalyses.includes(d)) continue;
+    if (d === daily || d === dailyFailed || d.status === "RUNNING" || matchAnalyses.includes(d)) continue;
     if (d.status !== "CLOSED" && d.createdAt <= dayAgo) continue;
     if (seen.has(key(d)) && !(d.mode === ANALYST_MODE && d.versions.length)) continue;
     seen.add(key(d));
@@ -126,139 +123,140 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {!engine.ready && (
-        <div className="flex items-start gap-3 rounded-2xl border border-warn/30 bg-warn/[0.06] p-4">
-          <WifiOff className="mt-0.5 size-4 shrink-0 text-warn" />
-          <div className="min-w-0 text-sm">
-            <p className="font-medium">{engine.mode === "GROQ" ? "IA en ligne non configurée" : engine.connected ? "Ollama connecté · modèle manquant" : "IA locale non connectée"}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-ink-2">{engine.detail}</p>
-          </div>
-        </div>
+        <p className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-sm text-warn">
+          <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            {engine.mode === "GROQ" ? "IA en ligne non configurée" : engine.connected ? "Ollama connecté, modèle manquant" : "IA locale non connectée"} : {engine.detail}
+          </span>
+        </p>
       )}
       {engine.ready && !running && <AutoDaily />}
 
-      {dailyFailed && (
-        <div className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-xs text-warn">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            L&apos;analyse du jour n&apos;a pas abouti : {dailyFailed.error ?? "erreur inconnue"} Nouvel essai automatique dans 20 minutes, ou relancez-la ci-dessous.
-          </span>
-        </div>
-      )}
-
-      <nav className="grid grid-cols-2 gap-2" aria-label="Que demander à l'analyste ?">
-        <a href="#billet" className="rounded-2xl border border-accent/30 bg-accent/[0.06] px-3.5 py-3 active:bg-accent/10">
-          <Ticket className="size-4 text-accent" />
-          <p className="mt-1.5 text-sm font-semibold">Billet du jour</p>
-          <p className="text-[11px] text-ink-3">ce qui vaut le coup aujourd&apos;hui</p>
-        </a>
-        <a href="#analyser" className="rounded-2xl border border-line bg-surface px-3.5 py-3 active:bg-surface-2">
-          <Search className="size-4 text-ink-2" />
-          <p className="mt-1.5 text-sm font-semibold">Analyser un match</p>
-          <p className="text-[11px] text-ink-3">avec ou sans ton idée de pari</p>
-        </a>
-      </nav>
-
-      {running && (
-        <section>
-          <SectionTitle icon={<Radio className="size-4 text-neg" />} title="Analyse en cours" hint={matchDays(running)} />
+      {running ? (
+        <section aria-label="Analyse en cours">
+          <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <Radio className="size-4 text-neg" aria-hidden /> Analyse en cours · {matchDays(running)}
+          </p>
           {running.mode === ANALYST_MODE ? (
             <AnalystRunner debateId={running.id} matches={running.matchLinks.length} />
           ) : (
-            <div className="space-y-3">
-              <MatchList d={running} />
-              <LiveDebate
-                debateId={running.id}
-                drive={isServerless()}
-                agents={chatAgents}
-                table
-                initial={{
-                  status: running.status,
-                  thinkingAgentId: running.thinkingAgentId,
-                  error: running.error,
-                  verdict: running.verdict,
-                  messages: running.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content })),
-                }}
-              />
-            </div>
+            <LiveDebate
+              debateId={running.id}
+              drive={isServerless()}
+              agents={chatAgents}
+              table
+              initial={{
+                status: running.status,
+                thinkingAgentId: running.thinkingAgentId,
+                error: running.error,
+                verdict: running.verdict,
+                messages: running.messages.map((m) => ({ id: m.id, agentId: m.agentId, stance: m.stance, content: m.content })),
+              }}
+            />
           )}
         </section>
-      )}
-
-      <section id="billet" className="scroll-mt-20 space-y-3">
-        <SectionTitle icon={<Trophy className="size-4 text-accent" />} title={today ? "Billet du jour" : "Dernier billet"} hint={featured ? matchDays(featured) : undefined} />
-        {featured ? (
-          <DebateBody d={featured} agents={chatAgents} featured />
-        ) : (
-          <EmptyState icon={<MessagesSquare className="size-4" />} title="Pas encore de billet">
-            Le billet du jour se lance tout seul dès qu&apos;un match coté est au programme.
-          </EmptyState>
-        )}
-        <details className="group rounded-2xl border border-line bg-surface">
-          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
-            <Sparkles className="size-4 text-accent" /> Relancer le billet
-            <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="space-y-4 border-t border-line p-4">
-            <DailyLauncher disabledReason={launchBlocked} />
-          </div>
-        </details>
-      </section>
-
-      <section id="analyser" className="scroll-mt-20 space-y-3">
-        <SectionTitle icon={<Search className="size-4 text-ink-2" />} title="Analyser un match" />
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <MatchAnalysisForm matches={analyzable} initialMatch={params.match ?? null} disabledReason={launchBlocked} />
+      ) : dailyReport?.v === 2 && daily ? (
+        <>
+          <DayVerdict report={dailyReport} agents={chatAgents} replaces={daily.parent ? { at: daily.parent.createdAt, reason: daily.changeNote } : null} />
+          <ImpactAlerts debateId={daily.id} closed={daily.versions.length === 0} impacts={daily.impactsFrom} />
+          <DayTicket suggestions={daily.suggestions} capital={dailyReport.capital} report={dailyReport} />
+        </>
+      ) : daily ? (
+        <DebateBody d={daily} agents={chatAgents} featured />
+      ) : (
+        <div className="rounded-3xl border border-line bg-surface px-5 py-6">
+          <p className="figure text-4xl font-bold leading-none text-ink-3">…</p>
+          <p className="mt-3 text-lg font-semibold">{dailyFailed ? "Le billet du jour n'a pas abouti" : "Le billet du jour se prépare"}</p>
+          <p className="mt-1 text-sm leading-relaxed text-ink-2">
+            {dailyFailed
+              ? `${dailyFailed.error ?? "Erreur inconnue."} Nouvel essai automatique dans 20 minutes, ou relancez-le en bas de page.`
+              : "Il se lance tout seul dès qu'un match coté est au programme. En attendant, le scan ci-dessous donne déjà un verdict pour chaque match."}
+          </p>
         </div>
-        {matchAnalyses.map((d) => (
-          <div key={d.id} className="rounded-2xl border border-line bg-surface/40 p-3 sm:p-4">
-            <DebateBody d={d} agents={chatAgents} featured />
-          </div>
-        ))}
-      </section>
-
-      <div className="space-y-3">
-        <Suspense fallback={null}>
-          <ScanSection recordOnly />
-        </Suspense>
-        <LabRecord record={record} agents={chatAgents} />
-      </div>
-
-      {history.length > 0 && (
-        <section>
-          <SectionTitle icon={<History className="size-4 text-ink-3" />} title="Pronostics précédents" />
-          <ul className="space-y-2">
-            {history.map((d) => {
-              const v = verdictOf(d);
-              return (
-                <li key={d.id}>
-                  <details className="group rounded-2xl border border-line bg-surface">
-                    <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
-                      <span className="size-2 shrink-0 rounded-full" style={{ background: v.tone }} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">
-                          {matchNames(d).slice(0, 2).join(", ")}
-                          {matchNames(d).length > 2 ? ` +${matchNames(d).length - 2}` : ""}
-                        </span>
-                        <span className="block text-[11px] text-ink-3">
-                          {matchDays(d)} · {v.label}
-                        </span>
-                      </span>
-                      <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
-                    </summary>
-                    <div className="border-t border-line p-3 sm:p-4">
-                      <DebateBody d={d} agents={chatAgents} />
-                    </div>
-                  </details>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
       )}
+
+      <Suspense fallback={<Skeleton className="h-96" />}>
+        <ScanBlock studied={studied} agents={chatAgents} />
+      </Suspense>
+
+      <details id="analyser" open={!!params.match || matchAnalyses.length > 0} className="group scroll-mt-20 rounded-2xl border border-line bg-surface">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
+          <Search className="size-4 text-ink-2" aria-hidden />
+          <span className="text-base font-semibold">Analyser un match</span>
+          <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="space-y-4 border-t border-line p-4">
+          <MatchAnalysisForm matches={analyzable} initialMatch={params.match ?? null} disabledReason={launchBlocked} />
+          {matchAnalyses.map((d) => (
+            <div key={d.id} className="border-t border-line pt-4">
+              <DebateBody d={d} agents={chatAgents} featured />
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details className="group rounded-2xl border border-line bg-surface">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
+          <History className="size-4 text-ink-2" aria-hidden />
+          <span className="text-base font-semibold">Suivi et historique</span>
+          <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="space-y-6 border-t border-line p-4">
+          <LabRecord record={record} agents={chatAgents} />
+          <Suspense fallback={null}>
+            <ScanSection recordOnly />
+          </Suspense>
+          {history.length > 0 && (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold">Analyses précédentes</h3>
+              <ul className="space-y-2">
+                {history.map((d) => {
+                  const v = verdictOf(d);
+                  return (
+                    <li key={d.id}>
+                      <details className="group/h rounded-2xl border border-line">
+                        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-2">
+                          <span className="size-2 shrink-0 rounded-full" style={{ background: v.tone }} aria-hidden />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">
+                              {matchNames(d).slice(0, 2).join(", ")}
+                              {matchNames(d).length > 2 ? ` +${matchNames(d).length - 2}` : ""}
+                            </span>
+                            <span className="block text-xs text-ink-3">
+                              {matchDays(d)} · {v.label}
+                            </span>
+                          </span>
+                          <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open/h:rotate-180" aria-hidden />
+                        </summary>
+                        <div className="border-t border-line p-3 sm:p-4">
+                          <DebateBody d={d} agents={chatAgents} />
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          <section>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+              <Sparkles className="size-4 text-accent" aria-hidden /> Relancer le billet
+            </h3>
+            <DailyLauncher disabledReason={launchBlocked} />
+          </section>
+        </div>
+      </details>
     </div>
   );
+}
+
+const reportOf = (d: Debate) => (d.mode === ANALYST_MODE ? (d.messages.map((m) => readReport(m.content)).find(Boolean) ?? null) : null);
+
+async function ScanBlock({ studied, agents }: { studied: ReportMatchV2[]; agents: Agents }) {
+  const { day, rows } = await getDayScan(studied);
+  return <DayScan day={day} rows={rows} agents={agents} />;
 }
 
 /** Une analyse terminée : rapport de l'analyste, ou ancienne discussion des spécialistes. */
@@ -284,16 +282,6 @@ function DebateBody({ d, agents, featured = false }: { d: Debate; agents: Agents
       </div>
     );
   return featured ? <AnalysisCard d={d} agents={agents} openChat /> : <AnalysisCard d={d} agents={agents} bare />;
-}
-
-function SectionTitle({ icon, title, hint }: { icon: React.ReactNode; title: string; hint?: string }) {
-  return (
-    <div className="mb-2.5 flex items-center gap-2">
-      {icon}
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {hint && <span className="ml-auto text-[11px] text-ink-3">{hint}</span>}
-    </div>
-  );
 }
 
 function MatchList({ d }: { d: Debate }) {
@@ -328,7 +316,7 @@ function AnalysisCard({ d, agents, openChat = false, bare = false }: { d: Debate
   // simples : les tickets à un seul pari puis la carte, sans doublon
   const legKey = (x: Debate["suggestions"][number]) => x.legs.map((l) => `${l.matchLabel}|${l.market}|${l.selection}`).join("+");
   const singleKeys = new Set<string>();
-  const singles = [...tickets.filter((x) => x.legs.length === 1), ...d.suggestions.filter((x) => x.risk === "CARTE" || x.risk === "PRONO")].filter((x) => {
+  const singles = [...tickets.filter((x) => x.legs.length === 1), ...d.suggestions.filter((x) => x.risk === "CARTE")].filter((x) => {
     const k = legKey(x);
     if (singleKeys.has(k)) return false;
     singleKeys.add(k);

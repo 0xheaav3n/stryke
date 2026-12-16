@@ -324,7 +324,7 @@ export const AgentCharacter = memo(function AgentCharacter({
         style={{ transition: "stroke 300ms, stroke-opacity 300ms" }}
       />
       <rect x="34" y="38" width="72" height="10" rx="5" fill="#1d1f24" />
-      <g className={reduceMotion ? undefined : "room-breathe"}>
+      <g className="room-breathe">
         <Outfit id={id} accent={accent} />
         <rect x="61" y="90" width="18" height="24" rx="7" fill={look.shade} />
         <motion.g

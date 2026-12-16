@@ -192,21 +192,21 @@ function betclicOnly<T extends { price: number; bookmaker: string; betclic: numb
   return odds.filter((o) => o.betclic !== null).map((o) => ({ ...o, price: o.betclic!, bookmaker: "Betclic" }));
 }
 
-export async function loadTable(debateId: string, now: Date, opts: { betclic?: boolean } = {}) {
-  const links = await db.debateMatch.findMany({
-    where: { debateId },
-    orderBy: { ref: "asc" },
-    include: {
-      match: {
-        include: {
-          homeTeam: true,
-          awayTeam: true,
-          competition: true,
-          odds: true,
-        },
-      },
-    },
-  });
+const TABLE_MATCH = { homeTeam: true, awayTeam: true, competition: true, odds: true } as const;
+
+/**
+ * Table de l'analyste : les matchs d'une analyse (debateId), ou une liste libre de matchs (scan du jour, sans IA).
+ */
+export async function loadTable(source: string | { ref: string; matchId: string }[], now: Date, opts: { betclic?: boolean } = {}) {
+  const links =
+    typeof source === "string"
+      ? await db.debateMatch.findMany({ where: { debateId: source }, orderBy: { ref: "asc" }, include: { match: { include: TABLE_MATCH } } })
+      : await db.match.findMany({ where: { id: { in: source.map((x) => x.matchId) } }, include: TABLE_MATCH }).then((rows) =>
+          source.flatMap((x) => {
+            const match = rows.find((r) => r.id === x.matchId);
+            return match ? [{ ref: x.ref, match }] : [];
+          }),
+        );
   // historique des matchs terminés (un an) : ligues concernées et équipes du dossier, toutes compétitions
   const teamIds = links.flatMap((l) => [l.match.homeTeamId, l.match.awayTeamId]);
   const compIds = [...new Set(links.map((l) => l.match.competitionId))];

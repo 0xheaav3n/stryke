@@ -3,7 +3,7 @@ import { formatPct } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { AgentRecord, TierRecord } from "./lab-record";
 
-const TIER_LABEL: Record<string, string> = { CARTE: "Valeur", PRONO: "Pronos", PRUDENT: "Prudent", EQUILIBRE: "Équilibré", AUDACIEUX: "Audacieux" };
+const TIER_LABEL: Record<string, string> = { CARTE: "Valeur", PRONO: "Angles (sans mise)", PRUDENT: "Prudent", EQUILIBRE: "Équilibré", AUDACIEUX: "Audacieux" };
 
 const tone = (x: number | null) => (x === null ? "text-ink-3" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ink-2");
 

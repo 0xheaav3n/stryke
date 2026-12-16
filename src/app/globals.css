@@ -212,6 +212,9 @@ html:not(.opening-done) .login-rise {
   animation: room-breathe 4.2s ease-in-out infinite;
   animation-delay: var(--blink-delay, 0s);
 }
+@media (prefers-reduced-motion: reduce) {
+  .room-breathe { animation: none; }
+}
 @keyframes room-breathe {
   0%, 100% { transform: scaleY(1); }
   50% { transform: scaleY(1.012) translateY(-0.6px); }

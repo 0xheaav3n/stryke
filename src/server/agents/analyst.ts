@@ -8,7 +8,7 @@ import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/e
 import type { Candidate } from "./quant-engine";
 import { currentCapital, loadTable } from "./orchestrator";
 import { ANALYST_PREFIX, type AnalystReportV2, type ReportMatchV2 } from "./analyst-report";
-import { AnalystOutput, analystSchemaFor, checkAnalysis, pickProno, playRefusal, pronoStake, stakeFor, ticketOf } from "./analyst-core";
+import { AnalystOutput, analystSchemaFor, checkAnalysis, pickProno, playRefusal, stakeFor, ticketOf } from "./analyst-core";
 import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
 import { lastServedModel } from "./engines/groq";
 import { legPick } from "@/features/bankroll/combo";
@@ -33,7 +33,7 @@ const SYSTEM = `Tu es l'analyste de Stryke. Règles absolues :
 2. Tu raisonnes en trois temps : a) le contexte (enjeu, fatigue, absences, dynamique, styles) ; b) la contradiction : le meilleur argument chiffré CONTRE ton angle — si elle gagne, tu changes d'angle ou tu passes ; c) le prix : probabilité estimée contre probabilité implicite de la cote.
 3. Conclusion obligatoire : JOUER (marché, cote minimale acceptable, mise conseillée selon le capital suivi), PASSER (pourquoi, une phrase), ou ATTENDRE (quelle information décidera).
 4. Format court : titre-verdict, trois puces maximum (contexte, contradiction, prix), une ligne de conclusion. Les chiffres détaillés vont dans un panneau "données" replié, jamais dans le texte principal.
-5. Chaque match a un PRONO choisi par l'application (le résultat le plus défendable, indiqué dans le dossier). Ne le contredis pas sans argument chiffré du dossier ; si tu passes faute de prix, ta conclusion peut le citer comme prono sans avantage de prix.
+5. Chaque match a un PRONO choisi par l'application (le résultat le plus défendable, indiqué dans le dossier). Ne le contredis pas sans argument chiffré du dossier ; si tu passes faute de prix, ta conclusion peut le citer comme angle sans avantage de prix (aucune mise).
 6. Billet du jour seulement si au moins un angle a une espérance positive après contradiction. Sinon : "rien à jouer aujourd'hui" + deux phrases d'explication. Ne jamais remplir un billet pour remplir.
 7. Si mon idée de pari est mauvaise au prix proposé, dis-le et propose l'alternative la plus proche qui a de la valeur.
 8. Ton direct et concret. Formules creuses interdites ("solide à domicile" sans chiffre).
@@ -263,7 +263,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
         pick,
         stake: !isBlocked && verdict === "JOUER" && pick && !pick.refusal && c?.pick ? stakeFor(c.pick, capital) : null,
         prono: rb(prono),
-        pronoStake: prono && !(verdict === "JOUER" && c?.pick) ? pronoStake(capital) : null,
+        pronoStake: null,
         blocked: isBlocked,
         data: built[k]!.data,
         bets: bets.get(m.ref)!.map((b) => rb(b)!),
@@ -346,7 +346,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
         },
       });
     }
-    // pronos des matchs sans pari de valeur retenu : suivis comme les autres options (bilan, cote de clôture)
+    // angle (prono) des matchs sans pari de valeur retenu : jamais misé, suivi pour le bilan et la calibration
     const inTicket = new Set(ticket.map((c) => c.matchRef));
     for (const m of matches) {
       const p = m.prono ? candidates.find((c) => c.ref === m.prono!.ref) : null;
@@ -363,7 +363,7 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
           confidence: p.pFinal,
           status: "PROPOSED",
           risk: "PRONO",
-          stake: m.pronoStake ?? pronoStake(capital),
+          stake: 0,
           expectedValue: p.ev,
           support: JSON.stringify({ legs: [], relaxed: false, capital }),
           legs: {
