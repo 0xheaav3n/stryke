@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnalystOutput, checkAnalysis, minOdds, numbersIn, playRefusal, ticketOf, unknownNumbers } from "./analyst-core";
+import { AnalystOutput, checkAnalysis, minOdds, numbersIn, pickProno, playRefusal, pronoRefusal, pronoStake, ticketOf, unknownNumbers } from "./analyst-core";
 import type { Candidate } from "./quant-engine";
 
 const cand = (ref: string, matchRef: string, pFinal: number, odds: number, extra: Partial<Candidate> = {}): Candidate => ({
@@ -93,5 +93,26 @@ describe("checkAnalysis", () => {
     expect(r.issues.filter((i) => !i.soft).map((i) => `${i.ref} ${i.problem}`)).toEqual(["M1 verdict ATTENDRE sans l'information qui décidera", "M2 match non analysé"]);
     expect(ticketOf(r.matches, new Set())).toEqual([]);
     expect(r.issues.some((i) => i.soft && /contradiction sans argument/.test(i.problem))).toBe(true);
+  });
+});
+
+describe("prono du match", () => {
+  it("toujours un prono quand une cote française exploitable existe, même sans valeur", () => {
+    const home = cand("P1", "M1", 0.52, 1.85, { pMarket: 0.51, pModel: 0.55 }); // −3,8 % : pas de valeur
+    const draw = cand("P2", "M1", 0.26, 3.4, { selection: "X", pMarket: 0.26, pModel: 0.25 });
+    expect(playRefusal(home)).not.toBeNull();
+    expect(pickProno([home, draw])?.ref).toBe("P1");
+  });
+  it("préfère le pari de valeur quand il existe", () => {
+    expect(pickProno([cand("P1", "M1", 0.52, 1.85, { pMarket: 0.51, pModel: 0.55 }), C[0]!])?.ref).toBe("C1");
+  });
+  it("écarte un résultat contredit par le modèle, les cotes extrêmes et le buteur", () => {
+    expect(pronoRefusal(cand("P3", "M1", 0.55, 1.75, { pMarket: 0.6, pModel: 0.5 }))).toMatch(/contredit/);
+    expect(pronoRefusal(cand("P4", "M1", 0.85, 1.12))).toMatch(/cote hors/);
+    expect(pronoRefusal(cand("P5", "M1", 0.45, 2.1, { market: "Buteur", selection: "X" }))).toMatch(/buteur/);
+    expect(pickProno([cand("P3", "M1", 0.55, 1.75, { pMarket: 0.6, pModel: 0.5 })])).toBeNull();
+  });
+  it("mise réduite fixe : 0,5 % du capital", () => {
+    expect(pronoStake(1000)).toBe(5);
   });
 });

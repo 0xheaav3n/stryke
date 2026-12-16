@@ -47,6 +47,7 @@ export function AnalystChat({
   const daily = report.kind === "daily";
   const matches = report.matches.slice().sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict] || a.kickoff.localeCompare(b.kickoff));
   const ticket = suggestions.filter((s) => s.risk === "CARTE");
+  const pronos = suggestions.filter((s) => s.risk === "PRONO").sort((a, b) => (b.legs[0]?.estimatedProbability ?? 0) - (a.legs[0]?.estimatedProbability ?? 0));
   const playCount = report.matches.filter((m) => m.verdict === "JOUER" && m.stake).length;
   return (
     <div className="space-y-3">
@@ -78,7 +79,8 @@ export function AnalystChat({
           </p>
           {daily && (
             <p className={cn("text-base font-semibold", playCount ? "text-pos" : "text-ink")}>
-              {playCount ? `${playCount} pari${playCount > 1 ? "s" : ""} à jouer` : "Rien à jouer aujourd'hui"}
+              {playCount ? `${playCount} pari${playCount > 1 ? "s" : ""} de valeur` : "Aucun pari de valeur aujourd'hui"}
+              {pronos.length > 0 && <span className="text-accent"> · {pronos.length} prono{pronos.length > 1 ? "s" : ""}</span>}
             </p>
           )}
           {report.resume && <p className="text-sm leading-snug text-ink-2">{daily ? report.resume.replace(/^rien à jouer aujourd'hui[ .:!,–-]*/i, "") : report.resume}</p>}
@@ -93,6 +95,17 @@ export function AnalystChat({
             <span className="text-[11px] font-normal text-ink-3">au moins 3 % d&apos;avance, avec l&apos;accord du modèle · rien n&apos;est joué sans vous</span>
           </h3>
           <TicketOptions suggestions={ticket} agents={agents} title={`Simples (${ticket.length})`} hint="mise selon l'avance mesurée, 2 % du capital suivi au plus" />
+        </section>
+      )}
+
+      {daily && pronos.length > 0 && (
+        <section className="space-y-2">
+          <TicketOptions
+            suggestions={pronos}
+            agents={agents}
+            title={`Pronos du jour (${pronos.length})`}
+            hint="le résultat le plus défendable de chaque match · sans avantage de prix mesuré · mise réduite"
+          />
         </section>
       )}
 
@@ -148,6 +161,11 @@ function MatchVerdict({ m, agents, open }: { m: ReportMatchV2; agents: Consultan
               {m.label} · {HM.format(new Date(m.kickoff))}
             </span>
           </span>
+          {m.verdict !== "JOUER" && m.prono && (
+            <span className="mt-1 block truncate text-[12px] font-medium text-accent">
+              Prono : {m.prono.label} · {n2(m.prono.odds)}
+            </span>
+          )}
         </span>
         <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" />
       </summary>
@@ -194,7 +212,14 @@ function Conclusion({ m }: { m: ReportMatchV2 }) {
           <span className="font-semibold text-pos">Jouer {p.label}</span> · cote {n2(p.odds)} chez {p.bookmaker}, minimum acceptable {n2(p.minOdds)} · mise conseillée{" "}
           <span className="font-semibold">{formatMoney(m.stake)}</span>
         </p>
-      ) : m.verdict === "ATTENDRE" ? (
+      ) : m.prono ? (
+        <p>
+          <span className="font-semibold text-accent">Prono : {m.prono.label}</span> · cote {n2(m.prono.odds)} chez {m.prono.bookmaker} · {pct(m.prono.p)} de chance
+          {m.prono.refusal ? <span className="text-ink-3"> · sans avantage de prix mesuré</span> : null}
+          {m.pronoStake ? <> · mise réduite <span className="font-semibold">{formatMoney(m.pronoStake)}</span></> : null}
+        </p>
+      ) : null}
+      {m.verdict === "ATTENDRE" ? (
         <p>
           <span className="font-semibold text-warn">Ce qui décidera :</span> {m.attente || "information non précisée"}
         </p>

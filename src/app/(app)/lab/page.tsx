@@ -323,12 +323,12 @@ function MatchList({ d }: { d: Debate }) {
 /** Un pronostic : verdict en une phrase, la discussion des consultants (fiches puis réactions), puis le billet. */
 function AnalysisCard({ d, agents, openChat = false, bare = false }: { d: Debate; agents: Agents; openChat?: boolean; bare?: boolean }) {
   const v = verdictOf(d);
-  const tickets = d.suggestions.filter((x) => x.risk && x.risk !== "CARTE");
+  const tickets = d.suggestions.filter((x) => x.risk && x.risk !== "CARTE" && x.risk !== "PRONO");
   const combos = tickets.filter((x) => x.legs.length > 1);
   // simples : les tickets à un seul pari puis la carte, sans doublon
   const legKey = (x: Debate["suggestions"][number]) => x.legs.map((l) => `${l.matchLabel}|${l.market}|${l.selection}`).join("+");
   const singleKeys = new Set<string>();
-  const singles = [...tickets.filter((x) => x.legs.length === 1), ...d.suggestions.filter((x) => x.risk === "CARTE")].filter((x) => {
+  const singles = [...tickets.filter((x) => x.legs.length === 1), ...d.suggestions.filter((x) => x.risk === "CARTE" || x.risk === "PRONO")].filter((x) => {
     const k = legKey(x);
     if (singleKeys.has(k)) return false;
     singleKeys.add(k);

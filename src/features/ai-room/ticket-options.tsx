@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Check, Flame, Plus, Scale, ShieldCheck, Ticket, X } from "lucide-react";
+import { Check, Crosshair, Flame, Plus, Scale, ShieldCheck, Ticket, X } from "lucide-react";
 import { AgentAvatar } from "@/features/ai-room/agent-avatar";
 import { plainChance, plainPick, plainValue } from "@/server/agents/plain";
 import { tidy } from "@/features/ai-room/chat-text";
@@ -41,7 +41,8 @@ const RISK = {
   PRUDENT: { label: "Prudent", icon: ShieldCheck, cls: "border-pos/40 bg-pos/10 text-pos" },
   EQUILIBRE: { label: "Équilibré", icon: Scale, cls: "border-accent/40 bg-accent/10 text-accent" },
   AUDACIEUX: { label: "Audacieux", icon: Flame, cls: "border-warn/40 bg-warn/10 text-warn" },
-  CARTE: { label: "Simple", icon: Ticket, cls: "border-line-strong bg-surface-3 text-ink-2" },
+  CARTE: { label: "Valeur", icon: Ticket, cls: "border-pos/40 bg-pos/10 text-pos" },
+  PRONO: { label: "Prono", icon: Crosshair, cls: "border-accent/40 bg-accent/10 text-accent" },
 } as const;
 
 const pct = (p: number) => `${Math.round(p * 100)} %`;
@@ -86,7 +87,7 @@ export function TicketOptions({ suggestions, agents, title = "Les 3 tickets prop
                     <span className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold", r.cls)}>
                       <r.icon className="size-3" /> {r.label}
                     </span>
-                    {(s.risk !== "CARTE" || title.startsWith("Avis de la fiche")) && <span className="text-[11px] text-ink-3">{title}</span>}
+                    {((s.risk !== "CARTE" && s.risk !== "PRONO") || title.startsWith("Avis de la fiche")) && <span className="text-[11px] text-ink-3">{title}</span>}
                     {s.result === "WON" && <span className="rounded-md border border-pos/40 bg-pos/10 px-1.5 py-0.5 text-[11px] font-semibold text-pos">Gagné</span>}
                     {s.result === "LOST" && <span className="rounded-md border border-neg/40 bg-neg/10 px-1.5 py-0.5 text-[11px] font-semibold text-neg">Perdu</span>}
                   </div>

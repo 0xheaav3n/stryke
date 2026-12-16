@@ -87,6 +87,9 @@ export interface ReportMatchV2 {
   pick: ReportBet | null;
   /** mise conseillée (quart de Kelly, 2 % du capital suivi au plus) quand le verdict est JOUER */
   stake: number | null;
+  /** prono du match choisi par l'application (absent des anciens rapports) et sa mise réduite */
+  prono?: ReportBet | null;
+  pronoStake?: number | null;
   /** publication bloquée par le contrôle de cohérence, avec la raison */
   blocked: string | null;
   /** panneau « données » replié : les chiffres du dossier */

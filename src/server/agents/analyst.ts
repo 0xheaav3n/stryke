@@ -8,7 +8,7 @@ import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/e
 import type { Candidate } from "./quant-engine";
 import { currentCapital, loadTable } from "./orchestrator";
 import { ANALYST_PREFIX, type AnalystReportV2, type ReportMatchV2 } from "./analyst-report";
-import { AnalystOutput, analystSchemaFor, checkAnalysis, playRefusal, stakeFor, ticketOf } from "./analyst-core";
+import { AnalystOutput, analystSchemaFor, checkAnalysis, pickProno, playRefusal, pronoStake, stakeFor, ticketOf } from "./analyst-core";
 import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
 import { lastServedModel } from "./engines/groq";
 import { legPick } from "@/features/bankroll/combo";
@@ -33,9 +33,10 @@ const SYSTEM = `Tu es l'analyste de Stryke. Règles absolues :
 2. Tu raisonnes en trois temps : a) le contexte (enjeu, fatigue, absences, dynamique, styles) ; b) la contradiction : le meilleur argument chiffré CONTRE ton angle — si elle gagne, tu changes d'angle ou tu passes ; c) le prix : probabilité estimée contre probabilité implicite de la cote.
 3. Conclusion obligatoire : JOUER (marché, cote minimale acceptable, mise conseillée selon le capital suivi), PASSER (pourquoi, une phrase), ou ATTENDRE (quelle information décidera).
 4. Format court : titre-verdict, trois puces maximum (contexte, contradiction, prix), une ligne de conclusion. Les chiffres détaillés vont dans un panneau "données" replié, jamais dans le texte principal.
-5. Billet du jour seulement si au moins un angle a une espérance positive après contradiction. Sinon : "rien à jouer aujourd'hui" + deux phrases d'explication. Ne jamais remplir un billet pour remplir.
-6. Si mon idée de pari est mauvaise au prix proposé, dis-le et propose l'alternative la plus proche qui a de la valeur.
-7. Ton direct et concret. Formules creuses interdites ("solide à domicile" sans chiffre).
+5. Chaque match a un PRONO choisi par l'application (le résultat le plus défendable, indiqué dans le dossier). Ne le contredis pas sans argument chiffré du dossier ; si tu passes faute de prix, ta conclusion peut le citer comme prono sans avantage de prix.
+6. Billet du jour seulement si au moins un angle a une espérance positive après contradiction. Sinon : "rien à jouer aujourd'hui" + deux phrases d'explication. Ne jamais remplir un billet pour remplir.
+7. Si mon idée de pari est mauvaise au prix proposé, dis-le et propose l'alternative la plus proche qui a de la valeur.
+8. Ton direct et concret. Formules creuses interdites ("solide à domicile" sans chiffre).
 
 Comment remplir la réponse, pour chaque match du dossier (champ ref = M#) :
 - verdict : JOUER, PASSER ou ATTENDRE. JOUER n'est possible que sur un pari marqué « jouable » dans le dossier (champ pari = son code C#). Le panneau données, la cote minimale et la mise sont ajoutés par l'application : ne les recopie pas.
@@ -144,8 +145,17 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
     const ideaLabel = ideaIn ? legPick(m0.label, ideaIn.market, ideaIn.selection) : null;
     const ideaText = ideaLabel ? (ideaCand ? `${ideaLabel} (pari ${ideaCand.ref} ci-dessous)` : `${ideaLabel} : pas de cote exploitable ou chance trop faible pour être évaluée`) : null;
 
-    const bets = new Map(ordered.map((m) => [m.ref, betsOfMatch(candidates, m.ref, ideaCand && ideaCand.matchRef === m.ref ? [ideaCand.ref] : [])]));
-    const built = await Promise.all(ordered.map((m) => buildMatchDossier(m, bets.get(m.ref)!, now, m === m0 ? ideaText : null)));
+    // prono de chaque match, choisi par l'application avant l'IA (qui le lit dans le dossier)
+    const pronos = new Map(ordered.map((m) => [m.ref, pickProno(candidates.filter((c) => c.matchRef === m.ref))]));
+    const keepOf = (ref: string) => [ideaCand && ideaCand.matchRef === ref ? ideaCand.ref : null, pronos.get(ref)?.ref ?? null].filter((x): x is string => !!x);
+    const bets = new Map(ordered.map((m) => [m.ref, betsOfMatch(candidates, m.ref, keepOf(m.ref))]));
+    const built = await Promise.all(
+      ordered.map(async (m) => {
+        const b = await buildMatchDossier(m, bets.get(m.ref)!, now, m === m0 ? ideaText : null);
+        const p = pronos.get(m.ref);
+        return { ...b, text: `${b.text}\nPRONO DE L'APPLICATION : ${p ? `${plainPick(p)} (pari ${p.ref})` : "aucun (pas de cote française exploitable)"}` };
+      }),
+    );
     const news = await attachNewsToDebate(debateId, links.map((l) => ({ ref: l.ref, matchId: l.matchId })), now);
     const header = `DOSSIER DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${ordered.length} match${ordered.length > 1 ? "s" : ""}.
 Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. Cote = meilleure cote d'un bookmaker agréé en France ; « (UK) » = bookmaker britannique, non jouable en France.`;
@@ -233,6 +243,8 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
       const isBlocked = blockedBy.get(m.ref) ?? null;
       const verdict = isBlocked ? "ATTENDRE" : (c?.verdict ?? "PASSER");
       const pick = rb(c?.pick ?? null);
+      // prono : affiché même sans valeur ; jamais sur des données incohérentes
+      const prono = built[k]!.dataIssue ? null : (pronos.get(m.ref) ?? null);
       return {
         ref: m.ref,
         matchId: m.id,
@@ -250,6 +262,8 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
         conclusion: isBlocked ? "Publication bloquée : rien n'est conseillé sur ce match." : (c?.conclusion ?? ""),
         pick,
         stake: !isBlocked && verdict === "JOUER" && pick && !pick.refusal && c?.pick ? stakeFor(c.pick, capital) : null,
+        prono: rb(prono),
+        pronoStake: prono && !(verdict === "JOUER" && c?.pick) ? pronoStake(capital) : null,
         blocked: isBlocked,
         data: built[k]!.data,
         bets: bets.get(m.ref)!.map((b) => rb(b)!),
@@ -325,6 +339,47 @@ Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. C
                 estimatedProbability: c.pFinal,
                 marketProb: c.pMarket,
                 modelProb: c.pModel,
+                position: 0,
+              },
+            ],
+          },
+        },
+      });
+    }
+    // pronos des matchs sans pari de valeur retenu : suivis comme les autres options (bilan, cote de clôture)
+    const inTicket = new Set(ticket.map((c) => c.matchRef));
+    for (const m of matches) {
+      const p = m.prono ? candidates.find((c) => c.ref === m.prono!.ref) : null;
+      if (!p || inTicket.has(m.ref)) continue;
+      await db.suggestion.create({
+        data: {
+          debateId,
+          agentId: "CHAIRMAN",
+          kind: "SINGLE",
+          market: p.market,
+          selection: p.selection,
+          odds: p.odds,
+          rationale: clip(`Prono — ${playRefusal(p) ? "sans avantage de prix mesuré" : "avec avantage de prix"}`, 600),
+          confidence: p.pFinal,
+          status: "PROPOSED",
+          risk: "PRONO",
+          stake: m.pronoStake ?? pronoStake(capital),
+          expectedValue: p.ev,
+          support: JSON.stringify({ legs: [], relaxed: false, capital }),
+          legs: {
+            create: [
+              {
+                matchId: p.matchId,
+                matchLabel: p.matchLabel,
+                competition: p.competition,
+                market: p.market,
+                selection: p.selection,
+                odds: p.odds,
+                bookmaker: p.bookmaker,
+                winamax: p.winamax,
+                estimatedProbability: p.pFinal,
+                marketProb: p.pMarket,
+                modelProb: p.pModel,
                 position: 0,
               },
             ],
