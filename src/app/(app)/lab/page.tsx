@@ -19,6 +19,7 @@ import { ANALYST_MODE } from "@/server/agents/analyst";
 import { readReport, type ReportMatchV2 } from "@/server/agents/analyst-report";
 import { getDayScan } from "@/server/services/day-scan";
 import { DayScan, DayTicket, DayVerdict } from "@/features/ai-room/lab-surface";
+import { TableThinking } from "@/features/ai-room/lab-motion";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
@@ -140,7 +141,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
             <Radio className="size-4 text-neg" aria-hidden /> Analyse en cours · {matchDays(running)}
           </p>
           {running.mode === ANALYST_MODE ? (
-            <AnalystRunner debateId={running.id} matches={running.matchLinks.length} />
+            <AnalystRunner debateId={running.id} matches={running.matchLinks.length} agents={chatAgents} />
           ) : (
             <LiveDebate
               debateId={running.id}
@@ -166,10 +167,10 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
       ) : daily ? (
         <DebateBody d={daily} agents={chatAgents} featured />
       ) : (
-        <div className="rounded-3xl border border-line bg-surface px-5 py-6">
-          <p className="figure text-4xl font-bold leading-none text-ink-3">…</p>
-          <p className="mt-3 text-lg font-semibold">{dailyFailed ? "Le billet du jour n'a pas abouti" : "Le billet du jour se prépare"}</p>
-          <p className="mt-1 text-sm leading-relaxed text-ink-2">
+        <div className="rounded-3xl border border-line bg-surface px-5 py-6 text-center">
+          <TableThinking agents={chatAgents} />
+          <p className="mt-4 text-lg font-semibold">{dailyFailed ? "Le billet du jour n'a pas abouti" : "Le billet du jour se prépare"}</p>
+          <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-2">
             {dailyFailed
               ? `${dailyFailed.error ?? "Erreur inconnue."} Nouvel essai automatique dans 20 minutes, ou relancez-le en bas de page.`
               : "Il se lance tout seul dès qu'un match coté est au programme. En attendant, le scan ci-dessous donne déjà un verdict pour chaque match."}

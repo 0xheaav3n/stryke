@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { TableThinking } from "./lab-motion";
+import type { Consultant } from "./consultants";
 
 /**
  * Analyse en préparation : la page demande au serveur de la réaliser (un seul appel à l'IA pour tous les matchs),
  * puis se recharge pour l'afficher. Si une autre page s'en occupe déjà, elle patiente.
  */
-export function AnalystRunner({ debateId, matches }: { debateId: string; matches: number }) {
+export function AnalystRunner({ debateId, matches, agents = [] }: { debateId: string; matches: number; agents?: Consultant[] }) {
   const router = useRouter();
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +45,12 @@ export function AnalystRunner({ debateId, matches }: { debateId: string; matches
   }, [debateId, router]);
 
   return (
-    <div className="rounded-2xl border border-accent/25 bg-surface p-4" aria-live="polite">
-      <p className="flex items-center gap-2 text-sm font-medium">
-        <Loader2 className="size-4 animate-spin text-accent" />
-        L&apos;analyste étudie {matches} match{matches > 1 ? "s" : ""}…
+    <div className="rounded-3xl border border-accent/25 bg-surface px-5 py-6 text-center" aria-live="polite">
+      {agents.length > 0 && <TableThinking agents={agents} />}
+      <p className="mt-4 text-base font-semibold">
+        La table étudie {matches} match{matches > 1 ? "s" : ""}…
       </p>
-      <p className="mt-1 text-xs leading-relaxed text-ink-3">
+      <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-ink-3">
         {error ??
           (seconds < 15
             ? "Mise à jour des cotes des bookmakers agréés en France et du dossier de chaque match."

@@ -95,7 +95,7 @@ export function LiveDebate({ debateId, initial, drive = false, agents, table = f
       {running && (
         <form action={cancelDebateAction} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2">
           <p className="text-[11px] leading-snug text-ink-3">
-            {pause ?? (drive ? "Gardez cette page ouverte : la discussion avance tant qu'elle est affichée (environ une minute)." : "Le débat continue jusqu'à la décision du Chairman. Les interventions s'affichent au fur et à mesure.")}
+            {pause ?? (drive ? "Gardez cette page ouverte : la discussion avance tant qu'elle est affichée (environ une minute)." : "Le débat continue jusqu'à la décision d'Oracle. Les interventions s'affichent au fur et à mesure.")}
           </p>
           <input type="hidden" name="debateId" value={debateId} />
           <button className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 py-1.5 text-xs text-ink-2 hover:text-neg">

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCalmMotion } from "@/lib/use-calm-motion";
 import { Ban, Check, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { ConsultantFace, ConsultantsTable } from "./consultants";
 import { FicheCard, readFiche } from "./fiche-card";
@@ -129,7 +130,7 @@ function Bubble({ m, agent }: { m: ChatMessage; agent: ChatAgent | undefined }) 
  */
 export function DebateChat({ agents, messages, thinkingAgentId, table = false }: { agents: ChatAgent[]; messages: ChatMessage[]; thinkingAgentId?: string | null; table?: boolean }) {
   const byId = new Map(agents.map((a) => [a.id, a]));
-  const reduce = !!useReducedMotion();
+  const reduce = useCalmMotion();
   const thinking = thinkingAgentId ? byId.get(thinkingAgentId) : undefined;
   return (
     <div className="space-y-4">

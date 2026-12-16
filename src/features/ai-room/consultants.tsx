@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
+import { useCalmMotion } from "@/lib/use-calm-motion";
 import { AgentCharacter } from "./agent-character";
 import { ROLE } from "./chat-text";
 import { cn } from "@/lib/cn";
@@ -13,7 +13,7 @@ export interface Consultant {
 
 /** Portrait rond d'un consultant (avatar des messages) ; la bouche bouge quand il parle. */
 export function ConsultantFace({ c, speaking = false, size = 36 }: { c: Consultant; speaking?: boolean; size?: number }) {
-  const reduce = !!useReducedMotion();
+  const reduce = useCalmMotion();
   return (
     <span
       className="relative block shrink-0 overflow-hidden rounded-full border"
@@ -27,7 +27,7 @@ export function ConsultantFace({ c, speaking = false, size = 36 }: { c: Consulta
 
 /** La table des consultants : les cinq personnages, celui qui parle mis en avant. */
 export function ConsultantsTable({ agents, speakingId }: { agents: Consultant[]; speakingId?: string | null }) {
-  const reduce = !!useReducedMotion();
+  const reduce = useCalmMotion();
   return (
     <div className="grid grid-cols-5 gap-1.5 sm:gap-3">
       {agents.map((a, i) => {

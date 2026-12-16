@@ -42,8 +42,8 @@ Comment remplir la réponse, pour chaque match du dossier (champ ref = M#) :
 - verdict : JOUER, PASSER ou ATTENDRE. JOUER n'est possible que sur un pari marqué « jouable » dans le dossier (champ pari = son code C#). Le panneau données, la cote minimale et la mise sont ajoutés par l'application : ne les recopie pas.
 - titre : le verdict en quelques mots, propre à CE match (nomme l'équipe ou le pari étudié), sans chiffre.
 - contexte (voix du Scout) : ce qui compte sur le terrain pour ce match (enjeu, forme, buts domicile/extérieur, calendrier, absences).
-- contradiction (voix du Contrarian) : le meilleur argument SPORTIF chiffré contre l'angle étudié (forme, buts, calendrier…), jamais une remarque sur la cote.
-- prix (voix du Quant) : la chance estimée de l'angle contre ce que la cote paie (« 58 % de chance, la cote en paie 55 % »).
+- contradiction (voix de Ghost) : le meilleur argument SPORTIF chiffré contre l'angle étudié (forme, buts, calendrier…), jamais une remarque sur la cote.
+- prix (voix de Vector) : la chance estimée de l'angle contre ce que la cote paie (« 58 % de chance, la cote en paie 55 % »).
 - Dans ces trois phrases : au plus deux chiffres chacune, copiés EXACTEMENT tels qu'écrits dans la partie du dossier de CE match. Ne calcule rien (aucune différence, moyenne ni total de ta part) : un chiffre absent du dossier bloque la publication.
 - pari : le code C# de l'angle étudié (même pour PASSER ou ATTENDRE), ou "" s'il n'y en a pas.
 - attente : pour ATTENDRE, l'information qui décidera (ex. compositions officielles) ; sinon "".

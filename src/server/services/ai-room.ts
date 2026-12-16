@@ -4,6 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { LAB_TAG } from "@/server/cache";
 import { db } from "@/server/db";
 import { activeEngineStatus } from "@/server/agents/engines";
+import { AGENTS } from "@/server/agents/definitions";
 import { reapOrphanDebates } from "@/server/agents/orchestrator";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { agentRecord, tierRecord } from "@/features/ai-room/lab-record";
@@ -70,7 +71,12 @@ export async function getAiRoom() {
     d30: tierRecord(options, now, 30),
     agents: agentRecord(options, now, 30),
   };
-  return { agents, debates, engine, record };
+  // noms et couleurs de l'équipe (Atlas, Scout, Vector, Ghost, Oracle) : la définition prime sur une base plus ancienne
+  const cast = agents.map((a) => {
+    const def = AGENTS.find((d) => d.id === a.id);
+    return def ? { ...a, name: def.name, specialty: def.specialty, accent: def.accent } : a;
+  });
+  return { agents: cast, debates, engine, record };
 }
 
 export async function getLatestAnalyses(take = 4) {

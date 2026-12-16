@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Check, ChevronDown, Clock, Database, ShieldAlert } from "lucide-react";
-import { ConsultantFace, type Consultant } from "./consultants";
+import { type Consultant } from "./consultants";
+import { BeatsPlayer, CastBench, Reveal, VerdictWord, type Seat } from "./lab-motion";
+import { CountUp } from "@/components/ui/count-up";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
@@ -80,14 +82,9 @@ export function DayVerdict({
         <h2 id="verdict-du-jour" className="sr-only">
           Verdict du jour
         </h2>
-        <p
-          className={cn(
-            "figure mt-3 text-[56px] font-bold leading-none tracking-tight sm:text-7xl",
-            verdict === "JOUER" ? "text-pos" : verdict === "ATTENDRE" ? "text-warn" : "text-ink",
-          )}
-        >
-          {style.label.toUpperCase()}
-        </p>
+        <div className="mt-3">
+          <VerdictWord word={style.label.toUpperCase()} className="figure text-[56px] font-bold leading-none tracking-tight sm:text-7xl" tone={TONE[verdict]} glow={`${TONE[verdict]}33`} />
+        </div>
         {verdict === "JOUER" && lead && bet ? (
           <>
             <p className="mt-3 text-xl font-semibold leading-tight">{bet.label}</p>
@@ -113,10 +110,19 @@ export function DayVerdict({
         )}
       </div>
 
+      <div className="border-t border-line bg-gradient-to-b from-surface-2/60 to-transparent px-3 pb-4 pt-5">
+        <CastBench agents={agents} seats={seatsFor(verdict, lead ?? null, bet)} />
+      </div>
       {lead && !lead.blocked && (lead.contexte || lead.contradiction || lead.prix) && (
-        <div className="border-t border-line bg-surface-2/40 px-5 py-4 sm:px-6">
+        <div className="border-t border-line px-5 py-4 sm:px-6">
           {verdict === "PASSER" && <p className="mb-3 text-xs text-ink-3">Le match le plus proche d&apos;un pari : {lead.label}</p>}
           <Beats m={lead} agents={agents} />
+          {lead.conclusion && (
+            <p className="mt-4 flex items-start gap-2 rounded-xl border border-[#d8b45a]/30 bg-[#d8b45a]/[0.06] px-3 py-2.5 text-sm leading-relaxed">
+              <span className="shrink-0 text-xs font-semibold text-[#e6c877]">Oracle</span>
+              <span className="text-ink">{lead.conclusion}</span>
+            </p>
+          )}
         </div>
       )}
       {lead && bet && (
@@ -134,32 +140,38 @@ function closest(ms: ReportMatchV2[]) {
   return ms.slice().sort((a, b) => score(b) - score(a))[0];
 }
 
-function Beats({ m, agents }: { m: ReportMatchV2; agents: Consultant[] }) {
-  const face = (id: string) => agents.find((a) => a.id === id) ?? { id, name: id, accent: "#a1a1aa" };
-  return (
-    <ol className="space-y-3">
-      {BEATS.map((b, i) =>
-        m[b.key] ? (
-          <li key={b.key} className="flex items-start gap-3">
-            <ConsultantFace c={face(b.id)} size={32} />
-            <p className="min-w-0 text-sm leading-relaxed">
-              <span className="text-xs font-semibold" style={{ color: face(b.id).accent }}>
-                {i + 1}. {b.what} · {b.who}
-              </span>
-              <br />
-              <span className="text-ink-2">{m[b.key]}</span>
-            </p>
-          </li>
-        ) : null,
-      )}
-    </ol>
-  );
+const TONE = { JOUER: "#3DD68C", ATTENDRE: "#e8b13a", PASSER: "#e9ebee" } as const;
+
+/**
+ * Position de chaque consultant, tirée des chiffres (jamais inventée) : Atlas compare le modèle au marché, Vector
+ * juge le prix, Scout apporte le terrain, Ghost porte l'objection (elle reste visible), Oracle donne le verdict.
+ */
+function seatsFor(verdict: "JOUER" | "ATTENDRE" | "PASSER", lead: ReportMatchV2 | null, bet: ReportBet | null): Seat[] {
+  const atlas: Seat =
+    !bet || bet.pModel === null
+      ? { id: "DATA_SCIENTIST", say: "neutre", stance: "neutre" }
+      : bet.pModel > bet.pMarket
+        ? { id: "DATA_SCIENTIST", say: "pour", stance: "pour" }
+        : { id: "DATA_SCIENTIST", say: "réservé", stance: "contre" };
+  const vector: Seat = !bet ? { id: "QUANT", say: "neutre", stance: "neutre" } : !bet.refusal ? { id: "QUANT", say: "pour", stance: "pour" } : { id: "QUANT", say: "contre", stance: "contre" };
+  return [
+    atlas,
+    { id: "SCOUT", say: "terrain", stance: "neutre" },
+    { id: "CHAIRMAN", say: verdict.toLowerCase(), stance: "arbitre" },
+    vector,
+    { id: "CONTRARIAN", say: lead?.contradiction ? "contre" : "neutre", stance: lead?.contradiction ? "contre" : "neutre" },
+  ];
+}
+
+function Beats({ m, agents, compact = false }: { m: ReportMatchV2; agents: Consultant[]; compact?: boolean }) {
+  const beats = BEATS.filter((b) => m[b.key]).map((b) => ({ id: b.id, who: b.who, what: b.what, text: m[b.key] }));
+  return <BeatsPlayer beats={beats} agents={agents} compact={compact} />;
 }
 
 /** Les chiffres d'un pari : toujours repliés, jamais sur la surface. */
 function Figures({ bet, stake, capital }: { bet: ReportBet; stake?: number | null; capital?: number }) {
   return (
-    <details className="group/f">
+    <details className="smooth group/f">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-ink-2">
         <Database className="size-4" aria-hidden /> Les chiffres
         <ChevronDown className="ml-auto size-4 transition-transform group-open/f:rotate-180" aria-hidden />
@@ -204,41 +216,50 @@ export function DayTicket({ suggestions, capital, report }: { suggestions: Sugge
         Le billet
       </h2>
       <ul className="space-y-2">
-        {bets.map((s) => {
+        {bets.map((s, i) => {
           const l = s.legs[0]!;
           const stake = s.stake ?? 0;
           return (
-            <li key={s.id} className="rounded-2xl border border-pos/30 bg-surface p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-base font-semibold leading-tight">{labelOf(l)}</p>
-                  <p className="mt-0.5 text-sm text-ink-2">{l.matchLabel}</p>
+            <li key={s.id}>
+              <Reveal index={i}>
+                <div className="overflow-hidden rounded-2xl border border-pos/35 bg-gradient-to-br from-pos/[0.07] via-surface to-surface shadow-[0_18px_50px_-30px_rgba(61,214,140,0.45)]">
+                  <div className="flex items-start justify-between gap-3 p-4">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-pos">Simple · {l.bookmaker ?? "cote relevée"}</p>
+                      <p className="mt-1 text-lg font-semibold leading-tight">{labelOf(l)}</p>
+                      <p className="mt-0.5 text-sm text-ink-2">{l.matchLabel}</p>
+                    </div>
+                    <p className="data shrink-0 rounded-xl border border-line bg-bg/60 px-3 py-1.5 text-2xl font-semibold">{n2(s.odds)}</p>
+                  </div>
+                  <p className="px-4 pb-4 text-sm leading-relaxed text-ink-2">{s.rationale}</p>
+                  <dl className="ticket-cut mx-0 grid grid-cols-[1fr_1fr_auto] items-end gap-3 px-4 pb-4 pt-4 text-sm">
+                    <div>
+                      <dt className="text-xs text-ink-3">Mise</dt>
+                      <dd className="data text-base font-semibold">
+                        <CountUp value={formatMoney(stake)} />
+                      </dd>
+                      <dd className="text-xs text-ink-3">{pct1(stake / capital)} du capital</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-ink-3">Retour si gagné</dt>
+                      <dd className="data text-base font-semibold text-pos">
+                        <CountUp value={formatMoney(stake * s.odds)} />
+                      </dd>
+                    </div>
+                    <div>
+                      {s.bet ? (
+                        <span className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-pos">
+                          <Check className="size-4" aria-hidden /> Validé
+                        </span>
+                      ) : (
+                        <Link href={`/bankroll?suggestion=${s.id}#nouveau-pari`} className="btn-primary sheen inline-flex min-h-11 items-center rounded-xl bg-accent px-5 text-sm font-semibold text-bg">
+                          Valider
+                        </Link>
+                      )}
+                    </div>
+                  </dl>
                 </div>
-                <p className="data shrink-0 text-xl font-semibold">{n2(s.odds)}</p>
-              </div>
-              <p className="mt-2 text-sm leading-relaxed text-ink-2">{s.rationale}</p>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
-                <div>
-                  <dt className="text-xs text-ink-3">Mise</dt>
-                  <dd className="data font-semibold">{formatMoney(stake)}</dd>
-                  <dd className="text-xs text-ink-3">{pct1(stake / capital)} du capital</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-3">Retour si gagné</dt>
-                  <dd className="data font-semibold">{formatMoney(stake * s.odds)}</dd>
-                </div>
-                <div className="flex items-end justify-end">
-                  {s.bet ? (
-                    <span className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-pos">
-                      <Check className="size-4" aria-hidden /> Validé
-                    </span>
-                  ) : (
-                    <Link href={`/bankroll?suggestion=${s.id}#nouveau-pari`} className="btn-primary inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-bg">
-                      Valider
-                    </Link>
-                  )}
-                </div>
-              </dl>
+              </Reveal>
             </li>
           );
         })}
@@ -287,9 +308,11 @@ export function DayScan({ day, rows, agents }: { day: "today" | "tomorrow"; rows
       </div>
       {rows.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             <li key={r.matchId}>
-              <ScanRow r={r} agents={agents} />
+              <Reveal index={i}>
+                <ScanRow r={r} agents={agents} />
+              </Reveal>
             </li>
           ))}
         </ul>
@@ -302,7 +325,7 @@ function ScanRow({ r, agents }: { r: DayScanRow; agents: Consultant[] }) {
   const chip = CHIP[r.verdict];
   const done = r.verdict === "EN_COURS" || r.verdict === "TERMINE";
   return (
-    <details className="group">
+    <details className="smooth group">
       <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-3">
         <span className="data w-11 shrink-0 text-sm text-ink-2">{r.score ? `${r.score.home}-${r.score.away}` : HM.format(new Date(r.kickoff))}</span>
         <span className="min-w-0 flex-1">
@@ -316,7 +339,15 @@ function ScanRow({ r, agents }: { r: DayScanRow; agents: Consultant[] }) {
             {done || !r.angle ? r.competition : `${r.angle.label} · ${n2(r.angle.odds)}`}
           </span>
         </span>
-        <span className={cn("shrink-0 rounded-lg border px-2 py-1 text-xs font-semibold", chip.cls)}>{chip.label}</span>
+        <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold", chip.cls)}>
+          {(r.verdict === "JOUER" || r.verdict === "EN_COURS") && (
+            <span className="relative flex size-1.5" aria-hidden>
+              <span className="absolute inset-0 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden" />
+              <span className="relative size-1.5 rounded-full bg-current" />
+            </span>
+          )}
+          {chip.label}
+        </span>
         <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-3 px-4 pb-4">
@@ -334,7 +365,7 @@ function ScanRow({ r, agents }: { r: DayScanRow; agents: Consultant[] }) {
         {r.report && !r.report.blocked && <Beats m={r.report} agents={agents} />}
         {r.angle && <Figures bet={r.angle} stake={r.stake} />}
         {r.report && r.report.data.length > 0 && (
-          <details className="group/d">
+          <details className="smooth group/d">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-ink-2">
               <Database className="size-4" aria-hidden /> Le dossier du match
               <ChevronDown className="ml-auto size-4 transition-transform group-open/d:rotate-180" aria-hidden />

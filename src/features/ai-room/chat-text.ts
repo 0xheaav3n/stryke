@@ -2,11 +2,11 @@
 
 /** Ce que chaque spécialiste regarde, en trois mots. */
 export const ROLE: Record<string, string> = {
-  DATA_SCIENTIST: "fiabilité des chiffres",
-  SCOUT: "actus et terrain",
-  QUANT: "les cotes",
-  CONTRARIAN: "l'avocat du diable",
-  CHAIRMAN: "décide",
+  DATA_SCIENTIST: "les statistiques",
+  SCOUT: "le terrain",
+  QUANT: "le prix",
+  CONTRARIAN: "cherche la faille",
+  CHAIRMAN: "tranche",
 };
 
 export interface Vote {

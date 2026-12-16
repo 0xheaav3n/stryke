@@ -22,7 +22,7 @@ export const LOOKS: Record<string, Look> = {
   DATA_SCIENTIST: { skin: "#e0aa8b", shade: "#c48a6c", hair: "#2b1b15", brow: "#2b1b15", iris: "#5a3a22", mouth: "smile" },
   SCOUT: { skin: "#8f5d3f", shade: "#744a31", hair: "#1c1411", brow: "#1c1411", iris: "#3a2414", mouth: "grin" },
   QUANT: { skin: "#f0c8a6", shade: "#d6a885", hair: "#9b4a26", brow: "#7a3a1e", iris: "#3f6b4f", mouth: "smile" },
-  CONTRARIAN: { skin: "#bb7d59", shade: "#9b6243", hair: "#231711", brow: "#231711", iris: "#2e1c12", mouth: "smirk" },
+  CONTRARIAN: { skin: "#c4957a", shade: "#a0765c", hair: "#1d1517", brow: "#1d1517", iris: "#8a2a2e", mouth: "smirk" },
   CHAIRMAN: { skin: "#e4b597", shade: "#c79677", hair: "#c9ccd3", brow: "#a3a6ad", iris: "#46586e", mouth: "calm" },
 };
 
@@ -30,6 +30,13 @@ export const LOOKS: Record<string, Look> = {
 function HairBack({ id, look }: { id: string; look: Look }) {
   if (id === "DATA_SCIENTIST")
     return <path d="M41 70 C37 40 54 31 70 31 C88 31 104 41 99 70 L101 99 C95 104 87 102 85 97 L85 74 L55 74 L55 97 C53 102 45 104 39 99 Z" fill={look.hair} />;
+  if (id === "CONTRARIAN")
+    return (
+      <>
+        <path d="M33 108 C26 62 42 27 70 25 C98 27 114 62 107 108 Z" fill="#17121a" />
+        <path d="M33 108 C26 62 42 27 70 25 C98 27 114 62 107 108" fill="none" stroke="#e5484d" strokeOpacity="0.35" strokeWidth="1.2" />
+      </>
+    );
   if (id === "QUANT")
     return (
       <g fill={look.hair}>
@@ -90,8 +97,11 @@ function HairFront({ id, look, accent }: { id: string; look: Look; accent: strin
     case "CONTRARIAN":
       return (
         <>
-          <path d="M45 62 C41 40 54 28 68 30 C77 23 94 27 97 41 C100 49 98 57 95 63 C91 50 81 45 70 47 C60 47 50 52 45 62 Z" fill={look.hair} />
-          <path d="M70 31 C79 27 89 30 93 37" fill="none" stroke="#fff" strokeOpacity="0.12" strokeWidth="2" strokeLinecap="round" />
+          {/* capuche : encadre le visage, ombre sur le front */}
+          <path d="M40 92 C34 52 48 33 70 33 C92 33 106 52 100 92 C99 70 93 52 84 47 C78 44 62 44 56 47 C47 52 41 70 40 92 Z" fill="#251c24" />
+          <path d="M56 47 C62 44 78 44 84 47 C80 52 60 52 56 47 Z" fill="#000" opacity="0.35" />
+          <path d="M40 92 C41 70 47 52 56 47 C62 44 78 44 84 47 C93 52 99 70 100 92" fill="none" stroke={accent} strokeOpacity="0.55" strokeWidth="1.3" />
+          <path d="M52 40 C60 35 78 35 88 40" fill="none" stroke="#fff" strokeOpacity="0.07" strokeWidth="2.5" strokeLinecap="round" />
         </>
       );
     case "CHAIRMAN":
@@ -158,15 +168,19 @@ function Mouth({ look, speaking }: { look: Look; speaking: boolean }) {
 }
 
 /* ------------------------------------------------------------------ visage complet */
-function Head({ id, look, accent, speaking, gaze }: { id: string; look: Look; accent: string; speaking: boolean; gaze: number }) {
+function Head({ id, look, accent, speaking, gaze, still }: { id: string; look: Look; accent: string; speaking: boolean; gaze: number; still: boolean }) {
   const px = gaze * 1.7;
   const skeptic = id === "CONTRARIAN";
   return (
     <>
       <HairBack id={id} look={look} />
-      {/* oreilles */}
-      <ellipse cx="45" cy="72" rx="4.5" ry="6.5" fill={look.shade} />
-      <ellipse cx="95" cy="72" rx="4.5" ry="6.5" fill={look.shade} />
+      {/* oreilles (cachées par la capuche de Ghost) */}
+      {id !== "CONTRARIAN" && (
+        <>
+          <ellipse cx="45" cy="72" rx="4.5" ry="6.5" fill={look.shade} />
+          <ellipse cx="95" cy="72" rx="4.5" ry="6.5" fill={look.shade} />
+        </>
+      )}
       {/* visage */}
       <ellipse cx="70" cy="70" rx="25" ry="28" fill={look.skin} />
       <path d="M82 46 C96 56 97 82 82 96 C90 82 91 62 82 46 Z" fill={look.shade} opacity="0.4" />
@@ -225,8 +239,58 @@ function Head({ id, look, accent, speaking, gaze }: { id: string; look: Look; ac
         </g>
       )}
       <HairFront id={id} look={look} accent={accent} />
+      <Signature id={id} accent={accent} still={still} />
     </>
   );
+}
+
+/* ------------------------------------------------------------------ signes distinctifs : rôle lisible au premier regard */
+function Signature({ id, accent, still }: { id: string; accent: string; still: boolean }) {
+  switch (id) {
+    case "DATA_SCIENTIST":
+      // Atlas : une orbite de données autour de la tête
+      return (
+        <g>
+          <ellipse cx="70" cy="44" rx="33" ry="7" fill="none" stroke={accent} strokeOpacity="0.45" strokeWidth="1" strokeDasharray="2 3" transform="rotate(-10 70 44)" />
+          {still ? (
+            <circle cx="101" cy="40" r="2.4" fill={accent} />
+          ) : (
+            <circle r="2.4" fill={accent}>
+              <animateMotion dur="5s" repeatCount="indefinite" path="M37 49.7 A33 7 -10 1 1 103 38.3 A33 7 -10 1 1 37 49.7" />
+            </circle>
+          )}
+        </g>
+      );
+    case "QUANT":
+      // Vector : visière d'analyse, une flèche de tendance
+      return (
+        <g>
+          <rect x="50" y="64.5" width="40" height="11" rx="5.5" fill={accent} fillOpacity="0.14" stroke={accent} strokeOpacity="0.7" strokeWidth="1" />
+          <path d="M53 73 L60 69 L66 71 L74 66.5" fill="none" stroke={accent} strokeOpacity="0.9" strokeWidth="0.9" strokeLinecap="round" className="room-scan" />
+          <path d="M71.5 66 L74.6 66.3 L73.9 69.2" fill="none" stroke={accent} strokeOpacity="0.9" strokeWidth="0.9" strokeLinecap="round" />
+        </g>
+      );
+    case "CONTRARIAN":
+      // Ghost : lueur dans le regard
+      return (
+        <g className="room-glint">
+          <circle cx="60" cy="70.6" r="4.2" fill={accent} fillOpacity="0.18" />
+          <circle cx="80" cy="70.6" r="4.2" fill={accent} fillOpacity="0.18" />
+        </g>
+      );
+    case "CHAIRMAN":
+      // Oracle : halo doré et pierre frontale
+      return (
+        <g>
+          <ellipse cx="70" cy="33" rx="17" ry="3.6" fill="none" stroke={accent} strokeWidth="2.2" className="room-halo" />
+          <ellipse cx="70" cy="33" rx="17" ry="3.6" fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="0.6" />
+          <path d="M70 49 L72.6 52.2 L70 55.4 L67.4 52.2 Z" fill={accent} />
+          <path d="M70 49.8 L71.2 52.2 L70 53" fill="#fff" fillOpacity="0.6" />
+        </g>
+      );
+    default:
+      return null;
+  }
 }
 
 /* ------------------------------------------------------------------ tenue */
@@ -265,7 +329,8 @@ function Outfit({ id, accent }: { id: string; accent: string }) {
     case "CONTRARIAN":
       return (
         <>
-          <path d={body} fill="#4a1b1f" />
+          <path d="M14 160 C14 122 30 104 70 104 C110 104 126 122 126 160 Z" fill="#17121a" />
+          <path d={body} fill="#3a161b" />
           <path d="M58 110 C62 117 78 117 82 110 L82 160 L58 160 Z" fill="#141416" />
           <path d="M58 110 L52 140 L46 116 Z M82 110 L88 140 L94 116 Z" fill="#622529" />
           <circle cx="100" cy="130" r="2.6" fill={accent} />
@@ -335,7 +400,7 @@ export const AgentCharacter = memo(function AgentCharacter({
             y: speaking ? { duration: 1.4, repeat: Infinity, ease: "easeInOut" } : { duration: 0.3 },
           }}
         >
-          <Head id={id} look={look} accent={accent} speaking={speaking} gaze={reduceMotion ? 0 : lookAt} />
+          <Head id={id} look={look} accent={accent} speaking={speaking} gaze={reduceMotion ? 0 : lookAt} still={reduceMotion} />
         </motion.g>
       </g>
     </svg>
