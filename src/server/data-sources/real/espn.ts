@@ -8,16 +8,28 @@ import { matchKnownTeam, type KnownTeam } from "./api-football";
  */
 export const ESPN_BASE = "https://site.api.espn.com/apis";
 
-/** Coupes nationales des championnats suivis : pas de classement, et rattachement des clubs déjà suivis. */
-const DOMESTIC_CUPS = new Set(["fra.coupe_de_france", "eng.league_cup", "eng.fa", "esp.copa_del_rey", "ita.coppa_italia", "ger.dfb_pokal", "ned.cup", "por.taca.portugal"]);
+/**
+ * Coupes nationales des championnats suivis : pas de classement ; les clubs déjà suivis gardent leur fiche,
+ * mais seulement ceux du même pays (nom de pays football-data.org), pour ne pas confondre Atlético CP et Atlético Madrid.
+ */
+const DOMESTIC_CUPS: Record<string, string> = {
+  "fra.coupe_de_france": "France",
+  "eng.league_cup": "England",
+  "eng.fa": "England",
+  "esp.copa_del_rey": "Spain",
+  "ita.coppa_italia": "Italy",
+  "ger.dfb_pokal": "Germany",
+  "ned.cup": "Netherlands",
+  "por.taca.portugal": "Portugal",
+};
 
 /** Compétitions suivies via ESPN : code interne → identifiant de ligue ESPN. */
 export function espnLeagues(spec = process.env.ESPN_LEAGUES?.trim() || "FL2:fra.2,BE1:bel.1,EL:uefa.europa,ECL:uefa.europa.conf,CDF:fra.coupe_de_france,EFL:eng.league_cup,FAC:eng.fa,CDR:esp.copa_del_rey,CIT:ita.coppa_italia,DFB:ger.dfb_pokal,KNVB:ned.cup,TCP:por.taca.portugal") {
   return spec
     .split(",")
     .map((p) => p.trim().split(":"))
-    .filter((p) => p.length === 2 && /^[A-Z0-9]{2,5}$/.test(p[0]!.toUpperCase()) && /^[a-z0-9.]+$/.test(p[1]!))
-    .map(([code, slug]) => ({ code: code!.toUpperCase(), slug: slug!, cup: slug!.startsWith("uefa.") || DOMESTIC_CUPS.has(slug!) }));
+    .filter((p) => p.length === 2 && /^[A-Z0-9]{2,5}$/.test(p[0]!.toUpperCase()) && /^[a-z0-9._]+$/.test(p[1]!))
+    .map(([code, slug]) => ({ code: code!.toUpperCase(), slug: slug!, cup: slug!.startsWith("uefa.") || slug! in DOMESTIC_CUPS, area: DOMESTIC_CUPS[slug!] ?? null }));
 }
 
 export interface EspnTeam {

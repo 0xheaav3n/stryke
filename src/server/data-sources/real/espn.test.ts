@@ -19,9 +19,9 @@ const ev = (over: Partial<EspnEvent["status"]["type"]> & { clock?: string; hs?: 
 describe("ESPN", () => {
   it("lit la liste des compétitions suivies", () => {
     expect(espnLeagues("FL2:fra.2,BE1:bel.1,ECL:uefa.europa.conf")).toEqual([
-      { code: "FL2", slug: "fra.2", cup: false },
-      { code: "BE1", slug: "bel.1", cup: false },
-      { code: "ECL", slug: "uefa.europa.conf", cup: true },
+      { code: "FL2", slug: "fra.2", cup: false, area: null },
+      { code: "BE1", slug: "bel.1", cup: false, area: null },
+      { code: "ECL", slug: "uefa.europa.conf", cup: true, area: null },
     ]);
   });
   it("convertit un match terminé, à venir et en direct", () => {
@@ -43,5 +43,17 @@ describe("ESPN", () => {
     const r = espnStandingRows({ children: [{ standings: { entries: [{ team: { id: "5807", displayName: "Union St.-Gilloise", logos: [{ href: "https://a.espncdn.com/usg.png" }] }, stats: [stat("rank", 1), stat("gamesPlayed", 14), stat("wins", 12), stat("ties", 2), stat("losses", 0), stat("pointsFor", 38), stat("pointsAgainst", 8), stat("points", 38)] }] } }] }, "BE1");
     expect(r.rows[0]).toMatchObject({ teamRef: "es-t-5807", position: 1, goalsFor: 38, goalsAgainst: 8, points: 38 });
     expect(r.teams[0]!.crest).toBe("https://a.espncdn.com/usg.png");
+  });
+});
+
+describe("espnLeagues : coupes nationales", () => {
+  it("accepte les identifiants ESPN avec « _ » et donne le pays des coupes nationales", () => {
+    const l = espnLeagues("CDR:esp.copa_del_rey,TCP:por.taca.portugal,EL:uefa.europa,FL2:fra.2");
+    expect(l.map((x) => [x.code, x.cup, x.area])).toEqual([
+      ["CDR", true, "Spain"],
+      ["TCP", true, "Portugal"],
+      ["EL", true, null],
+      ["FL2", false, null],
+    ]);
   });
 });

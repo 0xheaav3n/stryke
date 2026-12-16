@@ -91,8 +91,8 @@ export async function fetchEspnMonth(cfg: RealConfig, code: string, month: strin
   const teams = new Map<string, ProviderTeam>();
   const matches = new Map<string, Omit<ProviderMatch, "odds">>();
   for (const e of data.events ?? []) {
-    // rattachement aux clubs déjà suivis seulement en coupe d'Europe
-    const conv = espnMatch(e, code, league.cup ? known : []);
+    // rattachement aux clubs déjà suivis seulement en coupe (coupe nationale : clubs du même pays)
+    const conv = espnMatch(e, code, league.cup ? (league.area ? known.filter((k) => k.country === league.area) : known) : []);
     if (!conv) continue;
     competitions.set(conv.competition.ref, conv.competition);
     for (const t of conv.teams) teams.set(t.ref, t);
