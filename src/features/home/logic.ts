@@ -26,7 +26,7 @@ export function strikes(bets: SettledLike[]) {
 }
 
 /** Ordre d'affiche des compétitions (la plus suivie d'abord). */
-export const COMPETITION_PRIORITY = ["CL", "EL", "PL", "PD", "SA", "BL1", "FL1", "ECL", "DED", "PPL", "ELC", "FL2", "BE1"];
+export const COMPETITION_PRIORITY = ["CL", "EL", "PL", "PD", "SA", "BL1", "FL1", "ECL", "DED", "PPL", "ELC", "FL2", "BE1", "CDR", "CIT", "DFB", "CDF", "EFL", "FAC", "KNVB", "TCP"];
 
 export interface FeaturedCandidate {
   id: string;

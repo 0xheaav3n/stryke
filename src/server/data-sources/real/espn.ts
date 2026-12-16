@@ -4,17 +4,20 @@ import { matchKnownTeam, type KnownTeam } from "./api-football";
 /**
  * ESPN (site.api.espn.com) : calendrier, résultats et classements publics, sans clé.
  * Sert aux compétitions absentes de l'offre gratuite football-data.org : Belgique, Ligue 2,
- * Ligue Europa, Ligue Conférence. Une requête donne tout un mois d'une compétition (`dates=AAAAMM`).
+ * Ligue Europa, Ligue Conférence, et les coupes nationales des championnats suivis. Une requête donne tout un mois d'une compétition (`dates=AAAAMM`).
  */
 export const ESPN_BASE = "https://site.api.espn.com/apis";
 
+/** Coupes nationales des championnats suivis : pas de classement, et rattachement des clubs déjà suivis. */
+const DOMESTIC_CUPS = new Set(["fra.coupe_de_france", "eng.league_cup", "eng.fa", "esp.copa_del_rey", "ita.coppa_italia", "ger.dfb_pokal", "ned.cup", "por.taca.portugal"]);
+
 /** Compétitions suivies via ESPN : code interne → identifiant de ligue ESPN. */
-export function espnLeagues(spec = process.env.ESPN_LEAGUES?.trim() || "FL2:fra.2,BE1:bel.1,EL:uefa.europa,ECL:uefa.europa.conf") {
+export function espnLeagues(spec = process.env.ESPN_LEAGUES?.trim() || "FL2:fra.2,BE1:bel.1,EL:uefa.europa,ECL:uefa.europa.conf,CDF:fra.coupe_de_france,EFL:eng.league_cup,FAC:eng.fa,CDR:esp.copa_del_rey,CIT:ita.coppa_italia,DFB:ger.dfb_pokal,KNVB:ned.cup,TCP:por.taca.portugal") {
   return spec
     .split(",")
     .map((p) => p.trim().split(":"))
     .filter((p) => p.length === 2 && /^[A-Z0-9]{2,5}$/.test(p[0]!.toUpperCase()) && /^[a-z0-9.]+$/.test(p[1]!))
-    .map(([code, slug]) => ({ code: code!.toUpperCase(), slug: slug!, cup: slug!.startsWith("uefa.") }));
+    .map(([code, slug]) => ({ code: code!.toUpperCase(), slug: slug!, cup: slug!.startsWith("uefa.") || DOMESTIC_CUPS.has(slug!) }));
 }
 
 export interface EspnTeam {
@@ -52,8 +55,34 @@ export const espnTeamRef = (id: string) => `es-t-${id}`;
 export const espnMatchRef = (id: string) => `es-${id}`;
 
 /** Nom en français des compétitions suivies via ESPN. */
-const NAMES: Record<string, string> = { FL2: "Ligue 2", BE1: "Pro League (Belgique)", EL: "Ligue Europa", ECL: "Ligue Conférence" };
-const COUNTRY: Record<string, string | null> = { FL2: "France", BE1: "Belgique", EL: null, ECL: null };
+const NAMES: Record<string, string> = {
+  FL2: "Ligue 2",
+  BE1: "Pro League (Belgique)",
+  EL: "Ligue Europa",
+  ECL: "Ligue Conférence",
+  CDF: "Coupe de France",
+  EFL: "Coupe de la Ligue anglaise",
+  FAC: "FA Cup",
+  CDR: "Coupe du Roi",
+  CIT: "Coupe d'Italie",
+  DFB: "Coupe d'Allemagne",
+  KNVB: "Coupe des Pays-Bas",
+  TCP: "Coupe du Portugal",
+};
+const COUNTRY: Record<string, string | null> = {
+  FL2: "France",
+  BE1: "Belgique",
+  EL: null,
+  ECL: null,
+  CDF: "France",
+  EFL: "Angleterre",
+  FAC: "Angleterre",
+  CDR: "Espagne",
+  CIT: "Italie",
+  DFB: "Allemagne",
+  KNVB: "Pays-Bas",
+  TCP: "Portugal",
+};
 
 export function espnCompetition(code: string): ProviderCompetition {
   return { ref: `fd-c-${code}`, name: NAMES[code] ?? code, country: COUNTRY[code] ?? "Europe" };

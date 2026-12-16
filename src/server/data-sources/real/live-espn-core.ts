@@ -21,6 +21,14 @@ export const ESPN_SLUG: Record<string, string> = {
   BE1: "bel.1",
   EL: "uefa.europa",
   ECL: "uefa.europa.conf",
+  CDF: "fra.coupe_de_france",
+  EFL: "eng.league_cup",
+  FAC: "eng.fa",
+  CDR: "esp.copa_del_rey",
+  CIT: "ita.coppa_italia",
+  DFB: "ger.dfb_pokal",
+  KNVB: "ned.cup",
+  TCP: "por.taca.portugal",
 };
 
 export interface LiveGoal {

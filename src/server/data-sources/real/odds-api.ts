@@ -23,6 +23,12 @@ export const SPORT_KEYS: Record<string, string> = {
   ECL: "soccer_uefa_europa_conference_league",
   BE1: "soccer_belgium_first_div",
   BSA: "soccer_brazil_campeonato",
+  CDF: "soccer_france_coupe_de_france",
+  EFL: "soccer_england_efl_cup",
+  FAC: "soccer_fa_cup",
+  CDR: "soccer_spain_copa_del_rey",
+  CIT: "soccer_italy_coppa_italia",
+  DFB: "soccer_germany_dfb_pokal",
 };
 
 export interface OddsEvent {
