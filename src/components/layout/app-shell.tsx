@@ -3,7 +3,6 @@ import Link from "next/link";
 import { StrykeLogo } from "@/components/brand/stryke-logo";
 import { APP_NAME, APP_SLOGAN } from "@/lib/config";
 import { BottomTabs, LiveBottomTabs, LiveSidebarLinks, SidebarLinks } from "./nav-links";
-import { ProviderPill } from "./provider-pill";
 import { LogOut } from "lucide-react";
 import { logoutAction } from "@/server/actions/auth";
 import { InstallApp } from "@/features/install/install-app";
@@ -41,14 +40,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Suspense>
         </div>
         <div className="mt-auto space-y-3">
-          <ProviderPill />
           <div className="flex flex-col items-start">
             <InstallApp variant="row" />
             <LogoutButton withLabel />
           </div>
-          <p className="px-1 text-[11px] leading-relaxed text-ink-3">
-            Usage privé. Capital suivi : aucune transaction passe par l'application.
-          </p>
           <p className="flex items-center gap-2 px-1 font-display text-[9px] uppercase tracking-[0.32em] text-ink-3/80">
             <span className="h-px flex-1 bg-accent/40" />
             {APP_SLOGAN}
