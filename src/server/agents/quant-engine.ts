@@ -13,6 +13,8 @@
  *  - Valeur : seulement si l'espérance dépasse 3 %, que le modèle va dans le même sens et que la cote est récente.
  */
 
+import type { CrossReport } from "./cross-league";
+
 export const MARKET_WEIGHT = 1;
 export const VALUE_MIN_EV = 0.03;
 export const ODDS_FRESH_MS = 6 * 3600_000;
@@ -220,6 +222,8 @@ export interface MatchIn {
   model: ScoreModel | null;
   /** buteurs de la saison des deux équipes (football-data.org), pour le marché « Buteur » */
   scorers?: PlayerIn[];
+  /** comparaison inter-championnats et contexte de la compétition */
+  cross?: CrossReport | null;
 }
 
 export interface PlayerIn {

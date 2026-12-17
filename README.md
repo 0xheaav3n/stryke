@@ -144,3 +144,15 @@ football-data.co.uk, 7 championnats, plusieurs saisons), chacun avec ce qui éta
 le marché, le modèle de buts, un Elo recalculé et leurs mélanges. Mesure de décembre 2026 (8 064 matchs) :
 le marché, marge retirée par la méthode de Shin, prédit mieux que tout mélange ; le Lab retient donc la
 probabilité du marché, et affiche le modèle de buts et l'indice Elo (ClubElo) comme seconds avis.
+
+### Comparaison inter-championnats (Cross-League)
+
+Chaque dossier du Lab commence par le bloc 00 : nature de la compétition (championnat, coupe, Europe, phase, match aller
+ou retour retrouvé en base, terrain neutre supposé pour une finale), CLSI des deux clubs (échelle Elo commune : ClubElo,
+force mesurée de leur championnat et de leur division, performances dans leur propre championnat), notes d'attaque et
+de défense face à un club européen moyen, écart de divisions sans pénalité fixe, probabilité de qualification
+(prolongations, tirs au but), stabilité des compositions et incertitude (intervalle, couverture des données). Pour une
+coupe, l'Europe ou deux clubs de ligues différentes, ce modèle remplace celui de la ligue ; quand une cote existe, la
+probabilité du marché prime. `npx tsx scripts/backtest-clsi.ts <cache>` mesure le CLSI hors échantillon par
+championnat, division, écart de force et incertitude. Non validable avec ces données gratuites : coupes, Europe,
+écarts de division (football-data.co.uk ne contient que des championnats).

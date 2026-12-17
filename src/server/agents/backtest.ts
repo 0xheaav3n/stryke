@@ -1,4 +1,4 @@
-import { devig as shinDevig, leagueBase, scoreModel, teamRates, modelProbability, type PastMatch, type ScoreModel } from "./quant-engine";
+import { devig as shinDevig, leagueBase, scoreModel, teamRates, modelProbability, type PastMatch, type ScoreModel, type TeamRates } from "./quant-engine";
 import { eloModel } from "./elo";
 
 /*
@@ -61,6 +61,8 @@ const devig = (xs: number[]) => shinDevig(xs).probs;
 
 /** Les probabilités de chaque source pour un match, et ce qui s'est passé. */
 export interface Sample {
+  /** match d'origine */
+  src: HistMatch;
   date: Date;
   outcome: 0 | 1 | 2;
   over: boolean;
@@ -70,6 +72,9 @@ export interface Sample {
   marketOver: number | null;
   closing: number[] | null;
   goals: ScoreModel | null;
+  /** forces en championnat des deux équipes (pour le CLSI) */
+  ratesH: TeamRates;
+  ratesA: TeamRates;
   eloH: number | null;
   eloA: number | null;
   base: { home: number; away: number };
@@ -118,6 +123,7 @@ export function samples(matches: HistMatch[], eloPair: (m: HistMatch) => [number
     const ar = teamRates(m.away, recent.filter((p) => p.homeId === m.away || p.awayId === m.away).slice(-20), base, m.date, season(m.away));
     const elo = eloPair(m);
     out.push({
+      src: m,
       date: m.date,
       outcome: m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2,
       over: m.hg + m.ag > 2.5,
@@ -126,6 +132,8 @@ export function samples(matches: HistMatch[], eloPair: (m: HistMatch) => [number
       marketOver: m.odds.over && m.odds.under ? devig([m.odds.over, m.odds.under])[0]! : null,
       closing: m.closing ? devig([m.closing.h, m.closing.d, m.closing.a]) : null,
       goals: hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null,
+      ratesH: hr,
+      ratesA: ar,
       eloH: elo?.[0] ?? null,
       eloA: elo?.[1] ?? null,
       base: { home: base.home, away: base.away },

@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/server/db";
 import { clubEloRows } from "./elo-source";
 import { eloText } from "./elo";
+import { crossLines } from "./cross-league";
 import { getMatchKeyFacts } from "@/server/services/match-facts";
 import type { Candidate, MatchIn } from "./quant-engine";
 import { plainPick } from "./plain";
@@ -94,6 +95,11 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
   ]);
   const eloRows = await clubEloRows(now).catch(() => []);
   const modules: ModuleBlock[] = [];
+  // 00 · comparaison inter-championnats : lue par tous les consultants avant les autres modules
+  if (m.cross) {
+    const rel = { élevée: "Fiable", moyenne: "Probable", faible: "Incertain", insuffisante: "Indisponible" } as const;
+    modules.push(block({ id: "00", name: "Comparaison inter-championnats" }, rel[m.cross.unc.confidence], crossLines(m.cross)));
+  }
   let dataIssue: string | null = null;
   const st = (id: string) => table.find((s) => s.teamId === id) ?? null;
   const hs = st(match.homeTeamId), as = st(match.awayTeamId);

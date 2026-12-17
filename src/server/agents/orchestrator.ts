@@ -45,6 +45,7 @@ import {
 } from "./engines/errors";
 import { ruleTurn } from "./rule-votes";
 import { activeEngine, activeEngineStatus } from "./engines";
+import { crossLeagueFor } from "./cross-league-source";
 import { isServerless } from "@/server/runtime";
 import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { legPick } from "@/features/bankroll/combo";
@@ -284,6 +285,11 @@ export async function loadTable(source: string | { ref: string; matchId: string 
     const base = leagueBase(past.filter((p) => p.competitionId === m.competitionId));
     const hr = teamRates(m.homeTeamId, past, base, now, hs);
     const ar = teamRates(m.awayTeamId, past, base, now, as);
+    // comparaison inter-championnats : pour une coupe, l'Europe ou deux clubs de ligues différentes, le modèle de la
+    // ligue n'a pas de sens (forces rapportées à des championnats différents) : le modèle CLSI le remplace
+    const cross = await crossLeagueFor(m, past, now).catch(() => null);
+    const leagueModel = hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null;
+    const model = cross && (cross.crossLeague || cross.ctx.neutral) && cross.unc.confidence !== "insuffisante" ? cross.model : leagueModel;
     matchesIn.push({
       ref,
       id: m.id,
@@ -293,7 +299,8 @@ export async function loadTable(source: string | { ref: string; matchId: string 
       competition: m.competition.name,
       kickoff: m.kickoff,
       odds: m.status === "SCHEDULED" && m.kickoff.getTime() > now.getTime() + 5 * 60_000 ? (opts.betclic ? betclicOnly(m.odds) : m.odds) : [],
-      model: hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null,
+      model,
+      cross,
       scorers: [
         ...playersOf(m.homeTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "home", hs?.goalsFor ?? null),
         ...playersOf(m.awayTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "away", as?.goalsFor ?? null),

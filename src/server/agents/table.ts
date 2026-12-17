@@ -12,6 +12,7 @@ import { ANALYST_PREFIX, VOICE_IDS, type AnalystReportV3, type ReportBet, type T
 import { TABLE_BATCH, TableOutput, catalogueOf, checkTable, fallbackPick, menuOf, priceOf, tableSchemaFor } from "./table-core";
 import { plainPick } from "./plain";
 import { compatible } from "./catalogue";
+import { capConfidence } from "./cross-league";
 import type { Candidate } from "./quant-engine";
 
 /** Réglages et avancement d'une analyse de la table, gardés dans `Debate.state`. */
@@ -32,7 +33,7 @@ export interface TableState {
 export type TableStep = { status: "done" | "busy" | "error"; error?: string; progress?: { done: number; total: number }; partial?: TableMatch[] };
 
 const SYSTEM = `Tu animes la table des consultants de Stryke, une application d'analyse de football. Tu prépares la décision de Clément ; c'est lui qui décide.
-Chaque dossier suit l'ossature Stryke : modules 01 à 12 (performance collective, tactique, joueurs, forme, contexte des clubs, contexte du match, confrontations, coups de pied arrêtés, analyse temporelle, scénarios, marchés, cotes), chacun avec sa fiabilité entre crochets.
+Chaque dossier commence par le bloc 00 (comparaison inter-championnats : force des clubs sur une échelle commune, contexte de la compétition, incertitude), à lire avant tout, puis suit l'ossature Stryke : modules 01 à 12 (performance collective, tactique, joueurs, forme, contexte des clubs, contexte du match, confrontations, coups de pied arrêtés, analyse temporelle, scénarios, marchés, cotes), chacun avec sa fiabilité entre crochets.
 Pour chaque match, propose LE pronostic le plus sensé, comme un vrai connaisseur, en croisant les modules : enjeu, forme, domicile et extérieur, calendrier, styles, confrontations. Les chiffres éclairent, ils ne décident pas seuls : ne rejette jamais un pronostic logique au seul motif que la cote est un peu basse, et ne choisis pas un pari absurde parce que sa cote est belle.
 Règles absolues :
 1. Aucun fait inventé : un module « Indisponible » reste inconnu, ne le comble jamais par une supposition (blessures, système de jeu, arbitre, météo…).
@@ -208,7 +209,7 @@ async function tableBatch(
       home: { name: m.home, shortName: t?.homeTeam.shortName ?? m.home, crest: t?.homeTeam.crestUrl ?? null },
       away: { name: m.away, shortName: t?.awayTeam.shortName ?? m.away, crest: t?.awayTeam.crestUrl ?? null },
       pick: pick ? rb(pick) : null,
-      confiance: fallback ? "faible" : (c?.confiance ?? "faible"),
+      confiance: fallback ? "faible" : capConfidence(c?.confiance ?? "faible", m.cross?.unc.confidence ?? null),
       price: price?.tag ?? null,
       voices,
       fallback,
