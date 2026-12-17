@@ -190,7 +190,7 @@ export const chairJsonSchema = {
 };
 
 export interface EngineStatus {
-  mode: "DEMO" | "OLLAMA" | "GROQ";
+  mode: "DEMO" | "OLLAMA" | "GROQ" | "CLAUDE";
   /** Le serveur Ollama répond. */
   connected: boolean;
   /** Le modèle configuré est installé : les débats peuvent être lancés. */

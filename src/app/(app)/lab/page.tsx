@@ -111,7 +111,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
   const running = debates.find((d) => d.status === "RUNNING");
   const runningTable = running ? tableProgress(running) : null;
   const launchBlocked = !engine.ready
-    ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
+    ? engine.mode === "CLAUDE" ? "Ajoutez la clé ANTHROPIC_API_KEY pour lancer une analyse." : engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
     : running ? (running.id === dailyId ? "La table prépare le billet du jour : réessaie dans quelques minutes." : "Une analyse est en cours : patientez jusqu'à son billet.") : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
   const dailyAny = dailyId ? debates.find((d) => d.id === dailyId) : undefined;
@@ -165,7 +165,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
         <p className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-sm text-warn">
           <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            {engine.mode === "GROQ" ? "IA en ligne non configurée" : engine.connected ? "Ollama connecté, modèle manquant" : "IA locale non connectée"} : {engine.detail}
+            {engine.mode === "GROQ" || engine.mode === "CLAUDE" ? "IA en ligne non configurée" : engine.connected ? "Ollama connecté, modèle manquant" : "IA locale non connectée"} : {engine.detail}
           </span>
         </p>
       )}

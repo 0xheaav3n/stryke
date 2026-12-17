@@ -4,7 +4,7 @@ import { LAB_TAG, invalidateTag } from "@/server/cache";
 import { refreshOddsForAnalysis } from "@/server/data-sources/auto-refresh";
 import { attachNewsToDebate } from "@/server/news/agent-news";
 import { legPick } from "@/features/bankroll/combo";
-import { activeEngine } from "./engines";
+import { activeEngine, activeEngineId } from "./engines";
 import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/errors";
 import { loadTable } from "./orchestrator";
 import { buildMatchDossier, reportBet } from "./analyst-dossier";
@@ -81,7 +81,8 @@ export async function runTableStep(debateId: string, state: TableState): Promise
   // 2. un lot de matchs à la table
   const pending = links.filter((l) => !done[l.ref]);
   if (pending.length) {
-    const batch = pending.slice(0, TABLE_BATCH);
+    // Claude réfléchit avant de répondre : un match par appel pour tenir dans le temps d'une étape (2 min)
+    const batch = pending.slice(0, activeEngineId() === "CLAUDE" ? 1 : TABLE_BATCH);
     const made = await tableBatch(debateId, batch, state, now);
     if ("wait" in made) {
       await save(debateId, state);

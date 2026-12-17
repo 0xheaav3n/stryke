@@ -54,7 +54,7 @@ function waitFrom(res: Response, body: string) {
  * Mode strict de Groq : tous les champs requis et aucune propriété supplémentaire. Les bornes
  * (longueur, minimum…) restent contrôlées ensuite par Zod côté application.
  */
-function strictSchema(schema: unknown): unknown {
+export function strictSchema(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(strictSchema);
   if (!schema || typeof schema !== "object") return schema;
   const out: Record<string, unknown> = {};

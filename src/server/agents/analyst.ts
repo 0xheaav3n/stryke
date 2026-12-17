@@ -10,7 +10,7 @@ import { currentCapital, loadTable } from "./orchestrator";
 import { ANALYST_PREFIX, type AnalystReportV2, type ReportMatchV2 } from "./analyst-report";
 import { AnalystOutput, analystSchemaFor, checkAnalysis, pickProno, playRefusal, stakeFor, ticketOf } from "./analyst-core";
 import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
-import { lastServedModel } from "./engines/groq";
+import { lastServedModel } from "./engines";
 import { legPick } from "@/features/bankroll/combo";
 import { plainPick } from "./plain";
 import { runTableStep, type TableState, type TableStep } from "./table";
