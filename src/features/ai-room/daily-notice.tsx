@@ -9,6 +9,9 @@ import { openTable } from "./table-window";
 
 type Daily = { ready: true; debateId: string; matches: number; picks: number; strong: number } | { ready: false };
 const SEEN = "stryke-daily-seen";
+export const DAILY_SEEN_EVENT = "stryke-daily-seen";
+/** La notification du billet est-elle (ou va-t-elle être) affichée ? */
+export const dailyPending = (d: { ready: boolean; debateId?: string }) => d.ready && localStorage.getItem(SEEN) !== d.debateId;
 
 /**
  * À l'arrivée dans l'application (ou au retour sur elle), prévient que le billet du jour est disponible, une fois
@@ -23,7 +26,7 @@ export function DailyNotice() {
       const res = await fetch("/api/lab/daily", { cache: "no-store" });
       if (!res.ok) return;
       const d = (await res.json()) as Daily;
-      if (d.ready && localStorage.getItem(SEEN) !== d.debateId) setDaily(d);
+      if (dailyPending(d)) setDaily(d);
     } catch {
       /* hors ligne : on réessaiera au prochain retour */
     }
@@ -42,6 +45,8 @@ export function DailyNotice() {
   const seen = () => {
     if (daily?.ready) localStorage.setItem(SEEN, daily.debateId);
     setDaily(null);
+    // la notification du bilan attend que celle du billet soit fermée
+    window.dispatchEvent(new Event(DAILY_SEEN_EVENT));
   };
   const open = () => {
     if (!daily?.ready) return;

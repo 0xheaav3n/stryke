@@ -26,6 +26,8 @@ import { TableThinking } from "@/features/ai-room/lab-motion";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
+import { DayReviewCard } from "@/features/ai-room/day-review-card";
+import { getDayReview } from "@/server/services/day-review";
 import { DebateChat } from "@/features/ai-room/debate-chat";
 import { ScanSection } from "@/features/ai-room/scan-section";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
@@ -107,7 +109,7 @@ function tableProgress(d: Debate): TableMatch[] | null {
 async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string; table?: string }> }) {
   await connection();
   const now = new Date();
-  const [{ agents, debates, engine, record }, { debateId: dailyId, held }, analyzable, params, capital] = await Promise.all([getAiRoom(), dailyInfo(now), getAnalyzableMatches(), searchParams, currentCapital()]);
+  const [{ agents, debates, engine, record }, { debateId: dailyId, held }, analyzable, params, capital, review] = await Promise.all([getAiRoom(), dailyInfo(now), getAnalyzableMatches(), searchParams, currentCapital(), getDayReview(now).catch(() => null)]);
   const running = debates.find((d) => d.status === "RUNNING");
   const runningTable = running ? tableProgress(running) : null;
   const launchBlocked = !engine.ready
@@ -210,6 +212,8 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
           )}
         </section>
       )}
+
+      {review?.complete && <DayReviewCard review={review} />}
 
       <section aria-labelledby="billet-titre">
         <div className="mb-3 flex items-end justify-between gap-3">
