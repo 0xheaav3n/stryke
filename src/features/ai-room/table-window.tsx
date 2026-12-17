@@ -8,6 +8,7 @@ import { ChevronDown, FastForward, List, X } from "lucide-react";
 import { ConsultantFace, type Consultant } from "./consultants";
 import { TableThinking } from "./lab-motion";
 import { AddPick } from "./add-pick";
+import { StadiumBackdrop } from "./stadium-backdrop";
 import { useCalmMotion } from "@/lib/use-calm-motion";
 import { cn } from "@/lib/cn";
 import type { TableMatch } from "@/server/agents/analyst-report";
@@ -176,14 +177,17 @@ export function TableWindow({
           exit={{ opacity: 0 }}
         >
           <motion.div
-            className="flex h-[100dvh] w-full flex-col overflow-hidden bg-surface sm:h-[min(820px,92dvh)] sm:max-w-lg sm:rounded-3xl sm:border sm:border-line"
+            className="relative h-[100dvh] w-full overflow-hidden bg-surface sm:h-[min(820px,92dvh)] sm:max-w-lg sm:rounded-3xl sm:border sm:border-line"
             initial={calm ? false : { y: 40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
             transition={{ type: "spring", stiffness: 260, damping: 30 }}
           >
+            <StadiumBackdrop fade={false} className="absolute inset-0 opacity-90" />
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface/75 via-surface/30 to-surface/70" />
+            <div className="relative flex h-full flex-col">
             {/* en-tête */}
-            <div className="flex items-center gap-2 border-b border-line px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
+            <div className="flex items-center gap-2 border-b border-line bg-surface/70 px-4 pb-3 backdrop-blur-md pt-[max(12px,env(safe-area-inset-top))]">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{title}</p>
                 <p className="text-xs text-ink-3">
@@ -250,6 +254,7 @@ export function TableWindow({
                 </button>
               </div>
             )}
+            </div>
           </motion.div>
         </motion.div>
       )}
@@ -282,7 +287,7 @@ function MatchTalk({ m, beat, face, index, count, nowMs }: { m: TableMatch; beat
                 <span className={cn("rounded-full transition-shadow", speaking === v.id && "shadow-[0_0_0_3px_var(--ring)]")} style={{ ["--ring" as string]: `${c.accent}55` }}>
                   <ConsultantFace c={c} size={40} speaking={speaking === v.id} />
                 </span>
-                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-line bg-surface-2/60 px-3 py-2">
+                <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-line bg-surface-2/85 px-3 py-2 backdrop-blur-sm">
                   <p className="text-xs font-semibold" style={{ color: c.accent }}>
                     {c.name} <span className="font-normal text-ink-3">· {ROLE[v.id]}</span>
                   </p>

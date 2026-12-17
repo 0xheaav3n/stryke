@@ -18,6 +18,7 @@ import { MatchAnalysisForm } from "@/features/ai-room/match-analysis-form";
 import { ANALYST_MODE } from "@/server/agents/analyst";
 import { readReport, type TableMatch } from "@/server/agents/analyst-report";
 import { TableWindow } from "@/features/ai-room/table-window";
+import { StadiumBackdrop } from "@/features/ai-room/stadium-backdrop";
 import { DayBillet, OpenTableButton, SlipBoard } from "@/features/ai-room/lab-billet";
 import { poolOf } from "@/features/ai-room/pool";
 import { AddPick } from "@/features/ai-room/add-pick";
@@ -50,11 +51,8 @@ const DEBATE_STATUS: Record<string, { label: string; tone: string }> = {
 export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ match?: string }> }) {
   return (
     <div className="relative">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -inset-x-4 -top-5 h-80 sm:-inset-x-6 lg:-inset-x-10 lg:-top-10"
-        style={{ background: "radial-gradient(60% 100% at 50% 0%, rgba(197,243,104,0.08), transparent 70%)" }}
-      />
+      <StadiumBackdrop className="absolute -inset-x-4 -top-5 h-[400px] opacity-80 sm:-inset-x-6 lg:-inset-x-10 lg:-top-10" />
+      <div aria-hidden className="pointer-events-none absolute -inset-x-4 -top-5 h-48 bg-gradient-to-b from-bg/80 to-transparent sm:-inset-x-6 lg:-inset-x-10 lg:-top-10" />
       <div className="relative mx-auto max-w-2xl">
         <div className="mb-5">
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
@@ -117,12 +115,13 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
     : running ? "Une analyse est en cours : patientez jusqu'à son billet." : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
   const dailyAny = dailyId ? debates.find((d) => d.id === dailyId) : undefined;
-  const daily = dailyAny?.status === "CLOSED" ? dailyAny : undefined;
+  // seul un billet de la table (v3) compte : une analyse de l'ancienne version part dans l'historique
+  const daily = dailyAny?.status === "CLOSED" && reportOf(dailyAny)?.v === 3 ? dailyAny : undefined;
   const dailyFailed = dailyAny && (dailyAny.status === "ERROR" || dailyAny.status === "CANCELLED") ? dailyAny : undefined;
   const dailyReport = daily ? reportOf(daily) : null;
   const dayStart = parisDayBounds(now, 0).start;
   // analyses d'un match demandées aujourd'hui
-  const matchAnalyses = debates.filter((d) => d.mode === ANALYST_MODE && d.status === "CLOSED" && d.matchLinks.length === 1 && d.id !== dailyId && d.versions.length === 0 && d.createdAt >= dayStart && d.state?.includes('"match"'));
+  const matchAnalyses = debates.filter((d) => d.mode === ANALYST_MODE && d.status === "CLOSED" && d.matchLinks.length === 1 && d.id !== dailyId && d.versions.length === 0 && d.createdAt >= dayStart && d.state?.includes('"match"') && reportOf(d)?.v === 3);
   // pronostics du jour (billet + analyses d'un match), pour les conseils sur mes paris
   const tableMatches = [dailyReport, ...matchAnalyses.map(reportOf)].flatMap((r) => (r?.v === 3 ? r.matches : []));
   const pool = poolOf(tableMatches);

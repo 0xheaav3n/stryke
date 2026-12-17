@@ -312,3 +312,39 @@ html:not(.opening-done) .login-rise {
 }
 .ticket-cut::before { left: -9px; box-shadow: inset -1px 0 0 color-mix(in oklab, var(--color-pos) 35%, transparent); }
 .ticket-cut::after { right: -9px; box-shadow: inset 1px 0 0 color-mix(in oklab, var(--color-pos) 35%, transparent); }
+
+/* Décor du stade (Lab) */
+.stadium-fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+}
+.stadium-beams {
+  animation: stadium-beams 7s ease-in-out infinite;
+  transform-origin: 50% 0;
+}
+.stadium-beams-late {
+  animation-delay: -3.5s;
+}
+.stadium-lamp {
+  animation: stadium-lamp 5s ease-in-out infinite;
+}
+.stadium-flash {
+  opacity: 0;
+  animation: stadium-flash 6.5s linear infinite;
+}
+@keyframes stadium-beams {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+@keyframes stadium-lamp {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+@keyframes stadium-flash {
+  0%, 96%, 100% { opacity: 0; }
+  97% { opacity: 0.95; }
+  98.5% { opacity: 0.2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stadium-beams, .stadium-lamp, .stadium-flash { animation: none; }
+}

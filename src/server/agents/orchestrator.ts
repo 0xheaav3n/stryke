@@ -566,9 +566,10 @@ export async function ensureDailyAnalysis(): Promise<{ started: string | null; r
   if (cur?.day === day) {
     const recent = now.getTime() - new Date(cur.triedAt).getTime() < (cur.debateId ? 20 * 60_000 : 3600_000);
     // analyse du jour réussie ou en cours : rien à faire ; échouée (quota, erreur) : nouvel essai après 20 min
-    const prev = cur.debateId ? await db.debate.findUnique({ where: { id: cur.debateId }, select: { status: true, mode: true } }) : null;
-    // une ancienne discussion à plusieurs agents ne compte pas : l'analyste refait la journée
-    const legacy = prev && prev.mode !== ANALYST_MODE;
+    const prev = cur.debateId ? await db.debate.findUnique({ where: { id: cur.debateId }, select: { status: true, mode: true, state: true } }) : null;
+    // une analyse d'une ancienne version (discussion à plusieurs agents, verdict JOUER/PASSER) ne compte pas :
+    // la table refait la journée
+    const legacy = prev && (prev.mode !== ANALYST_MODE || !isTableState(prev.state));
     if (!legacy && (recent || (prev && prev.status !== "ERROR" && prev.status !== "CANCELLED"))) return { started: null, reason: null };
   }
   if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { started: null, reason: "Une analyse est déjà en cours." };
@@ -590,6 +591,15 @@ export async function ensureDailyAnalysis(): Promise<{ started: string | null; r
   if (!res.ok) return { started: null, reason: res.error };
   await db.appState.update({ where: { key: DAILY_KEY }, data: { value: JSON.stringify({ day, debateId: res.id, triedAt: now.toISOString() }) } });
   return { started: res.id, reason: null };
+}
+
+/** État d'une analyse de la table (v3), la seule version actuelle. */
+function isTableState(state: string | null) {
+  try {
+    return (JSON.parse(state ?? "{}") as { v?: number }).v === 3;
+  } catch {
+    return false;
+  }
 }
 
 /** Identifiant du pronostic du jour (heure de Paris), s'il a été lancé. */
