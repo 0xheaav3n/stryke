@@ -93,64 +93,72 @@ export function DayReviewCard({ review }: { review: DayReview }) {
           <Tile title="Jouées" t={played} note="Aucune jouée" />
           <Tile title="Non jouées" t={notPlayed} note="Toutes jouées" />
         </div>
-        <p className="mt-2 text-[10px] leading-relaxed text-ink-3">
-          Gain fictif avec 1 € misé sur chaque proposition, à la cote du billet (hors propositions sans cote relevée).
-          {review.unverifiable > 0 ? ` ${review.unverifiable} proposition${review.unverifiable > 1 ? "s" : ""} non vérifiable${review.unverifiable > 1 ? "s" : ""} avec le score seul : non comptée${review.unverifiable > 1 ? "s" : ""}.` : ""}
-        </p>
+        <details className="group/detail mt-3 border-t border-line">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-sm font-semibold">
+            <span className="flex-1">
+              Voir le détail <span className="font-normal text-ink-3">({review.matches.length} match{review.matches.length > 1 ? "s" : ""})</span>
+            </span>
+            <ChevronDown className="size-4 text-ink-3 transition-transform group-open/detail:rotate-180" aria-hidden />
+          </summary>
+          <p className="mt-2 text-[10px] leading-relaxed text-ink-3">
+            Gain fictif avec 1 € misé sur chaque proposition, à la cote du billet (hors propositions sans cote relevée).
+            {review.unverifiable > 0 ? ` ${review.unverifiable} proposition${review.unverifiable > 1 ? "s" : ""} non vérifiable${review.unverifiable > 1 ? "s" : ""} avec le score seul : non comptée${review.unverifiable > 1 ? "s" : ""}.` : ""}
+          </p>
 
-        {missed.length > 0 && (
-          <details className="group mt-4 rounded-2xl border border-warn/30 bg-warn/[0.06] px-3 py-2.5">
-            <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-warn">
-              <span>
-                {missed.length} gagnante{missed.length > 1 ? "s" : ""} non jouée{missed.length > 1 ? "s" : ""}
-              </span>
-              <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />
-            </summary>
-            <ul className="mt-1.5 space-y-0.5 text-xs text-ink-2">
-              {missed.map((m) => (
-                <li key={`${m.match}|${m.label}`} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate">
-                    {m.label} <span className="text-ink-3">· {m.match}</span>
-                  </span>
-                  <span className="data shrink-0">{n2(m.odds)}</span>
+          {missed.length > 0 && (
+            <details className="group mt-4 rounded-2xl border border-warn/30 bg-warn/[0.06] px-3 py-2.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-warn">
+                <span>
+                  {missed.length} gagnante{missed.length > 1 ? "s" : ""} non jouée{missed.length > 1 ? "s" : ""}
+                </span>
+                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <ul className="mt-1.5 space-y-0.5 text-xs text-ink-2">
+                {missed.map((m) => (
+                  <li key={`${m.match}|${m.label}`} className="flex justify-between gap-3">
+                    <span className="min-w-0 truncate">
+                      {m.label} <span className="text-ink-3">· {m.match}</span>
+                    </span>
+                    <span className="data shrink-0">{n2(m.odds)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          <ul className="mt-4 divide-y divide-line border-t border-line">
+            {review.matches.map((m) => {
+              const [head, ...others] = m.picks;
+              if (!head) return null;
+              return (
+                <li key={m.id} className="py-2.5">
+                  <PickLine p={head} match={m.label} score={m.score ?? (m.state === "CANCELLED" ? "reporté" : m.state === "NO_RESULT" ? "—" : "en cours")} />
+                  {others.length > 0 && (
+                    <details className="group/opt mt-1 pl-[34px]">
+                      <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 text-[11px] text-ink-3">
+                        +{others.length} autre{others.length > 1 ? "s" : ""} option{others.length > 1 ? "s" : ""}
+                        <span className="text-ink-3">
+                          {" "}· {others.filter((p) => p.outcome === "WON").length} gagnée{others.filter((p) => p.outcome === "WON").length > 1 ? "s" : ""}
+                        </span>
+                        <ChevronDown className="size-3 transition-transform group-open/opt:rotate-180" aria-hidden />
+                      </summary>
+                      <ul className="mt-1 space-y-1.5">
+                        {others.map((p) => (
+                          <li key={`${p.market}|${p.selection}`}>
+                            <PickLine p={p} />
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </li>
-              ))}
-            </ul>
-          </details>
-        )}
-
-        <ul className="mt-4 divide-y divide-line border-t border-line">
-          {review.matches.map((m) => {
-            const [head, ...others] = m.picks;
-            if (!head) return null;
-            return (
-              <li key={m.id} className="py-2.5">
-                <PickLine p={head} match={m.label} score={m.score ?? (m.state === "CANCELLED" ? "reporté" : m.state === "NO_RESULT" ? "—" : "en cours")} />
-                {others.length > 0 && (
-                  <details className="group/opt mt-1 pl-[34px]">
-                    <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 text-[11px] text-ink-3">
-                      +{others.length} autre{others.length > 1 ? "s" : ""} option{others.length > 1 ? "s" : ""}
-                      <span className="text-ink-3">
-                        {" "}· {others.filter((p) => p.outcome === "WON").length} gagnée{others.filter((p) => p.outcome === "WON").length > 1 ? "s" : ""}
-                      </span>
-                      <ChevronDown className="size-3 transition-transform group-open/opt:rotate-180" aria-hidden />
-                    </summary>
-                    <ul className="mt-1 space-y-1.5">
-                      {others.map((p) => (
-                        <li key={`${p.market}|${p.selection}`}>
-                          <PickLine p={p} />
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {review.matches.some((m) => m.picks.some((p) => p.unpriced)) && (
-          <p className="mt-2 text-[10px] text-ink-3">* aucune cote relevée : cote juste estimée, hors gain fictif.</p>
-        )}
+              );
+            })}
+          </ul>
+          {review.matches.some((m) => m.picks.some((p) => p.unpriced)) && (
+            <p className="mt-2 text-[10px] text-ink-3">* aucune cote relevée : cote juste estimée, hors gain fictif.</p>
+          )}
+        </details>
       </div>
     </section>
   );
