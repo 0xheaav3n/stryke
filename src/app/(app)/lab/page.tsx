@@ -50,7 +50,7 @@ const DEBATE_STATUS: Record<string, { label: string; tone: string }> = {
   ERROR: { label: "erreur", tone: "#e0a72e" },
 };
 
-export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ match?: string; table?: string }> }) {
+export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ match?: string; table?: string; vue?: string }> }) {
   return (
     <div className="relative">
       <StadiumBackdrop className="absolute -inset-x-4 -top-5 h-[400px] opacity-80 sm:-inset-x-6 lg:-inset-x-10 lg:-top-10" />
@@ -106,7 +106,7 @@ function tableProgress(d: Debate): TableMatch[] | null {
   }
 }
 
-async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string; table?: string }> }) {
+async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string; table?: string; vue?: string }> }) {
   await connection();
   const now = new Date();
   const [{ agents, debates, engine, record }, { debateId: dailyId, held }, analyzable, params, capital, review] = await Promise.all([getAiRoom(), dailyInfo(now), getAnalyzableMatches(), searchParams, currentCapital(), getDayReview(now).catch(() => null)]);
@@ -160,6 +160,62 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
     seen.add(key(d));
     history.push(d);
   }
+
+  if (params.vue === "historique")
+    return (
+      <div className="space-y-4">
+        <Link href="/lab" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent">
+          <ChevronDown className="size-4 rotate-90" aria-hidden /> Retour au Lab
+        </Link>
+        <h2 className="text-lg font-semibold">Historique et stats</h2>
+        <div className="rounded-2xl border border-line bg-surface">
+          <div className="space-y-6 p-4">
+          <LabRecord record={record} agents={chatAgents} />
+          <Suspense fallback={null}>
+            <ScanSection recordOnly />
+          </Suspense>
+          {history.length > 0 && (
+            <section>
+              <h3 className="mb-2 text-sm font-semibold">Analyses précédentes</h3>
+              <ul className="space-y-2">
+                {history.map((d) => {
+                  const v = verdictOf(d);
+                  return (
+                    <li key={d.id}>
+                      <details className="group/h rounded-2xl border border-line">
+                        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-2">
+                          <span className="size-2 shrink-0 rounded-full" style={{ background: v.tone }} aria-hidden />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">
+                              {matchNames(d).slice(0, 2).join(", ")}
+                              {matchNames(d).length > 2 ? ` +${matchNames(d).length - 2}` : ""}
+                            </span>
+                            <span className="block text-xs text-ink-3">
+                              {matchDays(d)} · {v.label}
+                            </span>
+                          </span>
+                          <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open/h:rotate-180" aria-hidden />
+                        </summary>
+                        <div className="border-t border-line p-3 sm:p-4">
+                          <DebateBody d={d} agents={chatAgents} now={now} />
+                        </div>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+          <section>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
+              <Sparkles className="size-4 text-accent" aria-hidden /> Relancer le billet
+            </h3>
+            <DailyLauncher disabledReason={launchBlocked} />
+          </section>
+        </div>
+        </div>
+      </div>
+    );
 
   return (
     <div className="space-y-8">
@@ -277,57 +333,11 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
         </div>
       </details>
 
-      <details className="group rounded-2xl border border-line bg-surface">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
-          <History className="size-4 text-ink-2" aria-hidden />
-          <span className="text-base font-semibold">Historique et bilan</span>
-          <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
-        </summary>
-        <div className="space-y-6 border-t border-line p-4">
-          <LabRecord record={record} agents={chatAgents} />
-          <Suspense fallback={null}>
-            <ScanSection recordOnly />
-          </Suspense>
-          {history.length > 0 && (
-            <section>
-              <h3 className="mb-2 text-sm font-semibold">Analyses précédentes</h3>
-              <ul className="space-y-2">
-                {history.map((d) => {
-                  const v = verdictOf(d);
-                  return (
-                    <li key={d.id}>
-                      <details className="group/h rounded-2xl border border-line">
-                        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 py-2">
-                          <span className="size-2 shrink-0 rounded-full" style={{ background: v.tone }} aria-hidden />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium">
-                              {matchNames(d).slice(0, 2).join(", ")}
-                              {matchNames(d).length > 2 ? ` +${matchNames(d).length - 2}` : ""}
-                            </span>
-                            <span className="block text-xs text-ink-3">
-                              {matchDays(d)} · {v.label}
-                            </span>
-                          </span>
-                          <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open/h:rotate-180" aria-hidden />
-                        </summary>
-                        <div className="border-t border-line p-3 sm:p-4">
-                          <DebateBody d={d} agents={chatAgents} now={now} />
-                        </div>
-                      </details>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-          <section>
-            <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-              <Sparkles className="size-4 text-accent" aria-hidden /> Relancer le billet
-            </h3>
-            <DailyLauncher disabledReason={launchBlocked} />
-          </section>
-        </div>
-      </details>
+      <Link href="/lab?vue=historique" className="flex min-h-14 items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-sm font-semibold">
+        <History className="size-4 text-ink-2" aria-hidden />
+        <span className="flex-1">Historique et stats du Lab</span>
+        <ChevronDown className="size-4 -rotate-90 text-ink-3" aria-hidden />
+      </Link>
     </div>
   );
 }

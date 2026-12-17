@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Minus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { DayReview, PickOutcome, ReviewTally } from "@/server/agents/day-review";
+import type { DayReview, PickOutcome, ReviewPick, ReviewTally } from "@/server/agents/day-review";
 
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
 const money = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${n2(Math.abs(x))} €`;
@@ -30,6 +30,35 @@ function Tile({ title, t, note }: { title: string; t: ReviewTally; note?: string
           <p className={cn("data text-xs", tone(t.profit))}>{t.profit === null ? "—" : money(t.profit)}</p>
         </>
       )}
+    </div>
+  );
+}
+
+/** Une proposition : résultat, libellé (et match), cote, jouée ou non. */
+function PickLine({ p, match, score }: { p: ReviewPick; match?: string; score?: string }) {
+  const o = OUTCOME[p.outcome];
+  const Icon = o.icon;
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", o.cls)} title={o.text}>
+        <Icon className="size-3.5" aria-hidden />
+        <span className="sr-only">{o.text}</span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block truncate text-[13px]", match ? "font-medium" : "text-ink-2")}>{p.label}</span>
+        {match && (
+          <span className="block truncate text-[11px] text-ink-3">
+            {match} · <span className="data">{score}</span>
+          </span>
+        )}
+      </span>
+      <span className="data shrink-0 text-xs text-ink-2">
+        {n2(p.odds)}
+        {p.unpriced ? "*" : ""}
+      </span>
+      <span className={cn("w-[74px] shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-medium", p.played ? "bg-accent/15 text-accent" : "bg-ink-3/10 text-ink-3")}>
+        {p.played ? "Jouée" : "Non jouée"}
+      </span>
     </div>
   );
 }
@@ -91,44 +120,33 @@ export function DayReviewCard({ review }: { review: DayReview }) {
         )}
 
         <ul className="mt-4 divide-y divide-line border-t border-line">
-          {review.matches.map((m) => (
-            <li key={m.id} className="py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 truncate text-sm font-semibold">{m.label}</span>
-                <span className="data shrink-0 text-sm font-semibold">
-                  {m.score ?? (m.state === "CANCELLED" ? "reporté" : m.state === "NO_RESULT" ? "score indisponible" : "en cours")}
-                </span>
-              </div>
-              <p className="text-[11px] text-ink-3">{m.competition}</p>
-              <ul className="mt-2 space-y-1.5">
-                {m.picks.map((p) => {
-                  const o = OUTCOME[p.outcome];
-                  const Icon = o.icon;
-                  return (
-                    <li key={`${p.market}|${p.selection}`} className="flex items-center gap-2.5">
-                      <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", o.cls)} title={o.text}>
-                        <Icon className="size-3.5" aria-hidden />
-                        <span className="sr-only">{o.text}</span>
+          {review.matches.map((m) => {
+            const [head, ...others] = m.picks;
+            if (!head) return null;
+            return (
+              <li key={m.id} className="py-2.5">
+                <PickLine p={head} match={m.label} score={m.score ?? (m.state === "CANCELLED" ? "reporté" : m.state === "NO_RESULT" ? "—" : "en cours")} />
+                {others.length > 0 && (
+                  <details className="group/opt mt-1 pl-[34px]">
+                    <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 text-[11px] text-ink-3">
+                      +{others.length} autre{others.length > 1 ? "s" : ""} option{others.length > 1 ? "s" : ""}
+                      <span className="text-ink-3">
+                        {" "}· {others.filter((p) => p.outcome === "WON").length} gagnée{others.filter((p) => p.outcome === "WON").length > 1 ? "s" : ""}
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-[13px]", p.extra ? "text-ink-2" : "font-medium")}>{p.label}</span>
-                        {p.extra && <span className="block text-[10px] text-ink-3">autre option de la table</span>}
-                      </span>
-                      <span className="data shrink-0 text-xs text-ink-2">{n2(p.odds)}{p.unpriced ? "*" : ""}</span>
-                      <span
-                        className={cn(
-                          "w-[74px] shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-medium",
-                          p.played ? "bg-accent/15 text-accent" : "bg-ink-3/10 text-ink-3",
-                        )}
-                      >
-                        {p.played ? "Jouée" : "Non jouée"}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
+                      <ChevronDown className="size-3 transition-transform group-open/opt:rotate-180" aria-hidden />
+                    </summary>
+                    <ul className="mt-1 space-y-1.5">
+                      {others.map((p) => (
+                        <li key={`${p.market}|${p.selection}`}>
+                          <PickLine p={p} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {review.matches.some((m) => m.picks.some((p) => p.unpriced)) && (
           <p className="mt-2 text-[10px] text-ink-3">* aucune cote relevée : cote juste estimée, hors gain fictif.</p>

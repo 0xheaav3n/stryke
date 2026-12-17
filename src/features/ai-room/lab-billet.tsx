@@ -10,85 +10,99 @@ import { cn } from "@/lib/cn";
 import type { TableMatch } from "@/server/agents/analyst-report";
 import { AddPick } from "./add-pick";
 import type { PoolPick } from "./pool";
+import { splitBillet } from "./billet-select";
 import { openTable, CONF_STYLE, PRICE_LABEL, legOf, oddsText } from "./table-window";
 
 const HM = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
-const RANK = { forte: 0, moyenne: 1, faible: 2 } as const;
 
-/** Le billet d'analyse : un pronostic par match, du plus sûr au moins sûr ; Clément choisit ce qu'il joue. */
+/** Une ligne du billet : le pronostic principal ; en la touchant, la conclusion d'Oracle, les autres options et l'analyse. */
+function BilletRow({ debateId, m, t }: { debateId: string; m: TableMatch; t: number }) {
+  const started = new Date(m.kickoff).getTime() <= t;
+  const oracle = m.voices.find((v) => v.id === "CHAIRMAN")?.text;
+  return (
+    <li>
+      <details className="smooth group">
+        <summary className={cn("flex min-h-[68px] cursor-pointer list-none items-center gap-3 py-2 pl-4 pr-2", started && "opacity-55")}>
+          <span className="data w-11 shrink-0 text-xs text-ink-3" title={started ? "match commencé" : undefined}>{HM.format(new Date(m.kickoff))}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] text-ink-3">{m.label}</span>
+            <span className="block truncate text-[15px] font-semibold">{m.pick ? m.pick.label : "Pas de pronostic"}</span>
+            <span className="mt-0.5 flex items-center gap-1.5 text-xs">
+              {m.pick && <span className={cn("rounded-full border px-1.5 py-px font-medium", CONF_STYLE[m.confiance].cls)}>{m.confiance}</span>}
+              {m.price ? <span className="truncate text-ink-3">{PRICE_LABEL[m.price]}</span> : m.pick?.unpriced && <span className="truncate text-ink-3">cote à vérifier</span>}
+            </span>
+          </span>
+          {m.pick && <span className="data shrink-0 text-lg font-semibold">{oddsText(m.pick)}</span>}
+          {m.pick && (
+            <span onClick={(e) => e.stopPropagation()}>
+              <AddPick disabled={started} leg={legOf(m, m.pick)} />
+            </span>
+          )}
+        </summary>
+        <div className="space-y-3 px-4 pb-4 pl-[72px]">
+          {oracle && <p className="text-sm leading-snug text-ink-2">{oracle}</p>}
+          {!!m.extras?.length && (
+            <ul className="space-y-2">
+              {m.extras.map((x) => (
+                <li key={x.pick.ref} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium leading-snug">{x.pick.label}</span>
+                    <span className="block text-xs text-ink-3">autre option · {x.pick.unpriced ? "cote à vérifier" : x.price ? PRICE_LABEL[x.price] : x.pick.bookmaker}</span>
+                  </span>
+                  <span className="data shrink-0 text-sm font-semibold">{oddsText(x.pick)}</span>
+                  <AddPick disabled={started} leg={legOf(m, x.pick)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" onClick={() => openTable(debateId, m.matchId)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-medium">
+            <MessagesSquare className="size-4" aria-hidden /> Voir l&apos;analyse
+          </button>
+        </div>
+      </details>
+    </li>
+  );
+}
+
+/**
+ * Le billet d'analyse : les meilleurs pronostics du jour en avant (confiance forte, 3 à 5), tous les autres matchs
+ * repliés en dessous. Rien n'est joué sans le choix de l'utilisateur.
+ */
 export function DayBillet({ debateId, matches, now }: { debateId: string; matches: TableMatch[]; now: string }) {
   const t = new Date(now).getTime();
-  const sorted = matches
-    .slice()
-    .sort((a, b) => Number(!a.pick) - Number(!b.pick) || RANK[a.confiance] - RANK[b.confiance] || a.kickoff.localeCompare(b.kickoff));
-  const withPick = sorted.filter((m) => m.pick);
   if (!matches.length) return null;
+  const { best, rest } = splitBillet(matches);
   return (
-    <div className="overflow-hidden rounded-3xl border border-line bg-surface">
-      <ul className="divide-y divide-line">
-        {sorted.map((m) => {
-          const started = new Date(m.kickoff).getTime() <= t;
-          const oracle = m.voices.find((v) => v.id === "CHAIRMAN")?.text;
-          return (
-            <li key={m.ref}>
-              <details className="smooth group">
-                <summary className={cn("flex min-h-[68px] cursor-pointer list-none items-center gap-3 py-2 pl-4 pr-2", started && "opacity-55")}>
-                  <span className="data w-11 shrink-0 text-xs text-ink-3">{started ? "commencé" : HM.format(new Date(m.kickoff))}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] text-ink-3">{m.label}</span>
-                    <span className="block truncate text-[15px] font-semibold">{m.pick ? m.pick.label : "Pas de pronostic"}</span>
-                    <span className="mt-0.5 flex items-center gap-1.5 text-xs">
-                      {m.pick && <span className={cn("rounded-full border px-1.5 py-px font-medium", CONF_STYLE[m.confiance].cls)}>{m.confiance}</span>}
-                      {m.price ? <span className="truncate text-ink-3">{PRICE_LABEL[m.price]}</span> : m.pick?.unpriced && <span className="truncate text-ink-3">cote à vérifier</span>}
-                      {!!m.extras?.length && <span className="shrink-0 text-ink-3">+{m.extras.length} option{m.extras.length > 1 ? "s" : ""}</span>}
-                    </span>
-                  </span>
-                  {m.pick && <span className="data shrink-0 text-lg font-semibold">{oddsText(m.pick)}</span>}
-                  {m.pick && (
-                    <span onClick={(e) => e.stopPropagation()}>
-                      <AddPick disabled={started} leg={legOf(m, m.pick)} />
-                    </span>
-                  )}
-                </summary>
-                <div className="space-y-3 px-4 pb-4 pl-[72px]">
-                  {!!m.extras?.length && (
-                    <ul className="space-y-2">
-                      {m.extras.map((x) => (
-                        <li key={x.pick.ref} className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-medium leading-snug">{x.pick.label}</span>
-                            <span className="block text-xs text-ink-3">autre option · {x.pick.unpriced ? "cote à vérifier" : x.price ? PRICE_LABEL[x.price] : x.pick.bookmaker}</span>
-                          </span>
-                          <span className="data shrink-0 text-sm font-semibold">{oddsText(x.pick)}</span>
-                          <AddPick disabled={started} leg={legOf(m, x.pick)} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {oracle && (
-                    <p className="text-sm leading-snug text-ink-2">
-                      <span className="font-semibold text-[#e6c877]">Oracle · </span>
-                      {oracle}
-                    </p>
-                  )}
-                  <button type="button" onClick={() => openTable(debateId, m.matchId)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-medium">
-                    <MessagesSquare className="size-4" aria-hidden /> Revoir la discussion
-                  </button>
-                </div>
-              </details>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-ink-3">
-        <span>
-          {withPick.length} pronostic{withPick.length > 1 ? "s" : ""} · la décision et la mise sont les tiennes
-        </span>
-        <button type="button" onClick={() => openTable(debateId)} className="min-h-11 shrink-0 font-semibold text-accent">
-          Revoir la table
-        </button>
+    <div className="space-y-3">
+      <div className="overflow-hidden rounded-3xl border border-line bg-surface">
+        {best.length ? (
+          <ul className="divide-y divide-line">
+            {best.map((m) => (
+              <BilletRow key={m.ref} debateId={debateId} m={m} t={t} />
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-5 text-center text-sm leading-relaxed text-ink-2">
+            Aucun pronostic assez sûr aujourd&apos;hui. Tous les matchs restent consultables ci-dessous.
+          </p>
+        )}
       </div>
+      {rest.length > 0 && (
+        <details className="group overflow-hidden rounded-3xl border border-line bg-surface">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
+            <span className="flex-1 text-sm font-semibold">
+              {best.length ? "Les autres matchs" : "Tous les matchs"} <span className="font-normal text-ink-3">({rest.length})</span>
+            </span>
+            <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {rest.map((m) => (
+              <BilletRow key={m.ref} debateId={debateId} m={m} t={t} />
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
