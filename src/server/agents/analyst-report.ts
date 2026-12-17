@@ -109,12 +109,51 @@ export interface AnalystReportV2 {
   notes: string[];
 }
 
+/**
+ * Rapport v3 : la table des consultants. Un pronostic par match choisi au bon sens (le prix informe, il ne décide
+ * pas), cinq voix en phrases simples, une confiance. La décision revient à l'utilisateur.
+ */
+export const VOICE_IDS = ["SCOUT", "DATA_SCIENTIST", "CONTRARIAN", "QUANT", "CHAIRMAN"] as const;
+export type VoiceId = (typeof VOICE_IDS)[number];
+export type PriceTag = "bonne" | "juste" | "basse";
+export interface TableVoice {
+  id: VoiceId;
+  text: string;
+}
+export interface TableMatch {
+  ref: string;
+  matchId: string;
+  label: string;
+  competition: string;
+  kickoff: string;
+  home: ScanPost["home"];
+  away: ScanPost["away"];
+  /** pronostic (null : aucune cote exploitable) */
+  pick: ReportBet | null;
+  confiance: (typeof CONFIDENCE)[number];
+  price: PriceTag | null;
+  /** dans l'ordre de parole : Scout, Atlas, Ghost, Vector, Oracle */
+  voices: TableVoice[];
+  /** pronostic choisi par l'application faute de réponse des consultants */
+  fallback: boolean;
+  data: DataSection[];
+}
+export interface AnalystReportV3 {
+  v: 3;
+  kind: "daily" | "match";
+  createdAt: string;
+  resume: string;
+  idea: { label: string; bet: ReportBet | null; avis: string } | null;
+  matches: TableMatch[];
+  notes: string[];
+}
+
 /** Rapport d'une analyse (message de l'analyste), ou null pour une ancienne discussion. */
-export function readReport(content: string): AnalystReport | AnalystReportV2 | null {
+export function readReport(content: string): AnalystReport | AnalystReportV2 | AnalystReportV3 | null {
   if (!content.startsWith(ANALYST_PREFIX)) return null;
   try {
-    const r = JSON.parse(content.slice(ANALYST_PREFIX.length)) as AnalystReport | AnalystReportV2;
-    return (r?.v === 1 || r?.v === 2) && Array.isArray(r.matches) ? r : null;
+    const r = JSON.parse(content.slice(ANALYST_PREFIX.length)) as AnalystReport | AnalystReportV2 | AnalystReportV3;
+    return (r?.v === 1 || r?.v === 2 || r?.v === 3) && Array.isArray(r.matches) ? r : null;
   } catch {
     return null;
   }

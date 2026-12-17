@@ -16,9 +16,11 @@ import { AnalystView } from "@/features/ai-room/analyst-view";
 import { AnalystChat } from "@/features/ai-room/analyst-chat";
 import { MatchAnalysisForm } from "@/features/ai-room/match-analysis-form";
 import { ANALYST_MODE } from "@/server/agents/analyst";
-import { readReport, type ReportMatchV2 } from "@/server/agents/analyst-report";
-import { getDayScan } from "@/server/services/day-scan";
-import { DayScan, DayTicket, DayVerdict } from "@/features/ai-room/lab-surface";
+import { readReport, type TableMatch } from "@/server/agents/analyst-report";
+import { TableWindow } from "@/features/ai-room/table-window";
+import { DayBillet, OpenTableButton, SlipBoard } from "@/features/ai-room/lab-billet";
+import { poolOf } from "@/features/ai-room/pool";
+import { AddPick } from "@/features/ai-room/add-pick";
 import { TableThinking } from "@/features/ai-room/lab-motion";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
@@ -26,7 +28,7 @@ import { LabRecord } from "@/features/ai-room/lab-record-card";
 import { DebateChat } from "@/features/ai-room/debate-chat";
 import { ScanSection } from "@/features/ai-room/scan-section";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
-import { dailyDebateId, parisDayBounds } from "@/server/agents/orchestrator";
+import { currentCapital, dailyDebateId, parisDayBounds } from "@/server/agents/orchestrator";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatDay } from "@/lib/format";
 
@@ -56,7 +58,7 @@ export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ m
       <div className="relative mx-auto max-w-2xl">
         <div className="mb-5">
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
-          <p className="mt-1 text-sm text-ink-2">Il prépare la décision, il ne parie pas pour vous. Une journée sans pari est un bon résultat.</p>
+          <p className="mt-1 text-sm text-ink-2">Les consultants étudient chaque match et proposent un pronostic. Tu choisis ce que tu joues.</p>
         </div>
         <Suspense
           fallback={
@@ -94,24 +96,37 @@ function verdictOf(d: Debate) {
   return { label: d.verdict ? VERDICT[d.verdict]?.label ?? d.verdict : "—", tone: d.verdict ? VERDICT[d.verdict]?.tone ?? "#a4a7ae" : "#a4a7ae" };
 }
 
+/** État d'une analyse de la table (v3) en cours : les matchs déjà passés devant les consultants. */
+function tableProgress(d: Debate): TableMatch[] | null {
+  try {
+    const st = JSON.parse(d.state ?? "{}") as { v?: number; done?: Record<string, TableMatch> };
+    return st.v === 3 ? Object.values(st.done ?? {}) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string }> }) {
   await connection();
-  const [{ agents, debates, engine, record }, dailyId, analyzable, params] = await Promise.all([getAiRoom(), dailyDebateId(), getAnalyzableMatches(), searchParams]);
+  const [{ agents, debates, engine, record }, dailyId, analyzable, params, capital] = await Promise.all([getAiRoom(), dailyDebateId(), getAnalyzableMatches(), searchParams, currentCapital()]);
+  const now = new Date();
   const running = debates.find((d) => d.status === "RUNNING");
+  const runningTable = running ? tableProgress(running) : null;
   const launchBlocked = !engine.ready
     ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
-    : running ? "Une analyse est en cours : elle s'affiche juste au-dessus." : null;
+    : running ? "Une analyse est en cours : patientez jusqu'à son billet." : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
   const dailyAny = dailyId ? debates.find((d) => d.id === dailyId) : undefined;
   const daily = dailyAny?.status === "CLOSED" ? dailyAny : undefined;
   const dailyFailed = dailyAny && (dailyAny.status === "ERROR" || dailyAny.status === "CANCELLED") ? dailyAny : undefined;
   const dailyReport = daily ? reportOf(daily) : null;
-  const dayStart = parisDayBounds(new Date(), 0).start;
-  // analyses d'un match demandées aujourd'hui : la dernière version de chacune
+  const dayStart = parisDayBounds(now, 0).start;
+  // analyses d'un match demandées aujourd'hui
   const matchAnalyses = debates.filter((d) => d.mode === ANALYST_MODE && d.status === "CLOSED" && d.matchLinks.length === 1 && d.id !== dailyId && d.versions.length === 0 && d.createdAt >= dayStart && d.state?.includes('"match"'));
-  // le scan reprend le verdict de l'analyste pour chaque match étudié aujourd'hui (le plus récent d'abord)
-  const studied = [...matchAnalyses.map(reportOf), dailyReport].flatMap((r) => (r?.v === 2 ? r.matches : []));
-  const dayAgo = new Date(new Date().getTime() - 86400_000);
+  // pronostics du jour (billet + analyses d'un match), pour les conseils sur mes paris
+  const tableMatches = [dailyReport, ...matchAnalyses.map(reportOf)].flatMap((r) => (r?.v === 3 ? r.matches : []));
+  const pool = poolOf(tableMatches);
+  const dayAgo = new Date(now.getTime() - 86400_000);
   const key = (d: Debate) => matchNames(d).slice().sort().join("|");
   const seen = new Set<string>(daily ? [key(daily)] : []);
   const history: Debate[] = [];
@@ -135,7 +150,27 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
       )}
       {engine.ready && !running && <AutoDaily />}
 
-      {running ? (
+      {running && runningTable && (
+        <section aria-label="Analyse en cours" className="rounded-3xl border border-line bg-surface px-5 py-6 text-center">
+          <TableWindow
+            debateId={running.id}
+            running
+            initial={runningTable}
+            total={running.matchLinks.length}
+            agents={chatAgents}
+            title={running.id === dailyId ? "La table du jour" : (matchNames(running)[0] ?? "La table")}
+          />
+          <TableThinking agents={chatAgents} />
+          <p className="mt-4 text-lg font-semibold">Les consultants sont à table</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">
+            {runningTable.length} match{runningTable.length > 1 ? "s" : ""} étudié{runningTable.length > 1 ? "s" : ""} sur {running.matchLinks.length}. Le billet s&apos;affiche ici à la fin.
+          </p>
+          <div className="mt-4">
+            <OpenTableButton debateId={running.id} label="Suivre la discussion" />
+          </div>
+        </section>
+      )}
+      {running && !runningTable && (
         <section aria-label="Analyse en cours">
           <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
             <Radio className="size-4 text-neg" aria-hidden /> Analyse en cours · {matchDays(running)}
@@ -158,29 +193,42 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
             />
           )}
         </section>
-      ) : dailyReport?.v === 2 && daily ? (
-        <>
-          <DayVerdict report={dailyReport} agents={chatAgents} replaces={daily.parent ? { at: daily.parent.createdAt, reason: daily.changeNote } : null} />
-          <ImpactAlerts debateId={daily.id} closed={daily.versions.length === 0} impacts={daily.impactsFrom} />
-          <DayTicket suggestions={daily.suggestions} capital={dailyReport.capital} report={dailyReport} />
-        </>
-      ) : daily ? (
-        <DebateBody d={daily} agents={chatAgents} featured />
-      ) : (
-        <div className="rounded-3xl border border-line bg-surface px-5 py-6 text-center">
-          <TableThinking agents={chatAgents} />
-          <p className="mt-4 text-lg font-semibold">{dailyFailed ? "Le billet du jour n'a pas abouti" : "Le billet du jour se prépare"}</p>
-          <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-2">
-            {dailyFailed
-              ? `${dailyFailed.error ?? "Erreur inconnue."} Nouvel essai automatique dans 20 minutes, ou relancez-le en bas de page.`
-              : "Il se lance tout seul dès qu'un match coté est au programme. En attendant, le scan ci-dessous donne déjà un verdict pour chaque match."}
-          </p>
-        </div>
       )}
 
-      <Suspense fallback={<Skeleton className="h-96" />}>
-        <ScanBlock studied={studied} agents={chatAgents} />
-      </Suspense>
+      <section aria-labelledby="billet-titre">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 id="billet-titre" className="text-lg font-semibold">Billet d&apos;analyse du jour</h2>
+            {daily && <p className="text-xs text-ink-3">{matchDays(daily)} · {dailyReport?.v === 3 ? `${dailyReport.matches.length} matchs passés à la table` : "ancienne analyse"}</p>}
+          </div>
+        </div>
+        {daily && dailyReport?.v === 3 ? (
+          <>
+            <TableWindow debateId={daily.id} running={false} initial={dailyReport.matches} total={dailyReport.matches.length} agents={chatAgents} title="La table du jour" />
+            <ImpactAlerts debateId={daily.id} closed={daily.versions.length === 0} impacts={daily.impactsFrom} />
+            <DayBillet debateId={daily.id} matches={dailyReport.matches} now={now.toISOString()} />
+          </>
+        ) : daily ? (
+          <DebateBody d={daily} agents={chatAgents} featured />
+        ) : running?.id === dailyId && dailyId ? (
+          <p className="rounded-2xl border border-line px-4 py-5 text-center text-sm text-ink-3">Il arrive : la table est en train de l&apos;écrire.</p>
+        ) : (
+          <div className="rounded-3xl border border-line bg-surface px-5 py-6 text-center">
+            <TableThinking agents={chatAgents} />
+            <p className="mt-4 text-base font-semibold">{dailyFailed ? "Le billet du jour n'a pas abouti" : "Le billet du jour se prépare"}</p>
+            <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-2">
+              {dailyFailed
+                ? `${dailyFailed.error ?? "Erreur inconnue."} Nouvel essai automatique dans 20 minutes, ou relancez-le en bas de page.`
+                : "Il se lance tout seul : chaque match à venir passe devant les consultants."}
+            </p>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="paris-titre">
+        <h2 id="paris-titre" className="mb-3 text-lg font-semibold">Mes paris</h2>
+        <SlipBoard pool={pool} capital={capital} />
+      </section>
 
       <details id="analyser" open={!!params.match || matchAnalyses.length > 0} className="group scroll-mt-20 rounded-2xl border border-line bg-surface">
         <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
@@ -192,7 +240,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
           <MatchAnalysisForm matches={analyzable} initialMatch={params.match ?? null} disabledReason={launchBlocked} />
           {matchAnalyses.map((d) => (
             <div key={d.id} className="border-t border-line pt-4">
-              <DebateBody d={d} agents={chatAgents} featured />
+              <DebateBody d={d} agents={chatAgents} featured now={now} />
             </div>
           ))}
         </div>
@@ -201,7 +249,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
       <details className="group rounded-2xl border border-line bg-surface">
         <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">
           <History className="size-4 text-ink-2" aria-hidden />
-          <span className="text-base font-semibold">Suivi et historique</span>
+          <span className="text-base font-semibold">Historique et bilan</span>
           <ChevronDown className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
         </summary>
         <div className="space-y-6 border-t border-line p-4">
@@ -232,7 +280,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
                           <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open/h:rotate-180" aria-hidden />
                         </summary>
                         <div className="border-t border-line p-3 sm:p-4">
-                          <DebateBody d={d} agents={chatAgents} />
+                          <DebateBody d={d} agents={chatAgents} now={now} />
                         </div>
                       </details>
                     </li>
@@ -255,14 +303,31 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
 
 const reportOf = (d: Debate) => (d.mode === ANALYST_MODE ? (d.messages.map((m) => readReport(m.content)).find(Boolean) ?? null) : null);
 
-async function ScanBlock({ studied, agents }: { studied: ReportMatchV2[]; agents: Agents }) {
-  const { day, rows } = await getDayScan(studied);
-  return <DayScan day={day} rows={rows} agents={agents} />;
-}
-
 /** Une analyse terminée : rapport de l'analyste, ou ancienne discussion des spécialistes. */
-function DebateBody({ d, agents, featured = false }: { d: Debate; agents: Agents; featured?: boolean }) {
+function DebateBody({ d, agents, featured = false, now = new Date() }: { d: Debate; agents: Agents; featured?: boolean; now?: Date }) {
   const report = d.mode === ANALYST_MODE ? d.messages.map((m) => readReport(m.content)).find(Boolean) : null;
+  if (report?.v === 3)
+    return (
+      <div className="space-y-2">
+        {report.idea && (
+          <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface-2/50 px-3 py-2">
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="text-ink-3">Ton idée · </span>
+              <span className="font-semibold">{report.idea.label}</span>
+              {report.idea.bet && <span className="data"> · {formatOdds(report.idea.bet.odds)}</span>}
+              <span className="block text-xs text-ink-3">
+                {report.matches[0]?.pick && report.idea.bet && report.matches[0].pick.ref === report.idea.bet.ref ? "La table est d'accord avec toi." : report.idea.bet ? "La table propose autre chose, à toi de voir." : "Pas de cote disponible pour cette idée."}
+              </span>
+            </p>
+            {report.idea.bet && report.matches[0] && report.matches[0].pick?.ref !== report.idea.bet.ref && (
+              <AddPick leg={{ matchId: report.matches[0].matchId, matchLabel: report.matches[0].label, competition: report.matches[0].competition, market: report.idea.bet.market, selection: report.idea.bet.selection, odds: report.idea.bet.odds }} />
+            )}
+          </div>
+        )}
+        <TableWindow debateId={d.id} running={false} initial={report.matches} total={report.matches.length} agents={agents} title={matchNames(d).length === 1 ? matchNames(d)[0]! : "La table"} />
+        <DayBillet debateId={d.id} matches={report.matches} now={now.toISOString()} />
+      </div>
+    );
   if (report?.v === 2)
     return (
       <div className="space-y-2">

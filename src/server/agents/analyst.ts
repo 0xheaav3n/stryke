@@ -13,6 +13,7 @@ import { betsOfMatch, buildMatchDossier, reportBet } from "./analyst-dossier";
 import { lastServedModel } from "./engines/groq";
 import { legPick } from "@/features/bankroll/combo";
 import { plainPick } from "./plain";
+import { runTableStep, type TableState, type TableStep } from "./table";
 
 /** Mode des analyses produites par l'analyste (les anciennes discussions gardent GROQ / OLLAMA). */
 export const ANALYST_MODE = "ANALYST";
@@ -68,7 +69,7 @@ export async function createAnalystRun(
       heartbeatAt: null,
       thinkingAgentId: "CHAIRMAN",
       matchId: matchIds.length === 1 ? matchIds[0] : null,
-      state: JSON.stringify({ kind: opts.kind, idea: opts.idea ?? null } satisfies AnalystRunState),
+      state: JSON.stringify({ v: 3, kind: opts.kind, idea: opts.idea ?? null, done: {} } satisfies TableState),
       parentDebateId: opts.parentDebateId ?? null,
       changeNote: opts.changeNote ?? null,
       matchLinks: { create: matchIds.map((matchId, i) => ({ matchId, ref: `M${i + 1}` })) },
@@ -107,7 +108,7 @@ async function logBlocked(debateId: string, items: { label: string; problem: str
  * contrôle de cohérence (une seconde chance avec la liste des problèmes, puis blocage), publication.
  * Rien n'est joué ni ajouté au capital suivi : les paris du billet restent à valider par l'utilisateur.
  */
-export async function runAnalyst(debateId: string): Promise<{ status: "done" | "busy" | "error"; error?: string }> {
+export async function runAnalyst(debateId: string): Promise<TableStep> {
   const now = new Date();
   const claimed = await db.debate.updateMany({
     where: { id: debateId, mode: ANALYST_MODE, status: "RUNNING", OR: [{ heartbeatAt: null }, { heartbeatAt: { lt: new Date(now.getTime() - CLAIM_MS) } }] },
@@ -125,6 +126,8 @@ export async function runAnalyst(debateId: string): Promise<{ status: "done" | "
     } catch {
       /* réglages illisibles : analyse du jour */
     }
+    // table des consultants (toutes les analyses créées depuis la v3) : une étape par appel
+    if ((runState as Partial<TableState>).v === 3) return await runTableStep(debateId, runState as unknown as TableState);
     const links = await db.debateMatch.findMany({
       where: { debateId },
       orderBy: { ref: "asc" },

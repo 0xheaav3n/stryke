@@ -67,7 +67,11 @@ const letter = (r: Res, teamId: string) => {
   return mine > other ? "V" : mine < other ? "D" : "N";
 };
 
-export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date, idea: string | null): Promise<Built> {
+/**
+ * Dossier d'un match. `table` : version pour la table des consultants (rapport v3), sans étiquette « jouable » : le prix
+ * informe, il ne décide pas.
+ */
+export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date, idea: string | null, opts: { table?: boolean } = {}): Promise<Built> {
   const match = await db.match.findUnique({
     where: { id: m.id },
     include: { homeTeam: true, awayTeam: true, competition: true, lineups: { select: { side: true, starter: true } }, odds: { select: { market: true, selection: true, fetchedAt: true } } },
@@ -160,6 +164,7 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
   const fetched = (c: Candidate) => match.odds.find((o) => o.market === c.market && o.selection === c.selection)?.fetchedAt ?? null;
   // texte compact pour l'analyste (le panneau données affiche le détail avec l'heure du relevé)
   const betLines = bets.map((c) => {
+    if (opts.table) return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)} · la cote paie ${pct(1 / c.odds)} · nos chiffres : ${pct(c.pFinal)} de chance`;
     const no = playRefusal(c);
     return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)}${isFrenchBook(c.bookmaker) ? "" : " (UK)"} · la cote paie ${pct(1 / c.odds)} · chance ${pct(c.pFinal)} (marché ${pct(c.pMarket)}, modèle ${c.pModel !== null ? pct(c.pModel) : "absent"}) · ${no ? `non jouable : ${no.replace(/^cote d'un bookmaker britannique : /, "")}` : "JOUABLE"}`;
   });
@@ -171,7 +176,7 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
   const text = [
     `[${m.ref}] ${m.label} · ${match.competition.name} · ${hm(match.kickoff)}${match.venue ? ` · ${match.venue}` : ""}`,
     ...data.filter((d) => d.title !== "Cotes et probabilités" && (d.title !== "xG" || hasXg)).map((d) => `${d.title} : ${d.lines.join(" ; ")}`),
-    ...(dataIssue ? [`ALERTE DONNÉES : ${dataIssue}. Aucun verdict JOUER possible sur ce match.`] : []),
+    ...(dataIssue ? [opts.table ? `ALERTE DONNÉES : ${dataIssue}. Baisse ta confiance.` : `ALERTE DONNÉES : ${dataIssue}. Aucun verdict JOUER possible sur ce match.`] : []),
     ...(idea ? [`IDÉE DE L'UTILISATEUR : ${idea}`] : []),
     betLines.length ? `Paris évalués :\n  ${betLines.join("\n  ")}` : "Paris évalués : aucun (pas de cote exploitable).",
   ].join("\n");

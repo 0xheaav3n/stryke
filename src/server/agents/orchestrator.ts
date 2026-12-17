@@ -5,7 +5,7 @@ import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
 import { SCAN_PREFIX, pickMarket, scanAuthor, scanMatch, type ScanPost } from "./scan";
 import { ANALYST_MODE, createAnalystRun } from "./analyst";
-import { MAX_ANALYST_MATCHES } from "./analyst-core";
+import { MAX_TABLE_MATCHES } from "./table-core";
 import {
   VALUE_MIN_EV,
   buildCandidates,
@@ -454,8 +454,8 @@ export function parisDayBounds(now: Date, offset: number) {
 }
 
 /**
- * Analyse du jour : l'application prend tous les matchs de la période qui ont des cotes réelles (au plus
- * MAX_ANALYST_MATCHES, ceux cotés chez Betclic d'abord) et crée l'analyse ; l'analyste la réalise (runAnalyst).
+ * Analyse du jour : l'application prend TOUS les matchs à venir de la période (compétitions suivies, avec ou sans
+ * cote) et crée l'analyse ; la table des consultants la réalise par lots (runAnalyst).
  */
 export async function startDailyAnalysis(
   scope: DailyScope,
@@ -477,18 +477,13 @@ export async function startDailyAnalysis(
         status: "SCHEDULED",
         ...followedMatchWhere(),
         kickoff: { gte: from < soon ? soon : from, lt: to },
-        odds: { some: {} },
       },
       orderBy: { kickoff: "asc" },
-      take: 120,
-      include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } }, odds: true },
+      take: MAX_TABLE_MATCHES,
+      include: { homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } },
     });
-    // au-delà de la limite : les matchs les mieux couverts par les bookmakers (marchés cotés) d'abord
-    return rows
-      .slice()
-      .sort((x, y) => y.odds.length - x.odds.length || x.kickoff.getTime() - y.kickoff.getTime())
-      .slice(0, MAX_ANALYST_MATCHES)
-      .sort((x, y) => x.kickoff.getTime() - y.kickoff.getTime());
+    // tous les matchs, sans rien écarter (même sans cote : la table le dit)
+    return rows;
   };
   let matches = await pick(start, end);
   // soirée finie : on passe aux matchs de demain plutôt que de ne rien proposer
@@ -498,7 +493,7 @@ export async function startDailyAnalysis(
     return {
       ok: false,
       error:
-        "Aucun match à venir avec des cotes publiées pour le moment.",
+        "Aucun match à venir dans les compétitions suivies pour le moment.",
     };
   if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { ok: false, error: "Une analyse est déjà en cours." };
   const status = await activeEngineStatus();
