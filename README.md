@@ -136,3 +136,11 @@ automatisée d'un site : vérifiez que ses conditions d'utilisation vous convien
    une tâche planifiée qu'une fois par jour, donc on utilise un service de rappel gratuit (ex. cron-job.org) :
    URL `https://<votre-site>.vercel.app/api/cron/refresh`, méthode GET, toutes les 5 minutes,
    en-tête `Authorization: Bearer <CRON_SECRET>`. Application ouverte, le rafraîchissement se fait aussi tout seul.
+
+## Banc d'essai des probabilités
+
+`npx tsx scripts/backtest.ts <dossier de cache>` rejoue des milliers de matchs passés (résultats et cotes de
+football-data.co.uk, 7 championnats, plusieurs saisons), chacun avec ce qui était connu la veille, et compare
+le marché, le modèle de buts, un Elo recalculé et leurs mélanges. Mesure de décembre 2026 (8 064 matchs) :
+le marché, marge retirée par la méthode de Shin, prédit mieux que tout mélange ; le Lab retient donc la
+probabilité du marché, et affiche le modèle de buts et l'indice Elo (ClubElo) comme seconds avis.

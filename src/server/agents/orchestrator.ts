@@ -162,7 +162,7 @@ function candidateTable(matches: MatchIn[], cands: Candidate[], now: Date) {
   const out: string[] = [
     "",
     "TABLE DES CANDIDATS (calculée par l'application ; tu ne modifies aucun chiffre et tu ne proposes rien d'autre) :",
-    "p_marché = cotes moyennes des bookmakers agréés en France, marge retirée ; p_modèle = modèle de buts (Poisson) calculé sur les matchs en base et le bilan de la saison (récence, avantage du terrain de la ligue, Dixon-Coles) ; il reste souvent à 5-10 points du marché ; p_retenue = 75 % marché + 25 % modèle ; EV = espérance par euro misé à la meilleure cote. [VALEUR] = EV > 3 %, modèle dans le même sens et cote récente.",
+    "p_marché = cotes moyennes des bookmakers agréés en France, marge retirée ; p_modèle = modèle de buts (Poisson) calculé sur les matchs en base et le bilan de la saison (récence, avantage du terrain de la ligue, Dixon-Coles) ; il reste souvent à 5-10 points du marché ; p_retenue = p_marché (le marché prédit mieux que tout mélange, banc d'essai sur 8 000 matchs) ; EV = espérance par euro misé à la meilleure cote. [VALEUR] = EV > 3 %, modèle dans le même sens et cote récente.",
   ];
   for (const m of matches) {
     const mine = cands.filter((c) => c.matchId === m.id);

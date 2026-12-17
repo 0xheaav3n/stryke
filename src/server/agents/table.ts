@@ -140,7 +140,7 @@ async function tableBatch(
   const notes: string[] = [];
   if (asked.length) {
     const prompt = [
-      `TABLE DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${asked.length} match${asked.length > 1 ? "s" : ""}. « Nos chiffres » = 75 % marché (marge retirée) + 25 % modèle de buts ; le catalogue vient d'une grille de scores calée sur les cotes.`,
+      `TABLE DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${asked.length} match${asked.length > 1 ? "s" : ""}. « Nos chiffres » = probabilité du marché (marge retirée), la plus fiable sur 8 000 matchs passés ; le modèle de buts et l'Elo sont des seconds avis ; le catalogue vient d'une grille de scores calée sur les cotes.`,
       ...asked.map((m) => sections[m.ref]!.replace(`\n${news.text}`, "")),
       clip(news.text.trim(), 2000),
       `Réponds pour les ${asked.length} matchs (${asked.map((m) => m.ref).join(", ")}), un élément de « matchs » chacun.`,

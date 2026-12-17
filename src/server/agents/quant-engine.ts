@@ -1,21 +1,24 @@
 /**
  * Moteur quantitatif du Lab, calculé par l'application (jamais par l'IA).
- *  - Probabilité marché : cotes moyennes des bookmakers (français par défaut), marge retirée.
+ *  - Probabilité marché : cotes moyennes des bookmakers (français par défaut), marge retirée (méthode de Shin).
  *  - Modèle : Poisson à forces d'attaque et de défense, calculées sur les matchs terminés en base (pondérés par la récence,
  *    rapportés au lieu du match) et sur le bilan de la saison, rapprochées de la moyenne quand l'échantillon est petit,
  *    avec l'avantage du terrain mesuré dans la ligue et la correction de Dixon-Coles sur les petits scores.
- *    Mesure (déc. 2026, 150 sélections 1X2) : écart moyen au marché 6,9 pts, contre 7,3 pour l'ancien modèle :
- *    un modèle fondé sur les seuls buts reste loin du marché, d'où son poids limité à 25 %.
- *  - Probabilité retenue : 75 % marché + 25 % modèle (le marché est la meilleure référence disponible).
+ *    Mesure (déc. 2026, 150 sélections 1X2) : écart moyen au marché 6,9 pts, contre 7,3 pour l'ancien modèle.
+ *  - Probabilité retenue : celle du marché. Banc d'essai (scripts/backtest.ts, déc. 2026) sur 8 064 matchs de 7
+ *    championnats et 4 saisons, chaque match vu avec ce qui était connu la veille : perte logarithmique 1X2 de 0,9580
+ *    pour le marché (Shin), 0,9625 avec l'ancien mélange 75/25, 0,9959 pour le modèle de buts seul, 0,980 pour l'Elo
+ *    seul ; aucun mélange ne fait mieux que le marché, quel que soit le poids. Le modèle reste affiché et sert de
+ *    second avis (condition du pari de valeur), sans entrer dans la probabilité.
  *  - Valeur : seulement si l'espérance dépasse 3 %, que le modèle va dans le même sens et que la cote est récente.
  */
 
-export const MARKET_WEIGHT = 0.75;
+export const MARKET_WEIGHT = 1;
 export const VALUE_MIN_EV = 0.03;
 export const ODDS_FRESH_MS = 6 * 3600_000;
 const HALF_LIFE_DAYS = 90;
 const SHRINK_GAMES = 4;
-const DC_RHO = -0.08;
+export const DC_RHO = -0.08;
 const MAX_GOALS = 10;
 
 export interface PastMatch {
@@ -100,7 +103,7 @@ function pmf(lambda: number, k: number) {
 }
 
 /** Correction de Dixon-Coles : les scores 0-0, 1-0, 0-1, 1-1 sont mal décrits par deux Poisson indépendantes. */
-function tau(i: number, j: number, lh: number, la: number, rho: number) {
+export function tau(i: number, j: number, lh: number, la: number, rho: number) {
   if (i === 0 && j === 0) return 1 - lh * la * rho;
   if (i === 0 && j === 1) return 1 + lh * rho;
   if (i === 1 && j === 0) return 1 + la * rho;
@@ -166,8 +169,29 @@ export function modelProbability(model: ScoreModel, market: string, selection: s
   return null;
 }
 
-/** Probabilités sans marge (normalisation proportionnelle) et marge du marché. */
+/**
+ * Probabilités sans marge et marge du marché, par la méthode de Shin : la marge pèse davantage sur les outsiders,
+ * que les bookmakers surestiment (mesure sur 8 064 matchs : annoncés à 7 %, ils gagnent 4 à 5 % du temps).
+ * Plus juste que la simple normalisation proportionnelle sur les deux moitiés de l'historique.
+ */
 export function devig(prices: number[]) {
+  const inv = prices.map((p) => 1 / p);
+  const sum = inv.reduce((a, b) => a + b, 0);
+  if (!(sum > 1) || prices.length < 2) return { margin: sum - 1, probs: inv.map((x) => x / sum) };
+  const at = (z: number) => inv.map((x) => (Math.sqrt(z * z + (4 * (1 - z) * x * x) / sum) - z) / (2 * (1 - z)));
+  let lo = 0, hi = 0.5;
+  for (let i = 0; i < 60; i++) {
+    const z = (lo + hi) / 2;
+    if (at(z).reduce((a, b) => a + b, 0) > 1) lo = z;
+    else hi = z;
+  }
+  const probs = at((lo + hi) / 2);
+  const t = probs.reduce((a, b) => a + b, 0);
+  return { margin: sum - 1, probs: probs.map((p) => p / t) };
+}
+
+/** Normalisation proportionnelle (marchés dont les issues se recouvrent, comme la double chance). */
+export function devigProportional(prices: number[]) {
   const inv = prices.map((p) => 1 / p);
   const sum = inv.reduce((a, b) => a + b, 0);
   return { margin: sum - 1, probs: inv.map((x) => x / sum) };
@@ -271,7 +295,7 @@ export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
       }
       if (qs.length !== (market === "1X2" || market === "Double chance" ? 3 : 2)) continue;
       // probabilité marché : cote moyenne des bookmakers (plus représentative que la meilleure cote)
-      const dv = devig(qs.map((q) => q.avgPrice ?? q.price));
+      const dv = (market === "Double chance" ? devigProportional : devig)(qs.map((q) => q.avgPrice ?? q.price));
       // double chance : chaque issue couvre deux résultats, les probabilités somment à 2
       const probs = market === "Double chance" ? dv.probs.map((p) => p * 2) : dv.probs;
       const margin = market === "Double chance" ? qs.reduce((a, q) => a + 1 / (q.avgPrice ?? q.price), 0) / 2 - 1 : dv.margin;

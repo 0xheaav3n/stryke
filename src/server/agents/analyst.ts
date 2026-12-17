@@ -176,7 +176,7 @@ export async function runAnalyst(debateId: string): Promise<TableStep> {
     );
     const news = await attachNewsToDebate(debateId, links.map((l) => ({ ref: l.ref, matchId: l.matchId })), now);
     const header = `DOSSIER DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${ordered.length} match${ordered.length > 1 ? "s" : ""}.
-Chance = 75 % marché (cotes moyennes, marge retirée) + 25 % modèle de buts. Cote = meilleure cote d'un bookmaker agréé en France ; « (UK) » = bookmaker britannique, non jouable en France.`;
+Chance = probabilité du marché (cotes moyennes, marge retirée) : la plus fiable d'après notre banc d'essai ; le modèle de buts est un second avis. Cote = meilleure cote d'un bookmaker agréé en France ; « (UK) » = bookmaker britannique, non jouable en France.`;
     const sections = Object.fromEntries(ordered.map((m, i) => [m.ref, `${built[i]!.text}\n${news.text}`]));
     const prompt = [header, ...built.map((b) => b.text), clip(news.text.trim(), 2500)].join("\n\n");
     await heartbeat(debateId);

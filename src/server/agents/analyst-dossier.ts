@@ -1,5 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
+import { clubEloRows } from "./elo-source";
+import { eloText } from "./elo";
 import { getMatchKeyFacts } from "@/server/services/match-facts";
 import type { Candidate, MatchIn } from "./quant-engine";
 import { plainPick } from "./plain";
@@ -90,6 +92,7 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
     getMatchKeyFacts(match.id, now).catch(() => []),
     newsForMatches([{ ref: m.ref, matchId: m.id }], now).catch(() => []),
   ]);
+  const eloRows = await clubEloRows(now).catch(() => []);
   const modules: ModuleBlock[] = [];
   let dataIssue: string | null = null;
   const st = (id: string) => table.find((s) => s.teamId === id) ?? null;
@@ -116,6 +119,9 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
     ])
       if (line) team.push(line);
   }
+  // indice Elo (ClubElo) : force des deux équipes sur plusieurs saisons, toutes compétitions ; repère, pas une probabilité
+  const eloLine = eloText(match, eloRows);
+  if (eloLine) team.push(eloLine);
   modules.push(block(MODULES.TEAM, team.length ? "Confirmé" : "Indisponible", team.length ? team : ["aucun résultat ni classement en base pour ces équipes"]));
 
   // 02 · tactique : seul le style de possession est mesurable avec nos sources
@@ -302,5 +308,6 @@ function toGame(r: {
     goals: r.events.filter((e) => e.side === "HOME" || e.side === "AWAY").map((e) => ({ minute: e.minute, side: e.side as "HOME" | "AWAY" })),
   };
 }
+
 
 

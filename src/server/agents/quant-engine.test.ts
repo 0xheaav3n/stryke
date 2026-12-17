@@ -4,6 +4,7 @@ import {
   decisivePlayers,
   buildTicket,
   devig,
+  devigProportional,
   kellyStake,
   leagueBase,
   modelProbability,
@@ -29,10 +30,15 @@ function league(): PastMatch[] {
 }
 
 describe("moteur quantitatif", () => {
-  it("retire la marge proportionnellement", () => {
-    const { probs, margin } = devig([2, 3.5, 4]);
+  it("retire la marge (Shin : davantage sur l'outsider)", () => {
+    const { probs, margin } = devig([1.4, 4.5, 8]);
     expect(probs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
     expect(margin).toBeGreaterThan(0);
+    const prop = devigProportional([1.4, 4.5, 8]).probs;
+    expect(probs[0]).toBeGreaterThan(prop[0]!);
+    expect(probs[2]).toBeLessThan(prop[2]!);
+    // sans marge, rien ne change
+    expect(devig([2, 2]).probs).toEqual([0.5, 0.5]);
   });
 
   it("modèle : matrice normalisée, équipe forte favorite, rapprochement vers la ligue", () => {
@@ -63,7 +69,7 @@ describe("moteur quantitatif", () => {
     expect(modelProbability(m, "Plus/Moins 3,5", "Plus de 3,5")!).toBeLessThan(over);
   });
 
-  it("candidats : 75 % marché + 25 % modèle, valeur seulement si le modèle confirme et la cote est récente", () => {
+  it("candidats : probabilité du marché, valeur seulement si le modèle confirme et la cote est récente", () => {
     const past = league();
     const base = leagueBase(past);
     const model = scoreModel(teamRates("A", past, base, now), teamRates("B", past, base, now), base);
@@ -75,7 +81,8 @@ describe("moteur quantitatif", () => {
     const fresh = buildCandidates([{ ref: "M1", id: "m1", label: "A – B", home: "A", away: "B", competition: "L", kickoff: now, odds: odds(now), model }], now);
     const c1 = fresh.find((c) => c.selection === "1")!;
     expect(c1.ref).toMatch(/^C\d+$/);
-    expect(c1.pFinal).toBeCloseTo(0.75 * c1.pMarket + 0.25 * c1.pModel!, 10);
+    expect(c1.pFinal).toBe(c1.pMarket);
+    expect(c1.pModel).not.toBeNull();
     expect(c1.ev).toBeCloseTo(c1.pFinal * 1.9 - 1, 10);
     expect(c1.value).toBe(c1.ev > 0.03 && c1.pModel! > c1.pMarket);
     const stale = buildCandidates([{ ref: "M1", id: "m1", label: "A – B", home: "A", away: "B", competition: "L", kickoff: now, odds: odds(day(2)), model }], now);

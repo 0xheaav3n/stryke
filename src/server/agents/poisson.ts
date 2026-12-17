@@ -40,9 +40,5 @@ export function poissonModel(home: TeamRecord, away: TeamRecord, leagueGoalsPerT
   return { lambdaHome: lh, lambdaAway: la, p1: p1 / s, px: px / s, p2: p2 / s, over25, btts };
 }
 
-/** Probabilités sans marge à partir des cotes d'un marché complet (normalisation proportionnelle). */
-export function fairProbabilities(prices: number[]) {
-  const inv = prices.map((p) => 1 / p);
-  const sum = inv.reduce((a, b) => a + b, 0);
-  return { margin: sum - 1, probs: inv.map((x) => x / sum) };
-}
+/** Probabilités sans marge à partir des cotes d'un marché complet (méthode de Shin, voir quant-engine). */
+export { devig as fairProbabilities } from "./quant-engine";

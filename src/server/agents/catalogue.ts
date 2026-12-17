@@ -1,4 +1,5 @@
 import { FAMILIES, familyOf, settleMarket, type Family } from "@/features/bankroll/markets";
+import { DC_RHO, devig, tau } from "./quant-engine";
 
 /*
  * Catalogue des pronostics d'avant-match (hors direct) : toutes les probabilités d'un match, marché par marché,
@@ -32,10 +33,13 @@ function pmf(l: number, n = N) {
   return out;
 }
 
-/** Grille des scores (indépendance des deux équipes), normalisée. */
-export function grid(lh: number, la: number, n = N): number[][] {
+/**
+ * Grille des scores, normalisée : deux lois de Poisson avec la correction de Dixon-Coles sur les petits scores
+ * (0-0, 1-0, 0-1, 1-1), mal décrits quand on suppose les deux équipes indépendantes. `rho` = 0 : indépendance.
+ */
+export function grid(lh: number, la: number, n = N, rho = DC_RHO): number[][] {
   const a = pmf(lh, n), b = pmf(la, n);
-  const g = a.map((x) => b.map((y) => x * y));
+  const g = a.map((x, i) => b.map((y, j) => Math.max(0, x * y * tau(i, j, lh, la, rho))));
   const s = g.flat().reduce((u, v) => u + v, 0);
   return g.map((r) => r.map((v) => v / s));
 }
@@ -52,11 +56,10 @@ export function marketTargets(quotes: { market: string; selection: string; price
   const price = (x: { price: number; avgPrice?: number | null }) => x.avgPrice ?? x.price;
   const h = q("1X2", "1"), d = q("1X2", "X"), a = q("1X2", "2");
   if (!h || !d || !a) return null;
-  const inv = [h, d, a].map((x) => 1 / price(x));
-  const s = inv[0]! + inv[1]! + inv[2]!;
+  const [p1, pX, p2] = devig([h, d, a].map(price)).probs as [number, number, number];
   const o = q("Plus/Moins 2,5", "Plus de 2,5"), u = q("Plus/Moins 2,5", "Moins de 2,5");
-  const over = o && u ? 1 / price(o) / (1 / price(o) + 1 / price(u)) : null;
-  return { p1: inv[0]! / s, pX: inv[1]! / s, p2: inv[2]! / s, over25: over };
+  const over = o && u ? devig([price(o), price(u)]).probs[0]! : null;
+  return { p1, pX, p2, over25: over };
 }
 
 /**
@@ -135,6 +138,13 @@ export function catalogue(lh: number, la: number): CatEntry[] {
   );
   for (const s of ["1", "X", "2"]) add("Mi-temps", s, sum(h1, (i, j) => r(i, j) === s));
   for (const s of ["1", "X", "2"]) add("2e mi-temps", s, sum(h2, (i, j) => r(i, j) === s));
+  // les deux périodes composées ne retrouvent pas exactement la grille du match (correction des petits scores) :
+  // on recale chaque résultat final sur celui de la grille du match, pour des marchés cohérents entre eux
+  const ftOf = { "1": p1, X: pX, "2": p2 } as Record<string, number>;
+  for (const b of ["1", "X", "2"]) {
+    const tot = ["1", "X", "2"].reduce((u, a) => u + (htft.get(`${a}/${b}`) ?? 0), 0);
+    if (tot > 0) for (const a of ["1", "X", "2"]) htft.set(`${a}/${b}`, ((htft.get(`${a}/${b}`) ?? 0) * ftOf[b]!) / tot);
+  }
   for (const a of ["1", "X", "2"]) for (const b of ["1", "X", "2"]) add("Mi-temps/Fin", `${a}/${b}`, htft.get(`${a}/${b}`) ?? 0);
   for (const l of [0.5, 1.5]) {
     const o1 = sum(h1, (i, j) => i + j > l), o2 = sum(h2, (i, j) => i + j > l);

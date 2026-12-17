@@ -257,7 +257,7 @@ function DataPanel({ m }: { m: ReportMatchV2 }) {
             </div>
           ))}
         <div>
-          <p className="text-[11px] font-medium text-ink-3">Cotes et probabilités (chance = 75 % marché + 25 % modèle)</p>
+          <p className="text-[11px] font-medium text-ink-3">Cotes et probabilités (chance = marché, marge retirée)</p>
           {m.bets.length ? (
             <ul className="mt-1 space-y-1.5">
               {m.bets.map((b) => (

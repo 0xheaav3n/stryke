@@ -29,8 +29,8 @@ export const isFrenchBook = (bookmaker: string) => !/\(UK\)\s*$/.test(bookmaker)
 /* ------------------------------------------------------------------ prono du match */
 
 /**
- * Le « pari de valeur » (playRefusal) est rare face aux marges des bookmakers français : avec 25 % de modèle, il faut
- * que le modèle dépasse le marché de 12 à 18 points sur un favori, alors qu'un écart de plus de 12 points est jugé suspect.
+ * Le « pari de valeur » (playRefusal) est rare face aux marges des bookmakers français : la probabilité retenue est celle
+ * du marché, donc il faut que la meilleure cote française dépasse nettement le consensus, avec un modèle qui va dans le même sens.
  * Le PRONO répond à une autre question : quel est le résultat le plus défendable de ce match ? Choisi par l'application,
  * c'est l'« angle » du match dans le scan du jour : présenté avec sa cote et un verdict PASSER, jamais misé
  * (aucune mise sur un pari sans espérance positive). Il reste suivi pour mesurer la calibration.
