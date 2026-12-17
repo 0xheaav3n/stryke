@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { ChartLine, History, PieChart, PlusCircle, Settings2, Trash2, Wallet } from "lucide-react";
+import { ChartLine, ChevronDown, ClipboardPaste, History, PieChart, PlusCircle, Settings2, Trash2, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Stat, toneOf } from "@/components/ui/stat";
@@ -11,10 +11,11 @@ import { FadeIn } from "@/components/ui/fade-in";
 import { CapitalChart } from "@/features/bankroll/capital-chart";
 import { BetSlip, type SlipPrefill } from "@/features/bankroll/bet-slip";
 import { LegStatusControl } from "@/features/bankroll/leg-status-control";
-import type { LegStatus } from "@/features/bankroll/combo";
+import { legPick, type LegStatus } from "@/features/bankroll/combo";
 import { isKnownMarket } from "@/features/bankroll/constants";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { SettingsForm } from "@/features/bankroll/settings-form";
+import { TicketImportForm } from "@/features/bankroll/ticket-import-form";
 import { StatusControl } from "@/features/bankroll/status-control";
 import { BreakdownTabs } from "@/features/bankroll/breakdown-tabs";
 import { betProfit } from "@/features/bankroll/calc";
@@ -148,6 +149,24 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
       </div>
 
       <FadeIn index={4}>
+        <Card id="importer" className="scroll-mt-24">
+          <details className="group">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 sm:px-5">
+              <ClipboardPaste className="size-4 text-ink-2" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Importer des tickets</span>
+                <span className="block text-[11px] text-ink-3">Paris joués chez ton bookmaker : collés tels quels, comptés avec leurs gains réels</span>
+              </span>
+              <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="border-t border-line p-4 sm:p-5">
+              <TicketImportForm />
+            </div>
+          </details>
+        </Card>
+      </FadeIn>
+
+      <FadeIn index={5}>
         <Card>
           <CardHeader
             title="Historique"
@@ -186,7 +205,7 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
                             {b.legs.map((l) => (
                               <li key={l.id} className="flex items-center gap-2 text-xs">
                                 <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-ink-2">{l.selection} · {l.market} @ <span className="data">{formatOdds(l.odds)}</span></span>
+                                  <span className="block truncate text-ink-2">{legPick(l.matchLabel, l.market, l.selection)} @ <span className="data">{formatOdds(l.odds)}</span></span>
                                   <span className="block truncate text-[11px] text-ink-3">{l.matchLabel}</span>
                                 </span>
                                 {b.status !== "CANCELLED" && <LegStatusControl legId={l.id} status={l.status as LegStatus} />}
@@ -205,6 +224,7 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
                         <p className={cn("data text-xs font-medium", p > 0 ? "text-pos" : p < 0 ? "text-neg" : "text-ink-3")}>
                           {b.status === "PENDING" ? "—" : formatMoney(p, currency, true)}
                         </p>
+                        {b.status === "WON" && b.bonus ? <p className="data text-[10px] text-ink-3" title="Boost du bookmaker et arrondi de la cote">dont bonus {formatMoney(b.bonus, currency, true)}</p> : null}
                         <div className="flex items-center gap-1">
                           {b.kind === "COMBO" ? (
                             <Badge tone={b.status === "WON" ? "pos" : b.status === "LOST" ? "neg" : b.status === "PENDING" ? "accent" : "neutral"}>{BET_STATUS_LABEL[b.status as BetStatus]}</Badge>
@@ -228,7 +248,7 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
         </Card>
       </FadeIn>
 
-      <FadeIn index={5}>
+      <FadeIn index={6}>
         <Card>
           <CardHeader title="Réglages" icon={<Settings2 className="size-4" />} />
           <div className="p-4 sm:p-5">

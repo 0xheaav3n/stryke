@@ -5,6 +5,8 @@ export interface BetLike {
   /** Cote effective au règlement (combinés avec sélections remboursées). */
   settledOdds?: number | null;
   stake: number;
+  /** Complément au gain d'un pari gagné (boost du bookmaker, arrondi de la cote), pour retrouver ses gains exacts. */
+  bonus?: number | null;
   status: BetStatus | string;
   competition: string;
   market: string;
@@ -15,10 +17,10 @@ export interface BetLike {
 
 /**
  * Résultat net d'un pari réglé.
- * Gagné : mise × (cote − 1). Perdu : −mise. Remboursé / annulé / en attente : 0.
+ * Gagné : mise × (cote − 1) + bonus éventuel. Perdu : −mise. Remboursé / annulé / en attente : 0.
  */
-export function betProfit(b: Pick<BetLike, "odds" | "stake" | "status" | "settledOdds">): number {
-  if (b.status === "WON") return round2(b.stake * ((b.settledOdds ?? b.odds) - 1));
+export function betProfit(b: Pick<BetLike, "odds" | "stake" | "status" | "settledOdds" | "bonus">): number {
+  if (b.status === "WON") return round2(b.stake * ((b.settledOdds ?? b.odds) - 1) + (b.bonus ?? 0));
   if (b.status === "LOST") return -b.stake;
   return 0;
 }

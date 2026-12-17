@@ -342,6 +342,8 @@ model Bet {
   selection    String
   odds         Float // cote totale au moment du pari
   settledOdds  Float? // cote effective au règlement (sélections remboursées = 1)
+  /// Complément au gain d'un pari gagné (boost du bookmaker, arrondi de la cote) : gains réels = mise × cote + bonus
+  bonus        Float?
   stake        Float
   status       String // PENDING | WON | LOST | VOID | CANCELLED (dérivé des sélections)
   agentId      String?
