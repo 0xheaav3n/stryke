@@ -42,6 +42,7 @@ export function TableWindow({
   total,
   agents,
   title,
+  autoOpen = running,
 }: {
   debateId: string;
   running: boolean;
@@ -49,15 +50,19 @@ export function TableWindow({
   total: number;
   agents: Consultant[];
   title: string;
+  /** ouverte d'emblée (analyse lancée, ou arrivée depuis la notification du billet) */
+  autoOpen?: boolean;
 }) {
   const router = useRouter();
   const calm = useCalmMotion();
-  const [open, setOpen] = useState(running);
+  const [open, setOpen] = useState(autoOpen);
   const [matches, setMatches] = useState<TableMatch[]>(initial);
   const [studied, setStudied] = useState(initial.length);
-  const [live, setLive] = useState(running);
+  const [liveState, setLive] = useState(running);
+  // la page peut apprendre la fin avant la fenêtre : la fenêtre reste ouverte, seule la discussion s'arrête
+  const live = liveState && running;
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"play" | "list">(running ? "play" : "list");
+  const [view, setView] = useState<"play" | "list">(running || autoOpen ? "play" : "list");
   const [only, setOnly] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   const [beat, setBeat] = useState(0);
@@ -73,7 +78,7 @@ export function TableWindow({
       if (d?.debateId !== debateId) return;
       const id = d.matchId ?? null;
       setOnly(id);
-      setView(id ? "play" : "list");
+      setView("play");
       setCursor(0);
       setBeat(0);
       setOpen(true);
@@ -89,12 +94,17 @@ export function TableWindow({
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     (async () => {
       let idle = 0;
-      for (let i = 0; i < 200 && !stop && idle < 45; i++) {
+      let known = new Set(initial.map((m) => m.ref));
+      for (let i = 0; i < 600 && !stop && idle < 100; i++) {
         try {
           const res = await fetch(`/api/lab/analyst/${debateId}`, { method: "POST", cache: "no-store" });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const r = (await res.json()) as Step;
-          if (r.partial?.length) setMatches((m) => [...m, ...r.partial!.filter((p) => !m.some((x) => x.ref === p.ref))]);
+          const fresh = (r.partial ?? []).filter((p) => !known.has(p.ref));
+          if (fresh.length) {
+            known = new Set([...known, ...fresh.map((p) => p.ref)]);
+            setMatches((m) => [...m, ...fresh.filter((p) => !m.some((x) => x.ref === p.ref))]);
+          }
           if (r.progress) setStudied(r.progress.done);
           if (r.status === "done") {
             setLive(false);
@@ -105,8 +115,8 @@ export function TableWindow({
             setLive(false);
             return;
           }
-          idle = r.partial?.length ? 0 : idle + 1;
-          await sleep(r.partial?.length ? 400 : 6000);
+          idle = fresh.length ? 0 : idle + 1;
+          await sleep(fresh.length ? 400 : 6000);
         } catch {
           idle++;
           await sleep(8000);
@@ -116,6 +126,8 @@ export function TableWindow({
     return () => {
       stop = true;
     };
+    // `initial` ne sert qu'au départ de la boucle
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, debateId]);
 
   const queue = only ? matches.filter((m) => m.matchId === only) : matches;

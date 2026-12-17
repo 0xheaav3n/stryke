@@ -1,6 +1,7 @@
 import "server-only";
 import { followedMatchWhere } from "@/server/services/scope";
 import { db } from "@/server/db";
+import { parisMinutes } from "@/lib/paris-time";
 import { AGENTS, type AgentId } from "./definitions";
 import { buildBrief, type BriefMatch, type RecentResult } from "./brief";
 import { SCAN_PREFIX, pickMarket, scanAuthor, scanMatch, type ScanPost } from "./scan";
@@ -510,13 +511,18 @@ export async function startDailyAnalysis(
   );
   // relance manuelle de la journée : elle devient l'analyse du jour affichée
   if (scope === "today") {
-    const value = JSON.stringify({ day: parisDayBounds(now, 0).day, debateId: id, triedAt: now.toISOString() });
+    const value = JSON.stringify({ day: parisDayBounds(now, 0).day, debateId: id, triedAt: now.toISOString(), auto: false });
     await db.appState.upsert({ where: { key: DAILY_KEY }, create: { key: DAILY_KEY, value }, update: { value } });
   }
   return { ok: true, id };
 }
 
 const DAILY_KEY = "lab-daily";
+
+/** Le billet du jour se prépare à partir de 10 h 30 (heure de Paris) et se dévoile à 12 h. */
+export const DAILY_PREP_MIN = 10 * 60 + 30;
+export const DAILY_RELEASE_MIN = 12 * 60;
+export { parisMinutes };
 
 /**
  * « Analyser un match » : l'analyste étudie un seul match, avec éventuellement l'idée de pari de l'utilisateur.
@@ -572,6 +578,8 @@ export async function ensureDailyAnalysis(): Promise<{ started: string | null; r
     const legacy = prev && (prev.mode !== ANALYST_MODE || !isTableState(prev.state));
     if (!legacy && (recent || (prev && prev.status !== "ERROR" && prev.status !== "CANCELLED"))) return { started: null, reason: null };
   }
+  // avant 10 h 30, on attend : le billet doit partir de cotes fraîches et se dévoiler à midi
+  if (parisMinutes(now) < DAILY_PREP_MIN) return { started: null, reason: null };
   if (await db.debate.findFirst({ where: { status: "RUNNING" } })) return { started: null, reason: "Une analyse est déjà en cours." };
   const status = await activeEngineStatus();
   if (!status.ready) return { started: null, reason: status.detail };
@@ -589,7 +597,7 @@ export async function ensureDailyAnalysis(): Promise<{ started: string | null; r
   }
   const res = await startDailyAnalysis("today");
   if (!res.ok) return { started: null, reason: res.error };
-  await db.appState.update({ where: { key: DAILY_KEY }, data: { value: JSON.stringify({ day, debateId: res.id, triedAt: now.toISOString() }) } });
+  await db.appState.update({ where: { key: DAILY_KEY }, data: { value: JSON.stringify({ day, debateId: res.id, triedAt: now.toISOString(), auto: true }) } });
   return { started: res.id, reason: null };
 }
 
@@ -604,12 +612,21 @@ function isTableState(state: string | null) {
 
 /** Identifiant du pronostic du jour (heure de Paris), s'il a été lancé. */
 export async function dailyDebateId(): Promise<string | null> {
+  return (await dailyInfo()).debateId;
+}
+
+/**
+ * Pronostic du jour : son identifiant et s'il reste caché jusqu'à midi (préparé automatiquement le matin ;
+ * une relance à la demande se montre tout de suite).
+ */
+export async function dailyInfo(now = new Date()): Promise<{ debateId: string | null; held: boolean }> {
   const row = await db.appState.findUnique({ where: { key: DAILY_KEY } });
   try {
-    const v = row ? (JSON.parse(row.value) as { day: string; debateId: string | null }) : null;
-    return v?.day === parisDayBounds(new Date(), 0).day ? v.debateId : null;
+    const v = row ? (JSON.parse(row.value) as { day: string; debateId: string | null; auto?: boolean }) : null;
+    if (v?.day !== parisDayBounds(now, 0).day) return { debateId: null, held: parisMinutes(now) < DAILY_RELEASE_MIN };
+    return { debateId: v.debateId, held: v.auto !== false && parisMinutes(now) < DAILY_RELEASE_MIN };
   } catch {
-    return null;
+    return { debateId: null, held: false };
   }
 }
 

@@ -108,6 +108,19 @@ async function logBlocked(debateId: string, items: { label: string; problem: str
  * contrôle de cohérence (une seconde chance avec la liste des problèmes, puis blocage), publication.
  * Rien n'est joué ni ajouté au capital suivi : les paris du billet restent à valider par l'utilisateur.
  */
+/** Matchs déjà passés à la table, pour un écran qui suit une analyse menée ailleurs. */
+async function tableSnapshot(debateId: string): Promise<Pick<TableStep, "progress" | "partial">> {
+  const [d, total] = await Promise.all([db.debate.findUnique({ where: { id: debateId }, select: { state: true } }), db.debateMatch.count({ where: { debateId } })]);
+  try {
+    const st = JSON.parse(d?.state ?? "{}") as Partial<TableState>;
+    if (st.v !== 3) return {};
+    const partial = Object.values(st.done ?? {});
+    return { progress: { done: partial.length, total }, partial };
+  } catch {
+    return {};
+  }
+}
+
 export async function runAnalyst(debateId: string): Promise<TableStep> {
   const now = new Date();
   const claimed = await db.debate.updateMany({
@@ -116,7 +129,9 @@ export async function runAnalyst(debateId: string): Promise<TableStep> {
   });
   if (!claimed.count) {
     const d = await db.debate.findUnique({ where: { id: debateId }, select: { status: true, error: true } });
-    return d?.status === "RUNNING" ? { status: "busy" } : d?.status === "ERROR" ? { status: "error", error: d.error ?? undefined } : { status: "done" };
+    if (d?.status !== "RUNNING") return d?.status === "ERROR" ? { status: "error", error: d.error ?? undefined } : { status: "done" };
+    // une autre requête (tâche planifiée, autre écran) travaille : on renvoie où en est la table
+    return { status: "busy", ...(await tableSnapshot(debateId)) };
   }
   try {
     const debate = await db.debate.findUniqueOrThrow({ where: { id: debateId }, select: { state: true } });

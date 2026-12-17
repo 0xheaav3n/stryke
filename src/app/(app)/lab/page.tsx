@@ -29,7 +29,7 @@ import { LabRecord } from "@/features/ai-room/lab-record-card";
 import { DebateChat } from "@/features/ai-room/debate-chat";
 import { ScanSection } from "@/features/ai-room/scan-section";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
-import { currentCapital, dailyDebateId, parisDayBounds } from "@/server/agents/orchestrator";
+import { currentCapital, dailyInfo, parisDayBounds } from "@/server/agents/orchestrator";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatDay } from "@/lib/format";
 
@@ -48,7 +48,7 @@ const DEBATE_STATUS: Record<string, { label: string; tone: string }> = {
   ERROR: { label: "erreur", tone: "#e0a72e" },
 };
 
-export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ match?: string }> }) {
+export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ match?: string; table?: string }> }) {
   return (
     <div className="relative">
       <StadiumBackdrop className="absolute -inset-x-4 -top-5 h-[400px] opacity-80 sm:-inset-x-6 lg:-inset-x-10 lg:-top-10" />
@@ -104,15 +104,15 @@ function tableProgress(d: Debate): TableMatch[] | null {
   }
 }
 
-async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string }> }) {
+async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string; table?: string }> }) {
   await connection();
-  const [{ agents, debates, engine, record }, dailyId, analyzable, params, capital] = await Promise.all([getAiRoom(), dailyDebateId(), getAnalyzableMatches(), searchParams, currentCapital()]);
   const now = new Date();
+  const [{ agents, debates, engine, record }, { debateId: dailyId, held }, analyzable, params, capital] = await Promise.all([getAiRoom(), dailyInfo(now), getAnalyzableMatches(), searchParams, currentCapital()]);
   const running = debates.find((d) => d.status === "RUNNING");
   const runningTable = running ? tableProgress(running) : null;
   const launchBlocked = !engine.ready
     ? engine.mode === "GROQ" ? "Ajoutez la clé GROQ_API_KEY pour lancer une analyse." : "Connectez Ollama et installez le modèle pour lancer une analyse."
-    : running ? "Une analyse est en cours : patientez jusqu'à son billet." : null;
+    : running ? (running.id === dailyId ? "La table prépare le billet du jour : réessaie dans quelques minutes." : "Une analyse est en cours : patientez jusqu'à son billet.") : null;
   const chatAgents = agents.map((a) => ({ id: a.id, name: a.name, accent: a.accent }));
   const dailyAny = dailyId ? debates.find((d) => d.id === dailyId) : undefined;
   // seul un billet de la table (v3) compte : une analyse de l'ancienne version part dans l'historique
@@ -123,8 +123,30 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
   // analyses d'un match demandées aujourd'hui
   const matchAnalyses = debates.filter((d) => d.mode === ANALYST_MODE && d.status === "CLOSED" && d.matchLinks.length === 1 && d.id !== dailyId && d.versions.length === 0 && d.createdAt >= dayStart && d.state?.includes('"match"') && reportOf(d)?.v === 3);
   // pronostics du jour (billet + analyses d'un match), pour les conseils sur mes paris
-  const tableMatches = [dailyReport, ...matchAnalyses.map(reportOf)].flatMap((r) => (r?.v === 3 ? r.matches : []));
+  const tableMatches = [held ? null : dailyReport, ...matchAnalyses.map(reportOf)].flatMap((r) => (r?.v === 3 ? r.matches : []));
   const pool = poolOf(tableMatches);
+  // le billet du jour préparé le matin reste caché jusqu'à midi ; sa préparation avance en silence
+  const dailyHidden = held && (!running || running.id === dailyId);
+  const runningDaily = running && running.id === dailyId;
+
+  // une fenêtre par analyse de la table, toujours au même endroit : quand l'analyse se termine, la fenêtre ouverte
+  // reste ouverte, jusqu'à ce que l'utilisateur la ferme
+  const windows: { id: string; running: boolean; initial: TableMatch[]; total: number; title: string; autoOpen: boolean }[] = [];
+  if (running && runningTable)
+    windows.push({
+      id: running.id,
+      running: true,
+      initial: runningTable,
+      total: running.matchLinks.length,
+      title: runningDaily ? "La table du jour" : (matchNames(running)[0] ?? "La table"),
+      autoOpen: !(held && runningDaily),
+    });
+  if (daily && dailyReport?.v === 3 && !held)
+    windows.push({ id: daily.id, running: false, initial: dailyReport.matches, total: dailyReport.matches.length, title: "La table du jour", autoOpen: params.table === "1" });
+  for (const d of matchAnalyses) {
+    const r = reportOf(d);
+    if (r?.v === 3) windows.push({ id: d.id, running: false, initial: r.matches, total: r.matches.length, title: matchNames(d)[0] ?? "La table", autoOpen: false });
+  }
   const dayAgo = new Date(now.getTime() - 86400_000);
   const key = (d: Debate) => matchNames(d).slice().sort().join("|");
   const seen = new Set<string>(daily ? [key(daily)] : []);
@@ -148,17 +170,12 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
         </p>
       )}
       {engine.ready && !running && <AutoDaily />}
+      {windows.map((w) => (
+        <TableWindow key={w.id} debateId={w.id} running={w.running} initial={w.initial} total={w.total} agents={chatAgents} title={w.title} autoOpen={w.autoOpen} />
+      ))}
 
-      {running && runningTable && (
+      {running && runningTable && !(held && runningDaily) && (
         <section aria-label="Analyse en cours" className="rounded-3xl border border-line bg-surface px-5 py-6 text-center">
-          <TableWindow
-            debateId={running.id}
-            running
-            initial={runningTable}
-            total={running.matchLinks.length}
-            agents={chatAgents}
-            title={running.id === dailyId ? "La table du jour" : (matchNames(running)[0] ?? "La table")}
-          />
           <TableThinking agents={chatAgents} />
           <p className="mt-4 text-lg font-semibold">Les consultants sont à table</p>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-2">
@@ -201,15 +218,26 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
             {daily && <p className="text-xs text-ink-3">{matchDays(daily)} · {dailyReport?.v === 3 ? `${dailyReport.matches.length} matchs passés à la table` : "ancienne analyse"}</p>}
           </div>
         </div>
-        {daily && dailyReport?.v === 3 ? (
+        {dailyHidden ? (
+          <div className="rounded-3xl border border-line bg-surface/80 px-5 py-6 text-center backdrop-blur-sm">
+            <TableThinking agents={chatAgents} />
+            <p className="mt-4 text-lg font-semibold">Disponible à 12h</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-ink-2">
+              {runningDaily && runningTable
+                ? `La table prépare le billet : ${runningTable.length} match${runningTable.length > 1 ? "s" : ""} étudié${runningTable.length > 1 ? "s" : ""} sur ${running.matchLinks.length}. Tous les matchs du jour y passent.`
+                : daily
+                  ? "Le billet est prêt : tous les matchs du jour sont passés à la table. Il se dévoile à midi."
+                  : "Chaque matin à partir de 10h30, la table étudie tous les matchs du jour. Le billet se dévoile à midi, une notification te prévient."}
+            </p>
+          </div>
+        ) : daily && dailyReport?.v === 3 ? (
           <>
-            <TableWindow debateId={daily.id} running={false} initial={dailyReport.matches} total={dailyReport.matches.length} agents={chatAgents} title="La table du jour" />
             <ImpactAlerts debateId={daily.id} closed={daily.versions.length === 0} impacts={daily.impactsFrom} />
             <DayBillet debateId={daily.id} matches={dailyReport.matches} now={now.toISOString()} />
           </>
         ) : daily ? (
           <DebateBody d={daily} agents={chatAgents} featured />
-        ) : running?.id === dailyId && dailyId ? (
+        ) : runningDaily ? (
           <p className="rounded-2xl border border-line px-4 py-5 text-center text-sm text-ink-3">Il arrive : la table est en train de l&apos;écrire.</p>
         ) : (
           <div className="rounded-3xl border border-line bg-surface px-5 py-6 text-center">
@@ -239,7 +267,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
           <MatchAnalysisForm matches={analyzable} initialMatch={params.match ?? null} disabledReason={launchBlocked} />
           {matchAnalyses.map((d) => (
             <div key={d.id} className="border-t border-line pt-4">
-              <DebateBody d={d} agents={chatAgents} featured now={now} />
+              <DebateBody d={d} agents={chatAgents} featured now={now} withWindow={false} />
             </div>
           ))}
         </div>
@@ -303,7 +331,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
 const reportOf = (d: Debate) => (d.mode === ANALYST_MODE ? (d.messages.map((m) => readReport(m.content)).find(Boolean) ?? null) : null);
 
 /** Une analyse terminée : rapport de l'analyste, ou ancienne discussion des spécialistes. */
-function DebateBody({ d, agents, featured = false, now = new Date() }: { d: Debate; agents: Agents; featured?: boolean; now?: Date }) {
+function DebateBody({ d, agents, featured = false, now = new Date(), withWindow = true }: { d: Debate; agents: Agents; featured?: boolean; now?: Date; withWindow?: boolean }) {
   const report = d.mode === ANALYST_MODE ? d.messages.map((m) => readReport(m.content)).find(Boolean) : null;
   if (report?.v === 3)
     return (
@@ -323,7 +351,7 @@ function DebateBody({ d, agents, featured = false, now = new Date() }: { d: Deba
             )}
           </div>
         )}
-        <TableWindow debateId={d.id} running={false} initial={report.matches} total={report.matches.length} agents={agents} title={matchNames(d).length === 1 ? matchNames(d)[0]! : "La table"} />
+        {withWindow && <TableWindow debateId={d.id} running={false} initial={report.matches} total={report.matches.length} agents={agents} title={matchNames(d).length === 1 ? matchNames(d)[0]! : "La table"} />}
         <DayBillet debateId={d.id} matches={report.matches} now={now.toISOString()} />
       </div>
     );

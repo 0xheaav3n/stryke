@@ -6,7 +6,7 @@ export function proxy(request: NextRequest) {
   if (verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
   const { pathname, search } = request.nextUrl;
   // tâche planifiée : la route vérifie elle-même son jeton
-  if (pathname === "/api/cron/refresh") return NextResponse.next();
+  if (pathname === "/api/cron/refresh" || pathname === "/api/cron/lab") return NextResponse.next();
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "non_authentifie" }, { status: 401 });
   const url = request.nextUrl.clone();
   url.pathname = "/login";
