@@ -33,6 +33,29 @@ export const PRICE_LABEL = { bonne: "bonne cote", juste: "cote juste", basse: "c
 const ROLE: Record<string, string> = { SCOUT: "le terrain", DATA_SCIENTIST: "les stats", CONTRARIAN: "contre", QUANT: "le prix", CHAIRMAN: "tranche" };
 
 const noop = () => () => {};
+
+/**
+ * Fenêtre ouverte, gardée hors de la page : si la page se recharge (fin de l'analyse, mise à jour des données), la
+ * fenêtre reprend où elle en était. Elle ne se ferme que sur un geste de l'utilisateur.
+ */
+const OPEN_KEY = "stryke-table-open";
+type OpenState = { id: string; only: string | null; cursor: number; view: "play" | "list" };
+const readOpen = (): OpenState | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    return JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "null") as OpenState | null;
+  } catch {
+    return null;
+  }
+};
+const writeOpen = (s: OpenState | null) => {
+  try {
+    if (s) sessionStorage.setItem(OPEN_KEY, JSON.stringify(s));
+    else sessionStorage.removeItem(OPEN_KEY);
+  } catch {
+    /* navigation privée : la fenêtre reste ouverte tant que la page n'est pas remplacée */
+  }
+};
 type Step = { status: "done" | "busy" | "error"; error?: string; progress?: { done: number; total: number }; partial?: TableMatch[] };
 
 export function TableWindow({
@@ -55,17 +78,24 @@ export function TableWindow({
 }) {
   const router = useRouter();
   const calm = useCalmMotion();
-  const [open, setOpen] = useState(autoOpen);
+  // une fenêtre déjà ouverte sur cette analyse (avant un rechargement de la page) reprend telle quelle ; une analyse
+  // qui démarre ne s'ouvre pas par-dessus une autre fenêtre ouverte
+  const [saved] = useState(() => {
+    const o = readOpen();
+    return { mine: o?.id === debateId ? o : null, other: !!o && o.id !== debateId };
+  });
+  const [open, setOpen] = useState(!!saved.mine || (autoOpen && !saved.other));
   const [matches, setMatches] = useState<TableMatch[]>(initial);
   const [studied, setStudied] = useState(initial.length);
   const [liveState, setLive] = useState(running);
   // la page peut apprendre la fin avant la fenêtre : la fenêtre reste ouverte, seule la discussion s'arrête
   const live = liveState && running;
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"play" | "list">(running || autoOpen ? "play" : "list");
-  const [only, setOnly] = useState<string | null>(null);
-  const [cursor, setCursor] = useState(0);
-  const [beat, setBeat] = useState(0);
+  const [view, setView] = useState<"play" | "list">(saved.mine?.view ?? (running || autoOpen ? "play" : "list"));
+  const [only, setOnly] = useState<string | null>(saved.mine?.only ?? null);
+  const [cursor, setCursor] = useState(saved.mine?.cursor ?? 0);
+  // fenêtre reprise après un rechargement : le match en cours s'affiche d'un coup, pronostic compris
+  const [beat, setBeat] = useState(saved.mine ? 99 : 0);
   const [fast, setFast] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [nowMs] = useState(() => Date.now());
@@ -134,24 +164,24 @@ export function TableWindow({
   const cur = queue[cursor];
   const beats = cur ? cur.voices.length + 1 : 0;
 
-  // la parole passe d'un consultant à l'autre, puis au match suivant
+  // la parole passe d'un consultant à l'autre ; au pronostic, la fenêtre attend l'utilisateur (« Match suivant »)
   useEffect(() => {
-    if (!open || view !== "play" || !cur || calm) return;
-    const speed = fast ? 0.35 : 1;
-    const t = window.setTimeout(
-      () => {
-        if (beat < beats) setBeat((b) => b + 1);
-        else if (cursor < queue.length - 1 || only === null) {
-          setCursor((c) => c + 1);
-          setBeat(0);
-        }
-      },
-      (beat === 0 ? 500 : beat < beats ? 1500 : 2200) * speed,
-    );
+    if (!open || view !== "play" || !cur || calm || beat >= beats) return;
+    const t = window.setTimeout(() => setBeat((b) => b + 1), (beat === 0 ? 500 : 1500) * (fast ? 0.35 : 1));
     return () => window.clearTimeout(t);
-  }, [open, view, cur, beat, beats, cursor, queue.length, calm, fast, only]);
+  }, [open, view, cur, beat, beats, calm, fast]);
+
+  const next = () => {
+    setCursor((c) => c + 1);
+    setBeat(0);
+  };
+
+  useEffect(() => {
+    if (open) writeOpen({ id: debateId, only, cursor, view });
+  }, [open, debateId, only, cursor, view]);
 
   const close = useCallback(() => {
+    writeOpen(null);
     setOpen(false);
     if (running) router.refresh();
   }, [running, router]);
@@ -172,7 +202,11 @@ export function TableWindow({
   // mouvement réduit : la table se lit d'un coup, en liste
   const mode = calm && only === null ? "list" : view;
   const face = (id: string) => agents.find((a) => a.id === id) ?? { id, name: id, accent: "#a1a1aa" };
-  const finished = !live && (mode === "list" || cursor >= queue.length || (only !== null && cursor === queue.length - 1 && beat >= beats));
+  const shownBeat = calm ? beats : beat;
+  const finished = !live && (mode === "list" || cursor >= queue.length || (only !== null && cursor === queue.length - 1 && shownBeat >= beats));
+  // pronostic affiché : la fenêtre reste sur ce match jusqu'à ce que l'utilisateur passe au suivant
+  const atVerdict = mode === "play" && !!cur && shownBeat >= beats && !finished;
+  const hasNext = cursor < queue.length - 1 || (live && only === null);
   const waiting = live && mode === "play" && !cur;
 
   if (!mounted) return null;
@@ -206,7 +240,7 @@ export function TableWindow({
                   {live ? `La table a étudié ${studied} match${studied > 1 ? "s" : ""} sur ${total}` : `${matches.length} match${matches.length > 1 ? "s" : ""} étudié${matches.length > 1 ? "s" : ""}`}
                 </p>
               </div>
-              {mode === "play" && !finished && (
+              {mode === "play" && !finished && !atVerdict && (
                 <button type="button" onClick={() => setFast((f) => !f)} aria-pressed={fast} className={cn("inline-flex size-11 items-center justify-center rounded-xl", fast ? "text-accent" : "text-ink-3")} aria-label="Accélérer">
                   <FastForward className="size-5" />
                 </button>
@@ -249,6 +283,16 @@ export function TableWindow({
             </div>
 
             {/* pied */}
+            {atVerdict && (
+              <div className="flex gap-2 border-t border-line bg-surface/80 p-4 pb-[max(16px,env(safe-area-inset-bottom))] backdrop-blur-md">
+                <button type="button" onClick={() => setView("list")} className="min-h-12 flex-1 rounded-xl border border-line-strong text-sm font-semibold">
+                  Tous les pronostics
+                </button>
+                <button type="button" onClick={next} className="btn-primary min-h-12 flex-1 rounded-xl bg-accent text-sm font-semibold text-bg">
+                  {hasNext ? "Match suivant" : "Terminer"}
+                </button>
+              </div>
+            )}
             {finished && mode === "play" && (
               <div className="flex gap-2 border-t border-line p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
                 <button type="button" onClick={() => setView("list")} className="min-h-12 flex-1 rounded-xl border border-line-strong text-sm font-semibold">
@@ -319,9 +363,15 @@ function MatchTalk({ m, beat, face, index, count, nowMs }: { m: TableMatch; beat
 export function PickCard({ m, nowMs, still = false }: { m: TableMatch; nowMs: number; still?: boolean }) {
   const conf = CONF_STYLE[m.confiance];
   const started = new Date(m.kickoff).getTime() <= nowMs;
+  const ref = useRef<HTMLDivElement>(null);
+  // à la table, le pronostic arrive sous la discussion : on le fait venir à l'écran
+  useEffect(() => {
+    if (!still) ref.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [still]);
   return (
     <motion.div
-      className="rounded-2xl border border-[#d8b45a]/40 bg-gradient-to-br from-[#d8b45a]/[0.09] to-transparent p-4"
+      ref={ref}
+      className="scroll-mb-4 rounded-2xl border border-[#d8b45a]/40 bg-gradient-to-br from-[#d8b45a]/[0.09] to-transparent p-4"
       initial={still ? false : { opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: "spring", stiffness: 300, damping: 24 }}
