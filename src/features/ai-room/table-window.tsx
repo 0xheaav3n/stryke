@@ -241,7 +241,7 @@ export function TableWindow({
                 <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
                   <p className="text-xl font-semibold">La table a fini</p>
                   <p className="max-w-xs text-sm text-ink-2">
-                    {matches.filter((m) => m.pick).length} pronostics proposés. Ils t&apos;attendent dans le billet : à toi de choisir.
+                    {(() => { const k = matches.filter((m) => m.pick).length; return k === 1 ? "1 pronostic proposé. Il t'attend dans le billet : à toi de choisir." : `${k} pronostics proposés. Ils t'attendent dans le billet : à toi de choisir.`; })()}
                   </p>
                 </div>
               )}
@@ -349,7 +349,52 @@ export function PickCard({ m, nowMs, still = false }: { m: TableMatch; nowMs: nu
       ) : (
         <p className="text-sm text-ink-2">Pas de pronostic : aucune cote française disponible pour ce match.</p>
       )}
+      <ModuleDossier m={m} />
     </motion.div>
+  );
+}
+
+const STATUS_STYLE: Record<string, string> = {
+  Confirmé: "border-emerald-400/40 text-emerald-300",
+  Fiable: "border-sky-400/40 text-sky-300",
+  Probable: "border-amber-300/40 text-amber-200",
+  Incertain: "border-orange-400/40 text-orange-300",
+  "Non vérifié": "border-orange-400/40 text-orange-300",
+  Indisponible: "border-line-strong text-ink-3",
+};
+
+/** Le dossier du match, module par module, chacun avec sa fiabilité : ce que la table savait, et ce qu'elle ignorait. */
+function ModuleDossier({ m }: { m: TableMatch }) {
+  const mods = (m.data ?? []).filter((d) => /^\d\d · /.test(d.title));
+  if (!mods.length) return null;
+  const known = mods.filter((d) => d.status && d.status !== "Indisponible").length;
+  return (
+    <details className="group/dossier mt-3 rounded-xl border border-line bg-surface-2/40">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm">
+        <span className="flex-1 font-medium">Le dossier</span>
+        <span className="text-xs text-ink-3">
+          {known} modules renseignés sur {mods.length}
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open/dossier:rotate-180" aria-hidden />
+      </summary>
+      <ul className="space-y-1 px-2 pb-2">
+        {mods.map((d) => (
+          <li key={d.title}>
+            <details className="group/mod rounded-lg">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 text-[13px] hover:bg-surface-2/60">
+                <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                {d.status && <span className={cn("shrink-0 rounded-full border px-1.5 py-px text-[11px]", STATUS_STYLE[d.status] ?? STATUS_STYLE.Indisponible)}>{d.status}</span>}
+              </summary>
+              <ul className="space-y-1 px-2 pb-2 pt-0.5 text-[13px] leading-snug text-ink-2">
+                {d.lines.map((l, i) => (
+                  <li key={i}>{l}</li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

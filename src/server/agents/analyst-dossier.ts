@@ -5,6 +5,8 @@ import type { Candidate, MatchIn } from "./quant-engine";
 import { plainPick } from "./plain";
 import { isFrenchBook, minOdds, playRefusal } from "./analyst-core";
 import type { DataSection, ReportBet } from "./analyst-report";
+import { newsForMatches } from "@/server/news/agent-news";
+import { MODULES, block, formLines, h2hLines, loadLine, newsReliability, record, recordText, share, stakeLine, statAverage, statLine, timeline, timelineLines, type Game, type ModuleBlock } from "./modules";
 
 /**
  * Dossier des faits vérifiés d'un match, construit par l'application à partir de la base :
@@ -60,122 +62,169 @@ interface Built {
   dataIssue: string | null;
 }
 
-type Res = { kickoff: Date; homeTeamId: string; awayTeamId: string; homeScore: number | null; awayScore: number | null };
-const letter = (r: Res, teamId: string) => {
-  const mine = r.homeTeamId === teamId ? r.homeScore! : r.awayScore!;
-  const other = r.homeTeamId === teamId ? r.awayScore! : r.homeScore!;
-  return mine > other ? "V" : mine < other ? "D" : "N";
-};
 
 /**
- * Dossier d'un match. `table` : version pour la table des consultants (rapport v3), sans étiquette « jouable » : le prix
- * informe, il ne décide pas.
+ * Dossier d'un match, organisé selon l'ossature de Stryke (modules 01 à 12) : chaque module donne ce que la base sait,
+ * avec son niveau de fiabilité, et écrit « indisponible » ce qu'elle ne sait pas. `table` : version pour la table des
+ * consultants (rapport v3), sans étiquette « jouable » : le prix informe, il ne décide pas.
  */
 export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date, idea: string | null, opts: { table?: boolean } = {}): Promise<Built> {
   const match = await db.match.findUnique({
     where: { id: m.id },
-    include: { homeTeam: true, awayTeam: true, competition: true, lineups: { select: { side: true, starter: true } }, odds: { select: { market: true, selection: true, fetchedAt: true } } },
+    include: {
+      homeTeam: true,
+      awayTeam: true,
+      competition: true,
+      lineups: { select: { side: true, starter: true } },
+      odds: { select: { market: true, selection: true, price: true, avgPrice: true, books: true, fetchedAt: true } },
+    },
   });
   if (!match) return { text: `[${m.ref}] ${m.label} : match introuvable.`, data: [], dataIssue: "match introuvable" };
   const H = match.homeTeam.name, A = match.awayTeam.name;
-  const [table, seasonRows, homeAll, awayAll, facts] = await Promise.all([
+  const [table, homeGames, awayGames, h2hGames, facts, news] = await Promise.all([
     db.standing.findMany({ where: { competitionId: match.competitionId }, orderBy: { position: "asc" } }),
-    db.match.findMany({
-      where: {
-        competitionId: match.competitionId,
-        status: "FINISHED",
-        homeScore: { not: null },
-        awayScore: { not: null },
-        kickoff: { lt: match.kickoff, gte: new Date(match.kickoff.getTime() - 330 * 86400_000) },
-        OR: [{ homeTeamId: { in: [match.homeTeamId, match.awayTeamId] } }, { awayTeamId: { in: [match.homeTeamId, match.awayTeamId] } }],
-      },
-      select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
-    }),
-    lastGames(match.homeTeamId, match.kickoff),
-    lastGames(match.awayTeamId, match.kickoff),
+    teamGames(match.homeTeamId, match.kickoff),
+    teamGames(match.awayTeamId, match.kickoff),
+    headToHead(match.homeTeamId, match.awayTeamId, match.kickoff),
     getMatchKeyFacts(match.id, now).catch(() => []),
+    newsForMatches([{ ref: m.ref, matchId: m.id }], now).catch(() => []),
   ]);
-  const data: DataSection[] = [];
+  const modules: ModuleBlock[] = [];
   let dataIssue: string | null = null;
-
-  // classement et enjeu
   const st = (id: string) => table.find((s) => s.teamId === id) ?? null;
   const hs = st(match.homeTeamId), as = st(match.awayTeamId);
-  const standLine = (name: string, s: typeof hs) => (s ? `${name} ${s.position}e, ${s.points} pts en ${s.played} matchs (buts ${s.goalsFor}-${s.goalsAgainst})` : `${name} : classement non disponible`);
-  const marks = [1, 4, table.length - 2].filter((p, i, a) => p >= 1 && p <= table.length && a.indexOf(p) === i).map((p) => `${p}e ${table[p - 1]!.points} pts`);
-  const classement = [standLine(H, hs), standLine(A, as), ...(table.length >= 6 ? [`Repères : ${marks.join(" ; ")}`] : [])];
-  data.push({ title: "Classement et enjeu", lines: classement });
+  const rankOf = (id: string) => st(id)?.position ?? null;
+  const sameComp = (games: Game[]) => games.filter((g) => g.competitionId === match.competitionId);
 
-  // forme : 5 derniers matchs, toutes compétitions en base
-  const formOf = (games: Res[], id: string) => (games.length ? games.slice(0, 5).map((g) => letter(g, id)).join("-") : "non disponible");
-  const forme = [`${H} : ${formOf(homeAll, match.homeTeamId)}`, `${A} : ${formOf(awayAll, match.awayTeamId)}`];
-  data.push({ title: "Forme (5 derniers, le plus récent d'abord)", lines: forme });
-
-  // buts à domicile et à l'extérieur, séparés, dans ce championnat
-  const split = (id: string) => {
-    const home = seasonRows.filter((r) => r.homeTeamId === id);
-    const away = seasonRows.filter((r) => r.awayTeamId === id);
-    const sum = (rows: typeof home, f: (r: (typeof home)[number]) => number) => rows.reduce((a, r) => a + f(r), 0);
-    return {
-      home: { n: home.length, gf: sum(home, (r) => r.homeScore!), ga: sum(home, (r) => r.awayScore!) },
-      away: { n: away.length, gf: sum(away, (r) => r.awayScore!), ga: sum(away, (r) => r.homeScore!) },
-    };
-  };
-  const goals: string[] = [];
-  for (const [name, id, s] of [[H, match.homeTeamId, hs], [A, match.awayTeamId, as]] as const) {
-    const g = split(id);
-    if (!g.home.n && !g.away.n) {
-      goals.push(`${name} : pas de match de ce championnat en base`);
-      continue;
-    }
-    goals.push(`${name} à domicile : ${g.home.n} matchs, ${g.home.gf} marqués, ${g.home.ga} encaissés ; à l'extérieur : ${g.away.n} matchs, ${g.away.gf} marqués, ${g.away.ga} encaissés`);
+  // 01 · performance collective : classement, buts domicile / extérieur, production (xG, tirs, grosses occasions)
+  const team: string[] = [];
+  for (const [name, id, s, games] of [[H, match.homeTeamId, hs, homeGames], [A, match.awayTeamId, as, awayGames]] as const) {
+    if (s) team.push(`${name} ${s.position}e sur ${table.length}, ${s.points} pts en ${s.played} matchs (${n2(s.played ? s.points / s.played : 0)} pt/match), buts ${s.goalsFor}-${s.goalsAgainst}`);
+    const comp = sameComp(games);
+    const home = record(comp.filter((g) => g.homeTeamId === id), id), away = record(comp.filter((g) => g.awayTeamId === id), id);
+    const sides = [home.n ? `à domicile ${recordText(home)} (${home.n} matchs)` : null, away.n ? `à l'extérieur ${recordText(away)} (${away.n} matchs)` : null].filter(Boolean);
+    if (sides.length) team.push(`${name} en ${match.competition.name} : ${sides.join(" ; ")}`);
     // contrôle : si tous les matchs du classement sont en base, les buts doivent correspondre exactement
-    if (s && g.home.n + g.away.n === s.played && (g.home.gf + g.away.gf !== s.goalsFor || g.home.ga + g.away.ga !== s.goalsAgainst))
-      dataIssue = `buts de ${name} incohérents entre le classement (${s.goalsFor}-${s.goalsAgainst}) et les matchs en base (${g.home.gf + g.away.gf}-${g.home.ga + g.away.ga})`;
+    if (s && home.n + away.n === s.played && (home.gf + away.gf !== s.goalsFor || home.ga + away.ga !== s.goalsAgainst))
+      dataIssue = `buts de ${name} incohérents entre le classement (${s.goalsFor}-${s.goalsAgainst}) et les matchs en base (${home.gf + away.gf}-${home.ga + away.ga})`;
+    for (const line of [
+      statLine("xG créés", name, statAverage(games, id, "xg", 5), 2),
+      statLine("tirs", name, statAverage(games, id, "shots")),
+      statLine("tirs cadrés", name, statAverage(games, id, "shots_on_target")),
+      statLine("grosses occasions", name, statAverage(games, id, "big_chances")),
+    ])
+      if (line) team.push(line);
   }
-  data.push({ title: "Buts dans ce championnat, domicile / extérieur", lines: goals });
-  // xG (Flashscore) : moyenne sur les derniers matchs de chaque équipe qui en ont un
-  const xg = await Promise.all([xgLine(match.homeTeamId, H, match.kickoff), xgLine(match.awayTeamId, A, match.kickoff)]);
-  const hasXg = xg.some((l) => l.ok);
-  data.push({ title: "xG", lines: hasXg ? xg.map((l) => l.text) : ["Non disponible : Flashscore n'a pas encore fourni de xG pour les derniers matchs de ces équipes."] });
+  modules.push(block(MODULES.TEAM, team.length ? "Confirmé" : "Indisponible", team.length ? team : ["aucun résultat ni classement en base pour ces équipes"]));
 
-  // calendrier et fatigue
-  const rest = (games: Res[], name: string) => {
-    if (!games.length) return `${name} : calendrier non disponible`;
-    const days = Math.floor((match.kickoff.getTime() - games[0]!.kickoff.getTime()) / 86400_000);
-    const recent = games.filter((g) => match.kickoff.getTime() - g.kickoff.getTime() <= 14 * 86400_000).length;
-    return `${name} : dernier match il y a ${days} jours, ${recent} matchs sur les 14 derniers jours`;
-  };
-  data.push({ title: "Calendrier", lines: [rest(homeAll, H), rest(awayAll, A)] });
+  // 02 · tactique : seul le style de possession est mesurable avec nos sources
+  const tactics = [statLine("% de possession", H, statAverage(homeGames, match.homeTeamId, "possession")), statLine("% de possession", A, statAverage(awayGames, match.awayTeamId, "possession"))].filter((l): l is string => !!l);
+  modules.push(
+    block(MODULES.TACTICS, tactics.length ? "Probable" : "Indisponible", [
+      ...tactics.map((l) => l.replace(/ concédés/, " pour l'adversaire")),
+      "système, hauteur du bloc, pressing : aucune source structurée, ne rien supposer",
+    ]),
+  );
 
-  // compositions et absences
+  // 03 · joueurs : compositions et absences (actualités datées, avec niveau de confirmation)
   const starters = (side: string) => match.lineups.filter((l) => l.side === side && l.starter).length;
-  const compos =
-    match.lineups.length > 0
-      ? [`Compositions officielles publiées : ${H} ${starters("HOME")} titulaires, ${A} ${starters("AWAY")} titulaires`]
-      : ["non publiées (officielles environ 1 h avant le coup d'envoi)"];
-  compos.push("absences non vérifiées (aucune source structurée ; voir les actualités)");
-  data.push({ title: "Compositions et absences", lines: compos });
+  const playerNews = news.filter((n) => n.category && ["INJURY", "SUSPENSION", "OFFICIAL_LINEUP", "PROBABLE_LINEUP"].includes(n.category));
+  const players = [
+    match.lineups.length ? `Compositions officielles publiées : ${H} ${starters("HOME")} titulaires, ${A} ${starters("AWAY")} titulaires` : "compositions non publiées (officielles environ 1 h avant le coup d'envoi)",
+    playerNews.length ? `${playerNews.length} actualité${playerNews.length > 1 ? "s" : ""} sur les absences ou compositions : ${playerNews.map((n) => `${n.ref} niveau ${n.level}`).join(", ")}` : "absences non vérifiées : aucune actualité fiable, ne rien supposer",
+  ];
+  modules.push(block(MODULES.PLAYERS, match.lineups.length ? "Confirmé" : newsReliability(playerNews.map((n) => n.level)), players));
 
+  // 04 · forme et dynamique : 5, 10, 15 matchs, corrigée selon le niveau des adversaires
+  const form = [...formLines(H, homeGames, match.homeTeamId, rankOf, table.length), ...formLines(A, awayGames, match.awayTeamId, rankOf, table.length)];
+  modules.push(block(MODULES.FORM, homeGames.length || awayGames.length ? "Confirmé" : "Indisponible", form));
+
+  // 05 · contexte des clubs : actualités hors joueurs (entraîneur, direction, vestiaire, mercato)
+  const clubNews = news.filter((n) => !playerNews.includes(n));
+  modules.push(
+    block(
+      MODULES.CLUB,
+      newsReliability(clubNews.map((n) => n.level)),
+      clubNews.length
+        ? [`${clubNews.length} actualité${clubNews.length > 1 ? "s" : ""} de contexte : ${clubNews.map((n) => `${n.ref} niveau ${n.level}`).join(", ")}`]
+        : ["entraîneur, mercato, vestiaire, direction : rien de documenté cette semaine, ne rien supposer"],
+    ),
+  );
+
+  // 06 · contexte du match : compétition, enjeu, calendrier et fatigue
+  const env = [
+    `${match.competition.name}${match.round ? `, ${match.round}` : ""} · ${hm(match.kickoff)}${match.venue ? ` · ${match.venue}` : ""}`,
+    ...[stakeLine(H, hs?.position ?? null, hs?.points ?? null, table), stakeLine(A, as?.position ?? null, as?.points ?? null, table)].filter((l): l is string => !!l),
+    loadLine(H, match.kickoff, homeGames.map((g) => g.kickoff)),
+    loadLine(A, match.kickoff, awayGames.map((g) => g.kickoff)),
+    "arbitre, météo, état de la pelouse : indisponibles",
+  ];
+  modules.push(block(MODULES.MATCH, "Confirmé", env));
+
+  // 07 · confrontations directes
+  const h2h = h2hLines(h2hGames, match.homeTeamId, H, A);
+  modules.push(block(MODULES.H2H, h2h.length ? "Confirmé" : "Indisponible", h2h.length ? [...h2h, "poids limité : effectifs et entraîneurs ont pu changer"] : ["aucune confrontation en base"]));
+
+  // 08 · coups de pied arrêtés : corners (seule mesure disponible)
+  const corners = [statLine("corners obtenus", H, statAverage(homeGames, match.homeTeamId, "corners")), statLine("corners obtenus", A, statAverage(awayGames, match.awayTeamId, "corners"))].filter((l): l is string => !!l);
+  modules.push(block(MODULES.SET_PIECES, corners.length ? "Fiable" : "Indisponible", corners.length ? corners : ["corners, coups francs, penalties : non fournis par nos sources pour ces équipes"]));
+
+  // 09 · analyse temporelle : quand les équipes marquent et encaissent
+  const tl = [...timelineLines(H, timeline(homeGames, match.homeTeamId)), ...timelineLines(A, timeline(awayGames, match.awayTeamId))];
+  modules.push(block(MODULES.TIMELINE, tl.length ? "Fiable" : "Indisponible", tl.length ? tl : ["minutes des buts non disponibles pour assez de matchs"]));
+
+  // 10 · scénarios : déroulements plausibles selon le modèle de buts
+  if (m.model) {
+    const mx = m.model.matrix;
+    const sum = (f: (i: number, j: number) => boolean) => mx.reduce((a, row, i) => a + row.reduce((b, v, j) => b + (f(i, j) ? v : 0), 0), 0);
+    const p00 = mx[0]?.[0] ?? 0;
+    const lh = m.model.lambdaHome, la = m.model.lambdaAway;
+    const first = (1 - p00) * (lh / (lh + la));
+    modules.push(
+      block(MODULES.SCENARIOS, "Probable", [
+        `buts attendus : ${H} ${n2(lh)}, ${A} ${n2(la)}`,
+        `${H} ouvre le score : ${share(first)} ; ${A} ouvre le score : ${share(1 - p00 - first)} ; 0-0 : ${share(p00)}`,
+        `match fermé (2 buts ou moins) : ${share(sum((i, j) => i + j <= 2))} ; les deux marquent : ${share(sum((i, j) => i > 0 && j > 0))}`,
+      ]),
+    );
+  } else modules.push(block(MODULES.SCENARIOS, "Indisponible", ["modèle de buts indisponible (pas assez de matchs en base)"]));
+
+  // 11 · marchés : ceux que les bookmakers cotent pour ce match
+  const markets = [...new Set(bets.map((c) => c.market))];
+  modules.push(block(MODULES.MARKETS, markets.length ? "Fiable" : "Indisponible", markets.length ? [`marchés étudiés : ${markets.map(marketName).join(", ")}`] : ["aucun marché coté"]));
+
+  // 12 · cotes : marge du bookmaker, nombre de bookmakers, meilleure cote contre la moyenne
+  const x = match.odds.filter((o) => o.market === "1X2");
+  const odds: string[] = [];
+  if (x.length === 3) {
+    const margin = x.reduce((a, o) => a + 1 / o.price, 0) - 1;
+    odds.push(`1X2 : marge des meilleures cotes ${share(Math.max(0, margin))}${x[0]!.books ? `, ${x[0]!.books} bookmakers comparés` : ""}`);
+    const spread = x.filter((o) => o.avgPrice).map((o) => `${o.selection === "1" ? H : o.selection === "2" ? A : "nul"} ${n2(o.price)} contre ${n2(o.avgPrice!)} en moyenne`);
+    if (spread.length) odds.push(`meilleure cote / moyenne : ${spread.join(" ; ")}`);
+  }
+  const fetched = x[0]?.fetchedAt ?? match.odds[0]?.fetchedAt ?? null;
+  if (fetched) odds.push(`relevé à ${hm(fetched)}`);
+  odds.push("cotes d'ouverture et mouvements : non conservés");
+  modules.push(block(MODULES.ODDS, match.odds.length ? "Confirmé" : "Indisponible", match.odds.length ? odds : ["aucune cote pour ce match"]));
+
+  // panneau « données » : un module par section, avec sa fiabilité, puis les cotes
+  const data: DataSection[] = modules.map((mod) => ({ title: `${mod.id} · ${mod.name}`, status: mod.status, lines: mod.lines }));
   if (facts.length) data.push({ title: "Chiffres clés", lines: facts.slice(0, 5).map((f) => f.text) });
-  if (m.model) data.push({ title: "Modèle de buts", lines: [`${H} ${n2(m.model.lambdaHome)} buts attendus, ${A} ${n2(m.model.lambdaAway)}`] });
+  const fetchedOf = (c: Candidate) => match.odds.find((o) => o.market === c.market && o.selection === c.selection)?.fetchedAt ?? null;
+  data.push({
+    title: "Cotes et probabilités",
+    lines: bets.length ? bets.map((c) => `${plainPick(c)} · ${n2(c.odds)} (${c.bookmaker}${fetchedOf(c) ? `, relevée à ${hm(fetchedOf(c)!)}` : ""})`) : ["Aucune cote exploitable pour ce match."],
+  });
 
-  // paris évalués
-  const fetched = (c: Candidate) => match.odds.find((o) => o.market === c.market && o.selection === c.selection)?.fetchedAt ?? null;
-  // texte compact pour l'analyste (le panneau données affiche le détail avec l'heure du relevé)
   const betLines = bets.map((c) => {
     if (opts.table) return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)} · la cote paie ${pct(1 / c.odds)} · nos chiffres : ${pct(c.pFinal)} de chance`;
     const no = playRefusal(c);
     return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)}${isFrenchBook(c.bookmaker) ? "" : " (UK)"} · la cote paie ${pct(1 / c.odds)} · chance ${pct(c.pFinal)} (marché ${pct(c.pMarket)}, modèle ${c.pModel !== null ? pct(c.pModel) : "absent"}) · ${no ? `non jouable : ${no.replace(/^cote d'un bookmaker britannique : /, "")}` : "JOUABLE"}`;
   });
-  data.push({
-    title: "Cotes et probabilités",
-    lines: bets.length ? bets.map((c) => `${plainPick(c)} · ${n2(c.odds)} (${c.bookmaker}${fetched(c) ? `, relevée à ${hm(fetched(c)!)}` : ""})`) : ["Aucune cote exploitable pour ce match."],
-  });
-
   const text = [
-    `[${m.ref}] ${m.label} · ${match.competition.name} · ${hm(match.kickoff)}${match.venue ? ` · ${match.venue}` : ""}`,
-    ...data.filter((d) => d.title !== "Cotes et probabilités" && (d.title !== "xG" || hasXg)).map((d) => `${d.title} : ${d.lines.join(" ; ")}`),
+    `[${m.ref}] ${m.label} · ${match.competition.name} · ${hm(match.kickoff)}`,
+    ...modules.map((mod) => `${mod.id} ${mod.name} [${mod.status}] : ${mod.lines.join(" ; ")}`),
+    ...(facts.length ? [`Chiffres clés : ${facts.slice(0, 3).map((f) => f.text).join(" ; ")}`] : []),
     ...(dataIssue ? [opts.table ? `ALERTE DONNÉES : ${dataIssue}. Baisse ta confiance.` : `ALERTE DONNÉES : ${dataIssue}. Aucun verdict JOUER possible sur ce match.`] : []),
     ...(idea ? [`IDÉE DE L'UTILISATEUR : ${idea}`] : []),
     betLines.length ? `Paris évalués :\n  ${betLines.join("\n  ")}` : "Paris évalués : aucun (pas de cote exploitable).",
@@ -183,31 +232,72 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
   return { text, data, dataIssue };
 }
 
-async function lastGames(teamId: string, before: Date): Promise<Res[]> {
-  return db.match.findMany({
+const MARKET_NAMES: Record<string, string> = { "1X2": "résultat", DC: "double chance", DNB: "remboursé si nul", OU: "nombre de buts", BTTS: "les deux marquent", Buteur: "buteur" };
+const marketName = (k: string) => MARKET_NAMES[k] ?? k;
+
+const STAT_KEYS = ["xg", "shots", "shots_on_target", "big_chances", "possession", "corners"];
+
+/** 15 derniers matchs terminés d'une équipe (toutes compétitions en base), avec statistiques et minutes des buts. */
+async function teamGames(teamId: string, before: Date): Promise<Game[]> {
+  const rows = await db.match.findMany({
     where: { status: "FINISHED", isDemo: false, kickoff: { lt: before }, homeScore: { not: null }, awayScore: { not: null }, OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
-    select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
+    select: {
+      kickoff: true,
+      competitionId: true,
+      homeTeamId: true,
+      awayTeamId: true,
+      homeScore: true,
+      awayScore: true,
+      stats: { where: { key: { in: STAT_KEYS } }, select: { key: true, home: true, away: true } },
+      events: { where: { type: "GOAL" }, select: { minute: true, side: true } },
+    },
+    orderBy: { kickoff: "desc" },
+    take: 15,
+  });
+  return rows.map(toGame);
+}
+
+/** Les 8 dernières confrontations entre les deux équipes. */
+async function headToHead(a: string, b: string, before: Date): Promise<Game[]> {
+  const rows = await db.match.findMany({
+    where: {
+      status: "FINISHED",
+      isDemo: false,
+      kickoff: { lt: before },
+      homeScore: { not: null },
+      awayScore: { not: null },
+      OR: [
+        { homeTeamId: a, awayTeamId: b },
+        { homeTeamId: b, awayTeamId: a },
+      ],
+    },
+    select: { kickoff: true, competitionId: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
     orderBy: { kickoff: "desc" },
     take: 8,
   });
+  return rows.map((r) => toGame({ ...r, stats: [], events: [] }));
 }
 
-/** xG moyen créé et concédé sur les 5 derniers matchs terminés de l'équipe qui ont un xG (source Flashscore). */
-async function xgLine(teamId: string, name: string, before: Date): Promise<{ ok: boolean; text: string }> {
-  const games = await db.match.findMany({
-    where: { status: "FINISHED", isDemo: false, kickoff: { lt: before }, stats: { some: { key: "xg" } }, OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
-    select: { homeTeamId: true, stats: { where: { key: "xg" }, select: { home: true, away: true } } },
-    orderBy: { kickoff: "desc" },
-    take: 5,
-  });
-  if (!games.length) return { ok: false, text: `${name} : xG non disponible` };
-  let made = 0, conceded = 0;
-  for (const g of games) {
-    const s = g.stats[0]!;
-    const home = g.homeTeamId === teamId;
-    made += home ? s.home : s.away;
-    conceded += home ? s.away : s.home;
-  }
-  const k = games.length;
-  return { ok: true, text: `${name} : ${n2(made / k)} xG créés et ${n2(conceded / k)} concédés par match (moyenne des ${k} derniers matchs avec xG, Flashscore)` };
+function toGame(r: {
+  kickoff: Date;
+  competitionId: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  stats: { key: string; home: number; away: number }[];
+  events: { minute: number; side: string }[];
+}): Game {
+  return {
+    kickoff: r.kickoff,
+    competitionId: r.competitionId,
+    homeTeamId: r.homeTeamId,
+    awayTeamId: r.awayTeamId,
+    homeScore: r.homeScore!,
+    awayScore: r.awayScore!,
+    stats: r.stats,
+    goals: r.events.filter((e) => e.side === "HOME" || e.side === "AWAY").map((e) => ({ minute: e.minute, side: e.side as "HOME" | "AWAY" })),
+  };
 }
+
+

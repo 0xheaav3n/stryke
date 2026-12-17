@@ -13,7 +13,7 @@ import type { Candidate } from "./quant-engine";
 /** En dessous, la cote ne rapporte presque rien pour le risque pris : jamais proposée. */
 export const ODDS_FLOOR = 1.2;
 /** Matchs par appel à l'IA (taille du dossier, limites de l'IA gratuite). */
-export const TABLE_BATCH = 4;
+export const TABLE_BATCH = 3;
 /** Paris proposés à la table par match. */
 export const MENU_SIZE = 8;
 /** Plafond de sécurité d'une analyse du jour. */

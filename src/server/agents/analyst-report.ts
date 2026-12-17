@@ -67,6 +67,8 @@ export interface ReportBet {
 }
 export interface DataSection {
   title: string;
+  /** fiabilité du module (Confirmé, Fiable, Probable, Incertain, Non vérifié, Indisponible) */
+  status?: string;
   lines: string[];
 }
 export interface ReportMatchV2 {
