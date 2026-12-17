@@ -16,7 +16,7 @@ export async function settleFromResults(db: PrismaClient) {
   for (const leg of legs) {
     const m = leg.match;
     if (!m || m.homeScore === null || m.awayScore === null) continue;
-    const status = settleByScore(leg.market, leg.selection, m.homeScore, m.awayScore);
+    const status = settleByScore(leg.market, leg.selection, m.homeScore, m.awayScore, m.htHome !== null && m.htAway !== null ? { h: m.htHome, a: m.htAway } : null);
     if (!status) continue;
     await db.betLeg.update({ where: { id: leg.id }, data: { status } });
     touched.add(leg.betId);
@@ -75,14 +75,14 @@ export async function settleLabOptions(db: PrismaClient) {
   if (!legs.length) return 0;
   const matches = await db.match.findMany({
     where: { id: { in: [...new Set(legs.map((l) => l.matchId!))] }, status: "FINISHED", isDemo: false },
-    select: { id: true, kickoff: true, homeScore: true, awayScore: true, odds: { select: { market: true, selection: true, price: true, fetchedAt: true } } },
+    select: { id: true, kickoff: true, homeScore: true, awayScore: true, htHome: true, htAway: true, odds: { select: { market: true, selection: true, price: true, fetchedAt: true } } },
   });
   const byId = new Map(matches.map((m) => [m.id, m]));
   const touched = new Set<string>();
   for (const l of legs) {
     const m = byId.get(l.matchId!);
     if (!m || m.homeScore === null || m.awayScore === null) continue;
-    const result = settleByScore(l.market, l.selection, m.homeScore, m.awayScore);
+    const result = settleByScore(l.market, l.selection, m.homeScore, m.awayScore, m.htHome !== null && m.htAway !== null ? { h: m.htHome, a: m.htAway } : null);
     if (!result) continue;
     const closing = l.closingOdds ?? m.odds.find((o) => o.market === l.market && o.selection === l.selection && isClosingQuote(o.fetchedAt, m.kickoff))?.price ?? null;
     await db.suggestionLeg.update({ where: { id: l.id }, data: { result, closingOdds: closing } });

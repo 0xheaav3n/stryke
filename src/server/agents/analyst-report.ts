@@ -64,6 +64,8 @@ export interface ReportBet {
   minOdds: number;
   /** raison pour laquelle le pari n'est pas jouable, ou null */
   refusal: string | null;
+  /** aucune cote relevée : `odds` est la cote juste (la cote minimale à obtenir chez son bookmaker) */
+  unpriced?: boolean;
 }
 export interface DataSection {
   title: string;
@@ -139,6 +141,29 @@ export interface TableMatch {
   /** pronostic choisi par l'application faute de réponse des consultants */
   fallback: boolean;
   data: DataSection[];
+  /** autres pronostics de la table pour ce match (au plus 2), avec la phrase de Vector sur leur prix */
+  extras?: TableExtra[];
+  /** toutes les probabilités d'avant-match du match, par famille de paris */
+  catalogue?: CatalogueFamily[];
+  /** buts attendus utilisés pour le catalogue, et leur origine */
+  lambdas?: { home: number; away: number; source: "marché" | "modèle" };
+}
+export interface TableExtra {
+  pick: ReportBet;
+  price: PriceTag | null;
+  text: string;
+}
+export interface CatalogueItem {
+  label: string;
+  market: string;
+  selection: string;
+  p: number;
+  /** meilleure cote relevée (bookmaker agréé en France), sinon null */
+  odds: number | null;
+}
+export interface CatalogueFamily {
+  family: string;
+  items: CatalogueItem[];
 }
 export interface AnalystReportV3 {
   v: 3;

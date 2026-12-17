@@ -251,6 +251,8 @@ export interface Candidate {
   margin: number;
   /** donnée factuelle utile au débat (ex. buts du joueur cette saison) */
   info?: string;
+  /** option du catalogue sans cote relevée : `odds` est la cote juste */
+  unpriced?: boolean;
 }
 
 /**

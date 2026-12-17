@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import type { TableMatch } from "@/server/agents/analyst-report";
 import { AddPick } from "./add-pick";
 import type { PoolPick } from "./pool";
-import { openTable, CONF_STYLE, PRICE_LABEL } from "./table-window";
+import { openTable, CONF_STYLE, PRICE_LABEL, legOf, oddsText } from "./table-window";
 
 const HM = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
@@ -37,23 +37,35 @@ export function DayBillet({ debateId, matches, now }: { debateId: string; matche
                   <span className="data w-11 shrink-0 text-xs text-ink-3">{started ? "commencé" : HM.format(new Date(m.kickoff))}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-ink-3">{m.label}</span>
-                    <span className="block truncate text-[15px] font-semibold">{m.pick ? m.pick.label : "Pas de cote française"}</span>
+                    <span className="block truncate text-[15px] font-semibold">{m.pick ? m.pick.label : "Pas de pronostic"}</span>
                     <span className="mt-0.5 flex items-center gap-1.5 text-xs">
                       {m.pick && <span className={cn("rounded-full border px-1.5 py-px font-medium", CONF_STYLE[m.confiance].cls)}>{m.confiance}</span>}
-                      {m.price && <span className="truncate text-ink-3">{PRICE_LABEL[m.price]}</span>}
+                      {m.price ? <span className="truncate text-ink-3">{PRICE_LABEL[m.price]}</span> : m.pick?.unpriced && <span className="truncate text-ink-3">cote à vérifier</span>}
+                      {!!m.extras?.length && <span className="shrink-0 text-ink-3">+{m.extras.length} option{m.extras.length > 1 ? "s" : ""}</span>}
                     </span>
                   </span>
-                  {m.pick && <span className="data shrink-0 text-lg font-semibold">{n2(m.pick.odds)}</span>}
+                  {m.pick && <span className="data shrink-0 text-lg font-semibold">{oddsText(m.pick)}</span>}
                   {m.pick && (
                     <span onClick={(e) => e.stopPropagation()}>
-                      <AddPick
-                        disabled={started}
-                        leg={{ matchId: m.matchId, matchLabel: m.label, competition: m.competition, market: m.pick.market, selection: m.pick.selection, odds: m.pick.odds }}
-                      />
+                      <AddPick disabled={started} leg={legOf(m, m.pick)} />
                     </span>
                   )}
                 </summary>
                 <div className="space-y-3 px-4 pb-4 pl-[72px]">
+                  {!!m.extras?.length && (
+                    <ul className="space-y-2">
+                      {m.extras.map((x) => (
+                        <li key={x.pick.ref} className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-medium leading-snug">{x.pick.label}</span>
+                            <span className="block text-xs text-ink-3">autre option · {x.pick.unpriced ? "cote à vérifier" : x.price ? PRICE_LABEL[x.price] : x.pick.bookmaker}</span>
+                          </span>
+                          <span className="data shrink-0 text-sm font-semibold">{oddsText(x.pick)}</span>
+                          <AddPick disabled={started} leg={legOf(m, x.pick)} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   {oracle && (
                     <p className="text-sm leading-snug text-ink-2">
                       <span className="font-semibold text-[#e6c877]">Oracle · </span>
@@ -119,6 +131,28 @@ export function SlipBoard({ pool, capital }: { pool: PoolPick[]; capital: number
   );
 }
 
+/** Cote d'une option sans cote relevée : l'utilisateur saisit celle de son bookmaker (au moins la cote juste conseillée). */
+function CheckOdds({ slipId, legKey, min }: { slipId: string; legKey: string; min: number }) {
+  const [v, setV] = useState("");
+  const x = Number(v.replace(",", "."));
+  const ok = Number.isFinite(x) && x >= 1.01 && x <= 1000;
+  return (
+    <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <input
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        inputMode="decimal"
+        placeholder={`≥ ${n2(min)}`}
+        aria-label={`Cote de ton bookmaker (conseillé : au moins ${n2(min)})`}
+        className="field tabular h-10 w-20 !px-2 text-sm"
+      />
+      <button type="button" disabled={!ok} onClick={() => slip.setOdds(legKey, Math.round(x * 100) / 100, slipId)} className="min-h-10 rounded-lg border border-accent/50 px-2 text-xs font-semibold text-accent disabled:opacity-40">
+        OK
+      </button>
+    </span>
+  );
+}
+
 function SlipCard({ s, active, pool, capital, multi, onSaved }: { s: Slip; active: boolean; pool: PoolPick[]; capital: number | null; multi: boolean; onSaved: (msg: string) => void }) {
   const [state, action, pending] = useActionState(createBetAction, initial);
   const [stake, setStake] = useState("");
@@ -138,6 +172,7 @@ function SlipCard({ s, active, pool, capital, multi, onSaved }: { s: Slip; activ
   );
   const extra = suggest ? pool.find((p) => p.matchId === suggest.matchId) : undefined;
   const total = s.legs.reduce((a, l) => a * l.odds, 1);
+  const unchecked = s.legs.some((l) => l.check);
   const st = Number(stake.replace(",", "."));
   const json = JSON.stringify(s.legs.map(({ matchId, matchLabel, competition, market, selection, odds }) => ({ matchId, matchLabel, competition, market, selection, odds })));
   return (
@@ -159,7 +194,7 @@ function SlipCard({ s, active, pool, capital, multi, onSaved }: { s: Slip; activ
               <span className="block truncate text-sm font-medium">{legPick(l.matchLabel, l.market, l.selection)}</span>
               <span className="block truncate text-xs text-ink-3">{l.matchLabel}</span>
             </span>
-            <span className="data shrink-0 text-sm">{n2(l.odds)}</span>
+            {l.check ? <CheckOdds slipId={s.id} legKey={l.key} min={l.odds} /> : <span className="data shrink-0 text-sm">{n2(l.odds)}</span>}
             <button type="button" onClick={(e) => (e.stopPropagation(), slip.remove(l.key, s.id))} className="inline-flex size-11 shrink-0 items-center justify-center text-ink-3" aria-label={`Retirer ${l.matchLabel}`}>
               <X className="size-4" />
             </button>
@@ -197,7 +232,7 @@ function SlipCard({ s, active, pool, capital, multi, onSaved }: { s: Slip; activ
           <span className="mb-1 block text-xs text-ink-3">Mise fictive{capital ? ` · capital ${Math.round(capital)} €` : ""}</span>
           <input name="stake" value={stake} onChange={(e) => setStake(e.target.value)} inputMode="decimal" placeholder="10" className="field tabular w-full" required />
         </label>
-        <button type="submit" disabled={pending || !(st > 0)} className="btn-primary inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-bg disabled:opacity-50">
+        <button type="submit" disabled={pending || !(st > 0) || unchecked} className="btn-primary inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-bg disabled:opacity-50">
           {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
           Valider{st > 0 ? ` · gain ${Math.round(st * total * 100) / 100} €` : ""}
         </button>
@@ -205,6 +240,7 @@ function SlipCard({ s, active, pool, capital, multi, onSaved }: { s: Slip; activ
           <Trash2 className="size-4" />
         </button>
       </form>
+      {unchecked && <p className="mt-2 text-xs text-warn">Saisis la cote de ton bookmaker pour chaque sélection « à vérifier », puis valide.</p>}
       {state.message && !state.ok && <p className="mt-2 text-sm text-warn">{state.message}</p>}
     </section>
   );

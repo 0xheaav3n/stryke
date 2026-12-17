@@ -11,7 +11,7 @@ import { AddPick } from "./add-pick";
 import { StadiumBackdrop } from "./stadium-backdrop";
 import { useCalmMotion } from "@/lib/use-calm-motion";
 import { cn } from "@/lib/cn";
-import type { TableMatch } from "@/server/agents/analyst-report";
+import type { ReportBet, TableMatch } from "@/server/agents/analyst-report";
 
 /*
  * La fenêtre de la table : à chaque analyse, elle s'ouvre, les consultants prennent la parole match par match en
@@ -30,6 +30,19 @@ export const CONF_STYLE = {
   faible: { label: "Confiance faible", cls: "border-warn/50 bg-warn/10 text-warn" },
 } as const;
 export const PRICE_LABEL = { bonne: "bonne cote", juste: "cote juste", basse: "cote basse" } as const;
+
+/** Cote d'un pronostic : « 2,10 », ou « ≥ 2,44 » quand aucune cote n'a été relevée (cote minimale à obtenir). */
+export const oddsText = (b: Pick<ReportBet, "odds" | "unpriced">) => `${b.unpriced ? "≥ " : ""}${n2(b.odds)}`;
+/** Sélection prête pour le bulletin. */
+export const legOf = (m: Pick<TableMatch, "matchId" | "label" | "competition">, b: ReportBet) => ({
+  matchId: m.matchId,
+  matchLabel: m.label,
+  competition: m.competition,
+  market: b.market,
+  selection: b.selection,
+  odds: b.odds,
+  ...(b.unpriced ? { check: true } : {}),
+});
 const ROLE: Record<string, string> = { SCOUT: "le terrain", DATA_SCIENTIST: "les stats", CONTRARIAN: "contre", QUANT: "le prix", CHAIRMAN: "tranche" };
 
 const noop = () => () => {};
@@ -378,27 +391,43 @@ export function PickCard({ m, nowMs, still = false }: { m: TableMatch; nowMs: nu
     >
       {m.pick ? (
         <>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#e6c877]">Pronostic</p>
+          <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#e6c877]">{m.extras?.length ? "Pronostic principal" : "Pronostic"}</p>
           <div className="mt-1 flex items-start justify-between gap-3">
             <p className="text-lg font-semibold leading-tight">{m.pick.label}</p>
-            <p className="data shrink-0 text-2xl font-semibold">{n2(m.pick.odds)}</p>
+            <p className="data shrink-0 text-2xl font-semibold">{oddsText(m.pick)}</p>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
             <span className={cn("rounded-full border px-2 py-0.5 font-medium", conf.cls)}>{conf.label}</span>
             {m.price && <span className="rounded-full border border-line-strong px-2 py-0.5 text-ink-2">{PRICE_LABEL[m.price]}</span>}
-            <span className="text-ink-3">{m.pick.bookmaker}</span>
+            <span className="text-ink-3">{m.pick.unpriced ? "cote à vérifier chez ton bookmaker" : m.pick.bookmaker}</span>
           </div>
           <div className="mt-3">
-            <AddPick
-              size="lg"
-              disabled={started}
-              leg={{ matchId: m.matchId, matchLabel: m.label, competition: m.competition, market: m.pick.market, selection: m.pick.selection, odds: m.pick.odds }}
-            />
+            <AddPick size="lg" disabled={started} leg={legOf(m, m.pick)} />
           </div>
+          {!!m.extras?.length && (
+            <div className="mt-4 border-t border-[#d8b45a]/25 pt-3">
+              <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#e6c877]">Autres options</p>
+              <ul className="mt-2 space-y-2">
+                {m.extras.map((x) => (
+                  <li key={x.pick.ref} className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-medium leading-snug">{x.pick.label}</span>
+                      <span className="block text-xs text-ink-3">
+                        {x.pick.unpriced ? "cote à vérifier" : x.price ? PRICE_LABEL[x.price] : x.pick.bookmaker} · {Math.round(x.pick.p * 100)} % selon nos chiffres
+                      </span>
+                    </span>
+                    <span className="data shrink-0 text-base font-semibold">{oddsText(x.pick)}</span>
+                    <AddPick disabled={started} leg={legOf(m, x.pick)} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </>
       ) : (
-        <p className="text-sm text-ink-2">Pas de pronostic : aucune cote française disponible pour ce match.</p>
+        <p className="text-sm text-ink-2">Pas de pronostic : aucune donnée suffisante pour ce match.</p>
       )}
+      <CatalogueDossier m={m} />
       <ModuleDossier m={m} />
     </motion.div>
   );
@@ -412,6 +441,52 @@ const STATUS_STYLE: Record<string, string> = {
   "Non vérifié": "border-orange-400/40 text-orange-300",
   Indisponible: "border-line-strong text-ink-3",
 };
+
+/** Toutes les probabilités d'avant-match du match, par famille : de quoi vérifier chaque pronostic possible. */
+function CatalogueDossier({ m }: { m: TableMatch }) {
+  if (!m.catalogue?.length) return null;
+  const count = m.catalogue.reduce((a, f) => a + f.items.length, 0);
+  return (
+    <details className="group/cat mt-3 rounded-xl border border-line bg-surface-2/40">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm">
+        <span className="flex-1 font-medium">Toutes les probabilités</span>
+        <span className="text-xs text-ink-3">{count} paris étudiés</span>
+        <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open/cat:rotate-180" aria-hidden />
+      </summary>
+      {m.lambdas && (
+        <p className="px-3 pb-1 text-xs text-ink-3">
+          Buts attendus : {m.home.shortName} {n2(m.lambdas.home)}, {m.away.shortName} {n2(m.lambdas.away)} · calés sur {m.lambdas.source === "marché" ? "les cotes des bookmakers" : "le modèle de buts"}. Cote juste = 1 ÷ probabilité.
+        </p>
+      )}
+      <ul className="space-y-1 px-2 pb-2">
+        {m.catalogue.map((f) => (
+          <li key={f.family}>
+            <details className="group/fam rounded-lg">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 text-[13px] hover:bg-surface-2/60">
+                <span className="min-w-0 flex-1 truncate">{f.family}</span>
+                <span className="text-[11px] text-ink-3">{f.items.length}</span>
+              </summary>
+              <ul className="px-1.5 pb-2 text-[13px]">
+                {f.items
+                  .slice()
+                  .sort((a, b) => b.p - a.p)
+                  .map((it) => (
+                    <li key={`${it.market}|${it.selection}`} className="flex items-baseline gap-2 border-b border-line/50 py-1 last:border-0">
+                      <span className="min-w-0 flex-1 leading-snug text-ink-2">{it.label}</span>
+                      <span className="data w-10 shrink-0 text-right">{Math.round(it.p * 100)} %</span>
+                      <span className="data w-[5.5rem] shrink-0 whitespace-nowrap text-right text-ink-3" title={it.odds ? "meilleure cote relevée" : "cote juste"}>
+                        {it.odds ? n2(it.odds) : `juste ${n2(1 / it.p)}`}
+                      </span>
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 /** Le dossier du match, module par module, chacun avec sa fiabilité : ce que la table savait, et ce qu'elle ignorait. */
 function ModuleDossier({ m }: { m: TableMatch }) {
@@ -460,7 +535,7 @@ function TableList({ matches, face, live, nowMs }: { matches: TableMatch[]; face
           <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-3 py-2">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-medium">{m.label}</span>
-              <span className="block truncate text-[13px] text-ink-2">{m.pick ? `${m.pick.label} · ${n2(m.pick.odds)}` : "pas de cote"}</span>
+              <span className="block truncate text-[13px] text-ink-2">{m.pick ? `${m.pick.label} · ${oddsText(m.pick)}${m.extras?.length ? ` · +${m.extras.length} option${m.extras.length > 1 ? "s" : ""}` : ""}` : "pas de pronostic"}</span>
             </span>
             <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium", CONF_STYLE[m.confiance].cls)}>{m.confiance}</span>
             <ChevronDown className="size-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />

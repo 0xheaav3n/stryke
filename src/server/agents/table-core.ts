@@ -2,7 +2,10 @@ import { z } from "zod";
 import { isFrenchBook, unknownNumbers } from "./analyst-core";
 import { CONFIDENCE, type PriceTag, type TableVoice, type VoiceId } from "./analyst-report";
 import { plainPick } from "./plain";
-import type { Candidate } from "./quant-engine";
+import type { Candidate, MatchIn } from "./quant-engine";
+import { byFamily, catalogue, fitLambdas, keyOf, marketTargets, unpricedOptions, type CatEntry } from "./catalogue";
+import type { CatalogueFamily } from "./analyst-report";
+import { legPick } from "@/features/bankroll/combo";
 
 /*
  * Table des consultants (rapport v3) : règles pures, testables.
@@ -14,8 +17,12 @@ import type { Candidate } from "./quant-engine";
 export const ODDS_FLOOR = 1.2;
 /** Matchs par appel à l'IA (taille du dossier, limites de l'IA gratuite). */
 export const TABLE_BATCH = 3;
-/** Paris proposés à la table par match. */
+/** Paris cotés proposés à la table par match (s'y ajoutent jusqu'à 6 options du catalogue sans cote). */
 export const MENU_SIZE = 8;
+/** Options du catalogue sans cote présentées à la table. */
+export const UNPRICED_SIZE = 6;
+/** Pronostics au plus par match : le principal et deux autres. */
+export const MAX_PICKS = 3;
 /** Plafond de sécurité d'une analyse du jour. */
 export const MAX_TABLE_MATCHES = 48;
 
@@ -43,7 +50,12 @@ export function menuOf(cands: Candidate[], matchRef: string): Candidate[] {
 }
 
 /** Le prix, en une phrase claire, calculée par l'application (voix de Vector) : il informe, il ne tranche pas. */
-export function priceOf(c: Pick<Candidate, "odds" | "pFinal">): { tag: PriceTag; text: string } {
+export function priceOf(c: Pick<Candidate, "odds" | "pFinal" | "unpriced">): { tag: PriceTag | null; text: string } {
+  if (c.unpriced)
+    return {
+      tag: null,
+      text: `Pas de cote relevée pour ce pari : nos chiffres lui donnent ${Math.round(c.pFinal * 100)}\u00a0% de chances. Il vaut le coup si ton bookmaker paie au moins ${c.odds.toFixed(2).replace(".", ",")}.`,
+    };
   const paid = 1 / c.odds;
   const diff = c.pFinal - paid;
   const p = `${Math.round(c.pFinal * 100)}\u00a0%`;
@@ -56,7 +68,7 @@ export function priceOf(c: Pick<Candidate, "odds" | "pFinal">): { tag: PriceTag;
 
 /** Pronostic de repli, si les consultants n'en donnent pas : le résultat le plus probable entre 1,30 et 3,50. */
 export function fallbackPick(menu: Candidate[]): Candidate | null {
-  return menu.filter((c) => c.odds >= 1.3 && c.odds <= 3.5 && c.market !== "Buteur").sort((a, b) => b.pFinal - a.pFinal)[0] ?? null;
+  return menu.filter((c) => !c.unpriced && c.odds >= 1.3 && c.odds <= 3.5 && c.market !== "Buteur").sort((a, b) => b.pFinal - a.pFinal)[0] ?? null;
 }
 
 export function tableSchemaFor(matchRefs: string[], candidateRefs: string[]) {
@@ -71,13 +83,14 @@ export function tableSchemaFor(matchRefs: string[], candidateRefs: string[]) {
           properties: {
             ref: { type: "string", enum: matchRefs },
             pari: { type: "string", enum: ["", ...candidateRefs] },
+            autres: { type: "array", items: { type: "string", enum: candidateRefs }, maxItems: MAX_PICKS - 1 },
             confiance: { type: "string", enum: [...CONFIDENCE] },
             scout: text,
             atlas: text,
             ghost: text,
             oracle: text,
           },
-          required: ["ref", "pari", "confiance", "scout", "atlas", "ghost", "oracle"],
+          required: ["ref", "pari", "autres", "confiance", "scout", "atlas", "ghost", "oracle"],
         },
       },
     },
@@ -91,6 +104,7 @@ export const TableOutput = z.object({
       z.object({
         ref: z.string(),
         pari: z.string().default(""),
+        autres: z.array(z.string()).default([]),
         confiance: z.string().default("moyenne"),
         scout: z.string().default(""),
         atlas: z.string().default(""),
@@ -105,6 +119,8 @@ export type TableOutput = z.infer<typeof TableOutput>;
 export interface TableChecked {
   ref: string;
   pick: Candidate | null;
+  /** autres pronostics (au plus 2), d'autres marchés que le principal */
+  extras: Candidate[];
   confiance: (typeof CONFIDENCE)[number];
   /** voix des consultants (sans Vector, ajouté par l'application) */
   voices: TableVoice[];
@@ -134,7 +150,14 @@ export function checkTable(out: TableOutput, menus: Map<string, Candidate[]>, ct
     if (!ref || !menus.has(ref) || res.some((x) => x.ref === ref)) continue;
     const cRef = /\bC\d+\b/i.exec(m.pari)?.[0]?.toUpperCase();
     const c = cRef ? all.get(cRef) : undefined;
-    const pick = c && c.matchRef === ref && c.odds >= ODDS_FLOOR ? c : null;
+    const valid = (x: Candidate | undefined): x is Candidate => !!x && x.matchRef === ref && x.odds >= ODDS_FLOOR;
+    const asked = [m.pari, ...m.autres].map((r) => /\bC\d+\b/i.exec(r)?.[0]?.toUpperCase()).map((r) => (r ? all.get(r) : undefined));
+    // le principal d'abord ; s'il manque, la première autre option devient le principal
+    const picks: Candidate[] = [];
+    for (const x of [c, ...asked.slice(1)])
+      if (valid(x) && !picks.some((p) => p.ref === x.ref || p.market === x.market) && picks.length < MAX_PICKS) picks.push(x);
+    const pick = picks[0] ?? null;
+    const extras = picks.slice(1);
     const confiance = (CONFIDENCE as readonly string[]).includes(m.confiance) ? (m.confiance as TableChecked["confiance"]) : "moyenne";
     let dropped = 0;
     const voices: TableVoice[] = [];
@@ -151,7 +174,61 @@ export function checkTable(out: TableOutput, menus: Map<string, Candidate[]>, ct
     add("DATA_SCIENTIST", m.atlas);
     add("CONTRARIAN", m.ghost);
     add("CHAIRMAN", m.oracle);
-    res.push({ ref, pick, confiance, voices, dropped });
+    res.push({ ref, pick, extras, confiance, voices, dropped });
   }
   return res;
+}
+
+/**
+ * Catalogue d'un match : toutes les probabilités d'avant-match (grille de scores calée sur les cotes, sinon sur le
+ * modèle de buts), les options sans cote à présenter à la table, et un résumé lisible pour le dossier.
+ */
+export function catalogueOf(m: MatchIn, cands: Candidate[], firstRef: number) {
+  const t = marketTargets(m.odds);
+  const lambdas = t ? { ...fitLambdas(t), source: "marché" as const } : m.model ? { home: m.model.lambdaHome, away: m.model.lambdaAway, source: "modèle" as const } : null;
+  if (!lambdas) return null;
+  const entries = catalogue(lambdas.home, lambdas.away);
+  const mine = cands.filter((c) => c.matchRef === m.ref && isFrenchBook(c.bookmaker));
+  const priced = new Map(mine.map((c) => [keyOf(c), c]));
+  const options: Candidate[] = unpricedOptions(entries, new Set(priced.keys()), UNPRICED_SIZE).map((e, i) => {
+    const fair = Math.ceil((1 / e.p) * 100) / 100;
+    return {
+      ref: `C${firstRef + i}`,
+      matchRef: m.ref,
+      matchId: m.id,
+      matchLabel: m.label,
+      competition: m.competition,
+      market: e.market,
+      selection: e.selection,
+      odds: fair,
+      bookmaker: "cote à vérifier",
+      winamax: null,
+      books: null,
+      pMarket: e.p,
+      pModel: e.p,
+      pFinal: e.p,
+      ev: 0,
+      value: false,
+      fresh: true,
+      margin: 0,
+      unpriced: true,
+    };
+  });
+  const label = (e: CatEntry) => legPick(m.label, e.market, e.selection);
+  const pc = (p: number) => `${Math.round(p * 100)} %`;
+  const families: CatalogueFamily[] = byFamily(entries).map((f) => ({
+    family: f.family,
+    items: f.items.map((e) => ({ label: label(e), market: e.market, selection: e.selection, p: Math.round(e.p * 1000) / 1000, odds: priced.get(keyOf(e))?.odds ?? null })),
+  }));
+  // pour le dossier : les trois sélections les plus probables de chaque famille (hors certitudes au-dessus de 90 %)
+  const lines = byFamily(entries).map(
+    (f) =>
+      `${f.family} : ${f.items
+        .filter((e) => e.p <= 0.9)
+        .sort((a, b) => b.p - a.p)
+        .slice(0, 3)
+        .map((e) => `${label(e)} ${pc(e.p)}`)
+        .join(" ; ")}`,
+  );
+  return { lambdas, options, families, lines: [`buts attendus ${m.home} ${lambdas.home.toFixed(2).replace(".", ",")}, ${m.away} ${lambdas.away.toFixed(2).replace(".", ",")} (calés sur ${lambdas.source === "marché" ? "les cotes" : "le modèle de buts"})`, ...lines] };
 }

@@ -14,6 +14,8 @@ export interface SlipLeg {
   market: string;
   selection: string;
   odds: number;
+  /** cote à vérifier chez son bookmaker (option du Lab sans cote relevée : `odds` est la cote minimale conseillée) */
+  check?: boolean;
 }
 export interface Slip {
   id: string;
@@ -86,6 +88,10 @@ export const slip = {
   },
   replace(legs: Omit<SlipLeg, "key">[]) {
     edit(read().active, () => legs.map((l) => ({ ...l, key: keyOf(l) })));
+  },
+  /** Cote relevée par l'utilisateur chez son bookmaker, pour une sélection « cote à vérifier ». */
+  setOdds(key: string, odds: number, id = read().active) {
+    edit(id, (legs) => legs.map((l) => (l.key === key ? { ...l, odds, check: false } : l)));
   },
   remove(key: string, id = read().active) {
     edit(id, (legs) => legs.filter((l) => l.key !== key));

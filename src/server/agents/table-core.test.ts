@@ -58,8 +58,8 @@ describe("table des consultants", () => {
     const out = checkTable(
       {
         matchs: [
-          { ref: "M1", pari: "C2", confiance: "forte", scout: "Benfica a gagné ses 5 derniers matchs à domicile.", atlas: "Benfica marque 2,4 buts par match.", ghost: "Braga reste dangereux en contre (C2).", oracle: "On suit Benfica." },
-          { ref: "M2", pari: "C2", confiance: "énorme", scout: "", atlas: "", ghost: "", oracle: "Match ouvert." },
+          { ref: "M1", pari: "C2", autres: [], confiance: "forte", scout: "Benfica a gagné ses 5 derniers matchs à domicile.", atlas: "Benfica marque 2,4 buts par match.", ghost: "Braga reste dangereux en contre (C2).", oracle: "On suit Benfica." },
+          { ref: "M2", pari: "C2", autres: [], confiance: "énorme", scout: "", atlas: "", ghost: "", oracle: "Match ouvert." },
         ],
       },
       menus,

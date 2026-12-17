@@ -35,7 +35,8 @@ export function reportBet(c: Candidate, fetchedAt: Date | null): ReportBet {
     pModel: c.pModel,
     ev: c.ev,
     minOdds: minOdds(c.pFinal),
-    refusal: playRefusal(c),
+    refusal: c.unpriced ? null : playRefusal(c),
+    ...(c.unpriced ? { unpriced: true } : {}),
   };
 }
 
@@ -68,7 +69,7 @@ interface Built {
  * avec son niveau de fiabilité, et écrit « indisponible » ce qu'elle ne sait pas. `table` : version pour la table des
  * consultants (rapport v3), sans étiquette « jouable » : le prix informe, il ne décide pas.
  */
-export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date, idea: string | null, opts: { table?: boolean } = {}): Promise<Built> {
+export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date, idea: string | null, opts: { table?: boolean; catalogue?: string[] } = {}): Promise<Built> {
   const match = await db.match.findUnique({
     where: { id: m.id },
     include: {
@@ -213,10 +214,11 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
   const fetchedOf = (c: Candidate) => match.odds.find((o) => o.market === c.market && o.selection === c.selection)?.fetchedAt ?? null;
   data.push({
     title: "Cotes et probabilités",
-    lines: bets.length ? bets.map((c) => `${plainPick(c)} · ${n2(c.odds)} (${c.bookmaker}${fetchedOf(c) ? `, relevée à ${hm(fetchedOf(c)!)}` : ""})`) : ["Aucune cote exploitable pour ce match."],
+    lines: bets.filter((c) => !c.unpriced).length ? bets.filter((c) => !c.unpriced).map((c) => `${plainPick(c)} · ${n2(c.odds)} (${c.bookmaker}${fetchedOf(c) ? `, relevée à ${hm(fetchedOf(c)!)}` : ""})`) : ["Aucune cote exploitable pour ce match."],
   });
 
   const betLines = bets.map((c) => {
+    if (opts.table && c.unpriced) return `${c.ref} ${plainPick(c)} · pas de cote relevée · nos chiffres : ${pct(c.pFinal)} de chance (cote juste ${n2(c.odds)})`;
     if (opts.table) return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)} · la cote paie ${pct(1 / c.odds)} · nos chiffres : ${pct(c.pFinal)} de chance`;
     const no = playRefusal(c);
     return `${c.ref} ${plainPick(c)} · cote ${n2(c.odds)}${isFrenchBook(c.bookmaker) ? "" : " (UK)"} · la cote paie ${pct(1 / c.odds)} · chance ${pct(c.pFinal)} (marché ${pct(c.pMarket)}, modèle ${c.pModel !== null ? pct(c.pModel) : "absent"}) · ${no ? `non jouable : ${no.replace(/^cote d'un bookmaker britannique : /, "")}` : "JOUABLE"}`;
@@ -225,6 +227,7 @@ export async function buildMatchDossier(m: MatchIn, bets: Candidate[], now: Date
     `[${m.ref}] ${m.label} · ${match.competition.name} · ${hm(match.kickoff)}`,
     ...modules.map((mod) => `${mod.id} ${mod.name} [${mod.status}] : ${mod.lines.join(" ; ")}`),
     ...(facts.length ? [`Chiffres clés : ${facts.slice(0, 3).map((f) => f.text).join(" ; ")}`] : []),
+    ...(opts.catalogue?.length ? [`Catalogue (probabilités de tous les paris d'avant-match) :\n  ${opts.catalogue.join("\n  ")}`] : []),
     ...(dataIssue ? [opts.table ? `ALERTE DONNÉES : ${dataIssue}. Baisse ta confiance.` : `ALERTE DONNÉES : ${dataIssue}. Aucun verdict JOUER possible sur ce match.`] : []),
     ...(idea ? [`IDÉE DE L'UTILISATEUR : ${idea}`] : []),
     betLines.length ? `Paris évalués :\n  ${betLines.join("\n  ")}` : "Paris évalués : aucun (pas de cote exploitable).",

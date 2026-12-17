@@ -9,8 +9,9 @@ import { EngineError, EngineParseError, EngineRateLimitError } from "./engines/e
 import { loadTable } from "./orchestrator";
 import { buildMatchDossier, reportBet } from "./analyst-dossier";
 import { ANALYST_PREFIX, VOICE_IDS, type AnalystReportV3, type ReportBet, type TableMatch, type TableVoice } from "./analyst-report";
-import { TABLE_BATCH, TableOutput, checkTable, fallbackPick, menuOf, priceOf, tableSchemaFor } from "./table-core";
+import { TABLE_BATCH, TableOutput, catalogueOf, checkTable, fallbackPick, menuOf, priceOf, tableSchemaFor } from "./table-core";
 import { plainPick } from "./plain";
+import { compatible } from "./catalogue";
 import type { Candidate } from "./quant-engine";
 
 /** Réglages et avancement d'une analyse de la table, gardés dans `Debate.state`. */
@@ -36,7 +37,9 @@ Pour chaque match, propose LE pronostic le plus sensé, comme un vrai connaisseu
 Règles absolues :
 1. Aucun fait inventé : un module « Indisponible » reste inconnu, ne le comble jamais par une supposition (blessures, système de jeu, arbitre, météo…).
 2. Chaque chiffre est copié EXACTEMENT du dossier de CE match, au plus un par phrase ; une phrase avec un chiffre absent du dossier est supprimée.
-3. Le pronostic (pari) est un code C# de CE match, n'importe quel marché. Vide seulement si aucun pari n'est listé.
+3. « pari » est LE pronostic principal : un code C# de CE match, n'importe quel marché. Vide seulement si aucun pari n'est listé.
+   « autres » : 0 à 2 pronostics de plus, d'AUTRES marchés, seulement si l'opportunité est réelle (au plus 3 par match en tout). Jamais contradictoires avec le principal, jamais la même idée déclinée (pas « victoire » puis « victoire ou nul »). Liste vide si rien ne s'impose.
+   Étudie tout le catalogue du match (résultat, mi-temps, buts, buts des équipes, scores et écarts, combinés du match) avant de choisir. Un pari « pas de cote relevée » est valable : Clément vérifiera la cote chez son bookmaker.
 4. Pondère selon la fiabilité : « Confirmé » et « Fiable » pèsent, « Probable » nuance, « Non vérifié » et « Incertain » ne fondent jamais un pronostic. Les confrontations directes pèsent peu. Petit échantillon (moins de 5 matchs) : prudence. Ne compte pas deux fois le même facteur.
 Pour chaque match :
 - confiance : « forte » si les modules fiables convergent, « moyenne » s'il reste un doute sérieux, « faible » si le match est très ouvert ou si des modules importants sont indisponibles.
@@ -108,9 +111,20 @@ async function tableBatch(
   const ideaCand =
     state.kind === "match" && state.idea && m0 ? (candidates.find((c) => c.matchRef === m0.ref && c.market === state.idea!.market && c.selection === state.idea!.selection) ?? null) : null;
   if (ideaCand && m0 && !menus.get(m0.ref)!.includes(ideaCand)) menus.get(m0.ref)!.push(ideaCand);
+  // catalogue : toutes les probabilités d'avant-match, et des options sans cote à côté des paris cotés
+  let nextRef = Math.max(0, ...candidates.map((c) => Number(c.ref.slice(1)) || 0)) + 1;
+  const cats = new Map<string, ReturnType<typeof catalogueOf>>();
+  for (const m of ordered) {
+    const cat = catalogueOf(m, candidates, nextRef);
+    if (cat) {
+      nextRef += cat.options.length;
+      menus.get(m.ref)!.push(...cat.options);
+    }
+    cats.set(m.ref, cat);
+  }
   const ideaText = state.kind === "match" && state.idea && m0 ? `${legPick(m0.label, state.idea.market, state.idea.selection)}${ideaCand ? ` (pari ${ideaCand.ref})` : " : pas de cote disponible"}. L'oracle dit clairement si cette idée tient.` : null;
 
-  const built = await Promise.all(ordered.map((m) => buildMatchDossier(m, menus.get(m.ref)!, now, m === m0 ? ideaText : null, { table: true })));
+  const built = await Promise.all(ordered.map((m) => buildMatchDossier(m, menus.get(m.ref)!, now, m === m0 ? ideaText : null, { table: true, catalogue: cats.get(m.ref)?.lines })));
   const news = await attachNewsToDebate(debateId, batch, now).catch(() => ({ text: "" }));
   const sections = Object.fromEntries(ordered.map((m, i) => [m.ref, `${built[i]!.text}\n${news.text}`]));
   const labels = Object.fromEntries(ordered.map((m) => [m.ref, m.label]));
@@ -125,7 +139,7 @@ async function tableBatch(
   const notes: string[] = [];
   if (asked.length) {
     const prompt = [
-      `TABLE DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${asked.length} match${asked.length > 1 ? "s" : ""}. « Nos chiffres » = 75 % marché (marge retirée) + 25 % modèle de buts.`,
+      `TABLE DU ${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" })} — ${asked.length} match${asked.length > 1 ? "s" : ""}. « Nos chiffres » = 75 % marché (marge retirée) + 25 % modèle de buts ; le catalogue vient d'une grille de scores calée sur les cotes.`,
       ...asked.map((m) => sections[m.ref]!.replace(`\n${news.text}`, "")),
       clip(news.text.trim(), 2000),
       `Réponds pour les ${asked.length} matchs (${asked.map((m) => m.ref).join(", ")}), un élément de « matchs » chacun.`,
@@ -142,7 +156,7 @@ async function tableBatch(
           schema,
           temperature: 0.35,
           attempt,
-          maxTokens: 2600,
+          maxTokens: 3000,
           timeoutMs: 50_000,
         });
         const r = TableOutput.safeParse(raw);
@@ -175,6 +189,15 @@ async function tableBatch(
     if (fallback) voices.push({ id: "CHAIRMAN", text: `Pronostic de repli, choisi par l'application : ${plainPick(pick!)}, le résultat le plus probable à une cote raisonnable.` });
     voices.sort((a, b) => VOICE_ORDER.get(a.id)! - VOICE_ORDER.get(b.id)!);
     const t = teams.find((x) => x.id === m.id);
+    const cat = cats.get(m.ref);
+    // garde-fou : ni option contradictoire avec le principal, ni simple variante de lui (ni entre elles)
+    const kept: Candidate[] = [];
+    for (const x of c?.extras ?? [])
+      if (!cat || !pick || [pick, ...kept].every((y) => compatible(cat.lambdas.home, cat.lambdas.away, y, x))) kept.push(x);
+    const extras = kept.map((x) => {
+      const pr = priceOf(x);
+      return { pick: rb(x), price: pr.tag, text: pr.text };
+    });
     return {
       ref: m.ref,
       matchId: m.id,
@@ -189,6 +212,8 @@ async function tableBatch(
       voices,
       fallback,
       data: built[k]!.data,
+      extras,
+      ...(cat ? { catalogue: cat.families, lambdas: cat.lambdas } : {}),
     };
   });
   // un match de la table introuvable (supprimé entre-temps) : on le note pour ne pas boucler
@@ -222,43 +247,44 @@ async function publish(debateId: string, refs: string[], state: TableState, now:
   await db.debateMessage.create({ data: { debateId, agentId: "CHAIRMAN", round: 1, stance: "ANALYSE", content: ANALYST_PREFIX + JSON.stringify(report) } });
   // chaque pronostic est suivi (bilan, cote de clôture) ; aucune mise n'est imposée
   for (const m of matches) {
-    const p = m.pick;
-    if (!p) continue;
+    const picks = [...(m.pick ? [{ p: m.pick, extra: false }] : []), ...(m.extras ?? []).map((x) => ({ p: x.pick, extra: true }))];
+    if (!picks.length) continue;
     const match = await db.match.findUnique({ where: { id: m.matchId }, select: { competition: { select: { name: true } } } });
-    await db.suggestion.create({
-      data: {
-        debateId,
-        agentId: "CHAIRMAN",
-        kind: "SINGLE",
-        market: p.market,
-        selection: p.selection,
-        odds: p.odds,
-        rationale: clip(m.voices.find((v) => v.id === "CHAIRMAN")?.text ?? "Pronostic de la table.", 600),
-        confidence: p.p,
-        status: "PROPOSED",
-        risk: "PRONO",
-        stake: null,
-        expectedValue: p.ev,
-        support: JSON.stringify({ legs: [], confiance: m.confiance, price: m.price }),
-        legs: {
-          create: [
-            {
-              matchId: m.matchId,
-              matchLabel: m.label,
-              competition: match?.competition.name ?? m.competition,
-              market: p.market,
-              selection: p.selection,
-              odds: p.odds,
-              bookmaker: p.bookmaker,
-              estimatedProbability: p.p,
-              marketProb: p.pMarket,
-              modelProb: p.pModel,
-              position: 0,
-            },
-          ],
+    for (const { p, extra } of picks)
+      await db.suggestion.create({
+        data: {
+          debateId,
+          agentId: "CHAIRMAN",
+          kind: "SINGLE",
+          market: p.market,
+          selection: p.selection,
+          odds: p.odds,
+          rationale: clip(extra ? `Autre option de la table : ${p.label}.` : (m.voices.find((v) => v.id === "CHAIRMAN")?.text ?? "Pronostic de la table."), 600),
+          confidence: p.p,
+          status: "PROPOSED",
+          risk: "PRONO",
+          stake: null,
+          expectedValue: p.ev,
+          support: JSON.stringify({ legs: [], confiance: m.confiance, price: m.price, extra, unpriced: !!p.unpriced }),
+          legs: {
+            create: [
+              {
+                matchId: m.matchId,
+                matchLabel: m.label,
+                competition: match?.competition.name ?? m.competition,
+                market: p.market,
+                selection: p.selection,
+                odds: p.odds,
+                bookmaker: p.bookmaker,
+                estimatedProbability: p.p,
+                marketProb: p.pMarket,
+                modelProb: p.pModel,
+                position: 0,
+              },
+            ],
+          },
         },
-      },
-    });
+      });
   }
   await db.debate.update({
     where: { id: debateId },

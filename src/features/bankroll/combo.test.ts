@@ -35,6 +35,7 @@ describe("settleByScore", () => {
   it("règle double chance et BTTS ; laisse les autres marchés", () => {
     expect(settleByScore("Double chance", "X2", 1, 1)).toBe("WON");
     expect(settleByScore("Les deux équipes marquent", "Oui", 1, 0)).toBe("LOST");
-    expect(settleByScore("Score exact", "2-1", 2, 1)).toBeNull();
+    expect(settleByScore("Score exact", "2-1", 2, 1)).toBe("WON");
+    expect(settleByScore("Corners", "Plus de 9,5", 2, 1)).toBeNull();
   });
 });

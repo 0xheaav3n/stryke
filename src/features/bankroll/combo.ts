@@ -1,3 +1,5 @@
+import { marketLabel, settleMarket } from "./markets";
+
 /**
  * Règles des paris combinés (et simples, qui sont des combinés d'une sélection).
  * - Une sélection perdue  → combiné perdu.
@@ -40,6 +42,8 @@ export function impliedProbability(legs: { odds: number }[]) {
 
 /** Libellé lisible d'une sélection : « 1 » sur « A – B » devient « A », « X » devient « Nul ». */
 export function legPick(matchLabel: string, market: string, selection: string) {
+  const cat = marketLabel(matchLabel, market, selection);
+  if (cat) return cat;
   // « Plus/Moins 3,5 » + « Plus de 3,5 » → « Plus de 3,5 buts »
   if (/^(plus|moins) de [\d.,]+$/i.test(selection.trim())) return `${selection.trim()} buts`;
   const [home, away] = matchLabel.split(" – ");
@@ -57,7 +61,9 @@ export function legPick(matchLabel: string, market: string, selection: string) {
  * Résultat d'une sélection à partir du score final (temps réglementaire).
  * Renvoie null quand le marché ne peut pas être réglé avec le seul score : la sélection reste à régler à la main.
  */
-export function settleByScore(market: string, selection: string, home: number, away: number): "WON" | "LOST" | null {
+export function settleByScore(market: string, selection: string, home: number, away: number, ht: { h: number; a: number } | null = null): "WON" | "LOST" | null {
+  const cat = settleMarket(market, selection, { h: home, a: away }, ht);
+  if (cat) return cat;
   const total = home + away;
   const res = home > away ? "1" : home < away ? "2" : "X";
   const win = (b: boolean) => (b ? "WON" : "LOST");

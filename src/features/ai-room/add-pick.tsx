@@ -11,6 +11,8 @@ export interface PickLeg {
   market: string;
   selection: string;
   odds: number;
+  /** pas de cote relevée : `odds` est la cote minimale, à vérifier chez son bookmaker */
+  check?: boolean;
 }
 
 /** Ajoute un pronostic au pari en préparation (bulletin actif) ; un second appui le retire. */
