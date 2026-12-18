@@ -8,6 +8,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
 import { OPENING_GATE, Opening } from "@/components/brand/opening";
+import { LaunchCover } from "@/components/brand/launch-cover";
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <Opening />
         {children}
+        <LaunchCover />
       </body>
     </html>
   );

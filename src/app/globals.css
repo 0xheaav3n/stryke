@@ -89,6 +89,17 @@ h3 {
 .opening-done .opening {
   display: none;
 }
+/* voile posé quand l'application installée passe en arrière-plan (launch-cover.tsx) : même fond que la cinématique */
+.launch-cover {
+  display: none;
+}
+html.app-away .launch-cover {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--color-bg);
+}
 
 /* Grain photographique, très léger : casse l'aspect « numérique » des aplats et des dégradés */
 .grain {
