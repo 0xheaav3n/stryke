@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { duplicateIds } from "@/features/bankroll/duplicates";
 import { ChartLine, ChevronDown, ClipboardPaste, History, Settings2, Trash2, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -39,6 +40,7 @@ export default function BankrollPage() {
 async function BankrollContent() {
   await connection();
   const bankroll = await getBankroll();
+  const dups = duplicateIds(bankroll.bets);
   const s = bankroll.summary;
   const currency = bankroll.settings.currency;
 
@@ -92,7 +94,7 @@ async function BankrollContent() {
           <CardHeader
             title="Historique"
             icon={<History className="size-4" />}
-            hint={`${bankroll.bets.length} pari${bankroll.bets.length > 1 ? "s" : ""}`}
+            hint={`${bankroll.bets.length} pari${bankroll.bets.length > 1 ? "s" : ""}${dups.size ? ` · ${dups.size} doublon${dups.size > 1 ? "s" : ""} probable${dups.size > 1 ? "s" : ""}` : ""}`}
             action={
               bankroll.hasDemoBets ? (
                 <form action={clearDemoBetsAction}>
@@ -112,6 +114,7 @@ async function BankrollContent() {
               <ul className="divide-y divide-line">
                 {bankroll.bets.map((b) => {
                   const p = betProfit(b);
+                  const dup = dups.has(b.id);
                   return (
                     <li key={b.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                       <div className="min-w-0 flex-1">
@@ -121,6 +124,11 @@ async function BankrollContent() {
                           {b.isDemo && <DemoBadge />}
                           {b.agent && <Badge>{b.agent.name}</Badge>}
                           {b.freebet && <Badge tone="accent">Freebet</Badge>}
+                          {dup && (
+                            <span title="Même mise, même cote et mêmes sélections qu'un pari placé juste avant : à supprimer s'il a été saisi deux fois">
+                              <Badge tone="neg">Doublon ?</Badge>
+                            </span>
+                          )}
                         </div>
                         {b.kind === "COMBO" && <LegBar statuses={b.legs.map((l) => l.status)} />}
                         {b.kind === "COMBO" ? (

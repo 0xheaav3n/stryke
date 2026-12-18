@@ -1,5 +1,6 @@
 "use server";
 
+import { isDuplicateOf } from "@/features/bankroll/duplicates";
 import { requireAuth } from "@/server/auth/guard";
 import { revalidatePath } from "next/cache";
 import { BANKROLL_TAG, invalidateTag } from "@/server/cache";
@@ -165,7 +166,7 @@ export async function clearDemoBetsAction() {
 /**
  * Importe des tickets joués chez un bookmaker (texte collé, voir parseTickets). Chaque sélection est rattachée au
  * match de la base quand les deux équipes correspondent, pour que le bilan du Lab reconnaisse un pronostic joué.
- * Un ticket déjà importé (même heure, même mise, même cote) est ignoré.
+ * Un ticket déjà présent (même mise, même cote, mêmes sélections, à moins de 24 h) est ignoré.
  */
 export async function importTicketsAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   await requireAuth();
@@ -189,8 +190,12 @@ export async function importTicketsAction(_prev: ActionState, form: FormData): P
     const same = (ticketName: string, team: { name: string; shortName: string; aliases: string | null }) => names(team).some((n) => teamMatches(ticketName, n));
     let created = 0, skipped = 0, linked = 0, legsTotal = 0;
     for (const t of tickets) {
-      const dup = await db.bet.findFirst({ where: { placedAt: t.placedAt, stake: t.stake, odds: t.odds, isDemo: false } });
-      if (dup) {
+      // déjà là : même mise, même cote, mêmes sélections à moins de 24 h (quelle que soit l'heure saisie)
+      const near = await db.bet.findMany({
+        where: { isDemo: false, stake: t.stake, placedAt: { gte: new Date(t.placedAt.getTime() - 86400_000), lte: new Date(t.placedAt.getTime() + 86400_000) } },
+        select: { stake: true, odds: true, market: true, selection: true, placedAt: true, status: true, legs: { select: { market: true, selection: true, odds: true } } },
+      });
+      if (isDuplicateOf({ stake: t.stake, odds: t.odds, market: t.legs[0]!.market, selection: t.legs[0]!.selection, placedAt: t.placedAt, legs: t.legs }, near)) {
         skipped++;
         continue;
       }
