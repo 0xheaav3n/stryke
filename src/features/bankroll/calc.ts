@@ -128,21 +128,50 @@ export function breakdown(bets: BetLike[], keyOf: (b: BetLike) => string): Break
 }
 
 export interface CapitalPoint {
+  /** midi (UTC) du jour, pour un axe proportionnel aux dates */
   t: number;
   label: string;
   capital: number;
+  /** paris réglés ce jour-là */
+  bets: number;
+  /** résultat net du jour */
+  dayProfit: number;
 }
 
-/** Évolution du capital, un point par pari réglé (gagné, perdu, remboursé), dans l'ordre de règlement. */
-export function capitalTimeline(initialCapital: number, bets: BetLike[], start: Date): CapitalPoint[] {
-  const settled = bets
-    .filter((b) => b.settledAt && (b.status === "WON" || b.status === "LOST" || b.status === "VOID"))
-    .sort((a, b) => a.settledAt!.getTime() - b.settledAt!.getTime());
+const DAY_MS = 86400_000;
+/** Jour calendaire à Paris (AAAA-MM-JJ). */
+export function parisDay(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+const noonOf = (day: string) => {
+  const [y, m, dd] = day.split("-").map(Number) as [number, number, number];
+  return Date.UTC(y, m - 1, dd, 12);
+};
+
+/**
+ * Évolution du capital jour par jour : un point par jour où des paris ont été réglés (capital en fin de journée),
+ * précédé du capital de départ la veille du premier. `when` donne la date d'un pari (par défaut son règlement) :
+ * le service y met la date des matchs quand elle est connue, plutôt que le moment où le résultat a été saisi.
+ */
+export function capitalTimeline(initialCapital: number, bets: BetLike[], start: Date, when: (b: BetLike) => Date | null = (b) => b.settledAt): CapitalPoint[] {
+  const byDay = new Map<string, { profit: number; bets: number }>();
+  for (const b of bets) {
+    if (b.status !== "WON" && b.status !== "LOST" && b.status !== "VOID") continue;
+    const at = when(b) ?? b.settledAt ?? b.placedAt;
+    const key = parisDay(at);
+    const row = byDay.get(key) ?? { profit: 0, bets: 0 };
+    row.profit += betProfit(b);
+    row.bets++;
+    byDay.set(key, row);
+  }
+  const days = [...byDay.keys()].sort();
+  const first = days.length ? noonOf(days[0]!) - DAY_MS : noonOf(parisDay(start));
   let capital = initialCapital;
-  const points: CapitalPoint[] = [{ t: start.getTime(), label: "Départ", capital }];
-  for (const b of settled) {
-    capital = round2(capital + betProfit(b));
-    points.push({ t: b.settledAt!.getTime(), label: `${b.market}`, capital });
+  const points: CapitalPoint[] = [{ t: first, label: "Départ", capital, bets: 0, dayProfit: 0 }];
+  for (const day of days) {
+    const r = byDay.get(day)!;
+    capital = round2(capital + r.profit);
+    points.push({ t: noonOf(day), label: day, capital, bets: r.bets, dayProfit: round2(r.profit) });
   }
   return points;
 }

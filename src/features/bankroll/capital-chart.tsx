@@ -31,7 +31,10 @@ function TooltipBox({ active, payload, initial }: { active?: boolean; payload?: 
   const delta = p.capital - initial;
   return (
     <div className="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs shadow-xl">
-      <p className="text-ink-3">{p.label === "Départ" ? "Départ" : shortDate(p.t)}</p>
+      <p className="text-ink-3">
+        {p.label === "Départ" ? "Départ" : shortDate(p.t)}
+        {p.bets > 0 && ` · ${p.bets} pari${p.bets > 1 ? "s" : ""} (${formatMoney(p.dayProfit, "EUR", true)})`}
+      </p>
       <p className="data mt-0.5 text-sm font-semibold text-ink">{formatMoney(p.capital)}</p>
       <p className={`tabular ${delta > 0 ? "text-pos" : delta < 0 ? "text-neg" : "text-ink-3"}`}>{formatMoney(delta, "EUR", true)} vs initial</p>
     </div>
@@ -70,21 +73,24 @@ export function CapitalChart({ points, initial }: { points: CapitalPoint[]; init
   if (points.length < 2) {
     return <div className="grid h-full place-items-center rounded-xl border border-dashed border-line text-sm text-ink-3">La courbe apparaîtra après le premier pari réglé.</div>;
   }
-  const data = points.map((p, i) => ({ ...p, i }));
+  const data = points;
   return (
     <div ref={box} className="size-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={GRID} vertical={false} />
           <XAxis
-            dataKey="i"
+            dataKey="t"
             type="number"
-            domain={[0, data.length - 1]}
-            tickFormatter={(i: number) => (data[i] ? (i === 0 ? "Départ" : shortDate(data[i].t)) : "")}
+            scale="time"
+            domain={["dataMin", "dataMax"]}
+            ticks={data.map((p) => p.t)}
+            tickFormatter={(t: number) => (t === data[0]!.t ? "Départ" : shortDate(t))}
             tick={{ fill: TICK, fontSize: 11 }}
             axisLine={{ stroke: "#3a3d44" }}
             tickLine={false}
             minTickGap={28}
+            interval="preserveStartEnd"
           />
           <YAxis
             width={56}

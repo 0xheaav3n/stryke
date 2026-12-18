@@ -87,6 +87,30 @@ describe("breakdown & timeline", () => {
     );
     expect(pts.map((p) => p.capital)).toEqual([100, 110, 100]);
   });
+  it("un point par jour, à sa date, précédé du départ la veille", () => {
+    const pts = capitalTimeline(
+      100,
+      [
+        bet({ status: "WON", settledAt: d("2026-01-02T20:00:00Z") }),
+        bet({ status: "LOST", settledAt: d("2026-01-02T22:30:00Z") }),
+        bet({ status: "WON", settledAt: d("2026-01-05T21:00:00Z") }),
+        bet({ status: "PENDING" }),
+      ],
+      d("2026-01-01"),
+    );
+    expect(pts.map((p) => [p.label, p.capital, p.bets])).toEqual([["Départ", 100, 0], ["2026-01-02", 100, 2], ["2026-01-05", 110, 1]]);
+    // axe proportionnel : 3 jours entre le 2 et le 5
+    expect((pts[2]!.t - pts[1]!.t) / 86400_000).toBe(3);
+    expect((pts[1]!.t - pts[0]!.t) / 86400_000).toBe(1);
+  });
+  it("jour à Paris : un pari réglé à 23 h 30 (heure de Paris) reste sur sa journée", () => {
+    const pts = capitalTimeline(100, [bet({ status: "WON", settledAt: d("2026-01-02T22:30:00Z") })], d("2026-01-01"));
+    expect(pts[1]!.label).toBe("2026-01-02");
+  });
+  it("la date fournie (celle des matchs) prime sur la saisie du résultat", () => {
+    const pts = capitalTimeline(100, [bet({ status: "WON", settledAt: d("2026-01-09T10:00:00Z") })], d("2026-01-01"), () => d("2026-01-03T21:00:00Z"));
+    expect(pts[1]!.label).toBe("2026-01-03");
+  });
 });
 
 describe("pickRecord", () => {
