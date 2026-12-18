@@ -55,15 +55,15 @@ export function OddsPicker({ matchId, matchLabel, competition, quotes, disabled 
           </div>
         </div>
       ))}
-      {disabled && <p className="text-[11px] text-ink-3">Match commencé ou terminé : il ne peut plus être ajouté au bulletin.</p>}
+      {disabled && <p className="text-[11px] text-ink-3">Match commencé ou terminé : il ne peut plus être ajouté à un pari.</p>}
       <AnimatePresence>
         {count > 0 && (
           <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="flex items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2">
             <p className="flex items-center gap-1.5 text-xs text-ink">
               <Layers className="size-3.5 text-accent" />
-              Bulletin : {count} sélection{count > 1 ? "s" : ""}{count > 1 ? " · combiné" : ""}
+              Mes paris : {count} sélection{count > 1 ? "s" : ""}{count > 1 ? " · combiné" : ""}
             </p>
-            <Link href="/bankroll#nouveau-pari" className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-medium text-bg font-semibold">Voir le bulletin</Link>
+            <Link href="/lab#paris-titre" className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-medium text-bg font-semibold">Voir mes paris</Link>
           </motion.div>
         )}
       </AnimatePresence>

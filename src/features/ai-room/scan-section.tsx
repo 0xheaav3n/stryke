@@ -153,8 +153,8 @@ function ScanCardView({ c, index, total }: { c: ScanCard; index: number; total: 
             " · pas de cote pour ce pari chez nos bookmakers"
           )}
         </p>
-        <Link href={`/bankroll?match=${encodeURIComponent(c.matchId)}#nouveau-pari`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">
-          <Plus className="size-3.5" /> Bulletin
+        <Link href={`/matches/${encodeURIComponent(c.matchId)}`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">
+          <Plus className="size-3.5" /> Voir les cotes du match
         </Link>
       </div>
     </Card>

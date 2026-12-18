@@ -1,6 +1,6 @@
-import Link from "next/link";
-import { Check, Crosshair, Flame, Plus, Scale, ShieldCheck, Ticket, X } from "lucide-react";
+import { Check, Crosshair, Flame, Scale, ShieldCheck, Ticket, X } from "lucide-react";
 import { AgentAvatar } from "@/features/ai-room/agent-avatar";
+import { ToSlipButton } from "@/features/bankroll/to-slip-button";
 import { plainChance, plainPick, plainValue } from "@/server/agents/plain";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatOdds } from "@/lib/format";
@@ -18,6 +18,8 @@ interface TicketSuggestion {
   bet: { id: string } | null;
   legs: {
     id: string;
+    matchId: string | null;
+    competition: string;
     matchLabel: string;
     market: string;
     selection: string;
@@ -158,11 +160,9 @@ export function TicketOptions({ suggestions, agents, title = "Les 3 tickets prop
               )}
               <div className="mt-3 flex justify-end border-t border-line pt-3">
                 {s.bet ? (
-                  <span className="text-xs text-pos">Ajouté au bulletin</span>
+                  <span className="text-xs text-pos">Validée</span>
                 ) : (
-                  <Link href={`/bankroll?suggestion=${s.id}#nouveau-pari`} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-bg">
-                    <Plus className="size-3.5" /> Au bulletin
-                  </Link>
+                  <ToSlipButton legs={s.legs.map((l) => ({ matchId: l.matchId, matchLabel: l.matchLabel, competition: l.competition, market: l.market, selection: l.selection, odds: l.odds }))} />
                 )}
               </div>
             </li>

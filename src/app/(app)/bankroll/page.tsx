@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { ChartLine, ChevronDown, ClipboardPaste, History, PieChart, PlusCircle, Settings2, Trash2, Wallet } from "lucide-react";
+import { ChartLine, ChevronDown, ClipboardPaste, History, Settings2, Trash2, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Stat, toneOf } from "@/components/ui/stat";
@@ -9,85 +9,37 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { FadeIn } from "@/components/ui/fade-in";
 import { CapitalChart } from "@/features/bankroll/capital-chart";
-import { BetSlip, type SlipPrefill } from "@/features/bankroll/bet-slip";
 import { LegStatusControl } from "@/features/bankroll/leg-status-control";
 import { legPick, type LegStatus } from "@/features/bankroll/combo";
-import { isKnownMarket } from "@/features/bankroll/constants";
-import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { SettingsForm } from "@/features/bankroll/settings-form";
 import { TicketImportForm } from "@/features/bankroll/ticket-import-form";
 import { StatusControl } from "@/features/bankroll/status-control";
-import { BreakdownTabs } from "@/features/bankroll/breakdown-tabs";
 import { betProfit } from "@/features/bankroll/calc";
 import { BET_STATUS_LABEL, type BetStatus } from "@/features/bankroll/constants";
 import { formatDateTime, formatMoney, formatOdds, formatPct } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
-import { db } from "@/server/db";
 import { getBankroll } from "@/server/services/bankroll";
-import { getSuggestion } from "@/server/services/ai-room";
 import { clearDemoBetsAction, deleteBetAction } from "@/server/actions/bankroll";
 
 export const metadata = { title: "Bankroll" };
 
-type SP = Promise<Record<string, string | string[] | undefined>>;
-
-export default function BankrollPage({ searchParams }: { searchParams: SP }) {
+export default function BankrollPage() {
   return (
     <>
-      <PageHeader eyebrow="Fictive · aucun argent réel" title="Bankroll" />
+      <PageHeader title="Bankroll" />
       <Suspense fallback={<PageSkeleton />}>
-        <BankrollContent searchParams={searchParams} />
+        <BankrollContent />
       </Suspense>
     </>
   );
 }
 
-async function BankrollContent({ searchParams }: { searchParams: SP }) {
+async function BankrollContent() {
   await connection();
-  const sp = await searchParams;
-  const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).slice(0, 120) : undefined);
-  const matchParam = str("match") ?? str("addMatch");
-  const suggestionParam = typeof sp.suggestion === "string" ? sp.suggestion : undefined;
-  const now = new Date();
-
-  const [bankroll, upcoming, agents, suggestion] = await Promise.all([
-    getBankroll(),
-    db.match.findMany({
-      where: { OR: [{ source: ACTIVE_PROVIDER_ID, status: "SCHEDULED", kickoff: { gt: new Date(now.getTime() - 3 * 3600_000) } }, ...(matchParam ? [{ id: matchParam }] : [])] },
-      include: { homeTeam: true, awayTeam: true, competition: true, odds: true },
-      orderBy: { kickoff: "asc" },
-      take: 40,
-    }),
-    db.agent.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } }),
-    suggestionParam ? getSuggestion(suggestionParam) : Promise.resolve(null),
-  ]);
-
+  const bankroll = await getBankroll();
   const s = bankroll.summary;
   const currency = bankroll.settings.currency;
-  const available = s.currentCapital - s.pendingStake;
-
-  const labelOf = (m: (typeof upcoming)[number]) => `${m.homeTeam.name} – ${m.awayTeam.name}`;
-  let prefill: SlipPrefill = matchParam ? { matchId: matchParam } : {};
-  // Cote touchée sur une fiche de match : ajoutée au bulletin (validée contre la base).
-  const addMatch = upcoming.find((m) => m.id === str("addMatch"));
-  const addQuote = addMatch?.odds.find((o) => o.market === str("market") && o.selection === str("selection"));
-  if (addMatch && addQuote && isKnownMarket(addQuote.market)) {
-    prefill = {
-      matchId: addMatch.id,
-      token: `add-${addQuote.id}-${str("t") ?? ""}`,
-      add: { matchId: addMatch.id, matchLabel: labelOf(addMatch), competition: addMatch.competition.name, market: addQuote.market, selection: addQuote.selection, odds: addQuote.price },
-    };
-  }
-  if (suggestion && !suggestion.bet) {
-    prefill = {
-      token: `sugg-${suggestion.id}`,
-      replaceWith: suggestion.legs.map((l) => ({ matchId: l.matchId, matchLabel: l.matchLabel, competition: l.competition, market: l.market, selection: l.selection, odds: l.odds })),
-      agentId: suggestion.agentId,
-      suggestionId: suggestion.id,
-      note: `Suggestion ${suggestion.kind === "COMBO" ? `de combiné (${suggestion.legs.length} sélections)` : "de pari simple"} chargée dans le bulletin. Vérifiez chaque sélection et fixez la mise : rien n'est enregistré tant que vous ne validez pas.`,
-    };
-  }
 
   return (
     <div className="space-y-4 lg:space-y-5">
@@ -104,49 +56,17 @@ async function BankrollContent({ searchParams }: { searchParams: SP }) {
         <Stat label="Yield" value={formatPct(s.yield)} tone={toneOf(s.yield)} showTrend sub="sur montants misés" />
         <Stat label="Pronos justes" value={formatPct(bankroll.picks.rate, false)} sub={`${bankroll.picks.right} justes sur ${bankroll.picks.right + bankroll.picks.wrong} · combinés détaillés`} />
         <Stat label="Paris" value={String(s.totalBets)} sub={`${s.pending} en attente · ${s.cancelled} annulés`} />
-        <Stat label="Capital initial" value={formatMoney(s.initialCapital, currency)} />
         <Stat label="Montant misé (réglés)" value={formatMoney(s.turnover, currency)} />
       </FadeIn>
 
       <FadeIn index={1}>
         <Card>
-          <CardHeader title="Évolution du capital" icon={<ChartLine className="size-4" />} hint="Un point par pari réglé · pointillés : capital initial" />
+          <CardHeader title="Évolution du capital" icon={<ChartLine className="size-4" />} />
           <div className="h-56 p-2 pr-4 sm:h-72 sm:p-4">
             <CapitalChart points={bankroll.timeline} initial={s.initialCapital} />
           </div>
         </Card>
       </FadeIn>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-5">
-        <FadeIn index={2}>
-          <Card id="nouveau-pari" className="scroll-mt-24">
-            <CardHeader title="Bulletin" icon={<PlusCircle className="size-4" />} hint="Simple ou combiné · rien n'est enregistré sans votre validation." />
-            <div className="p-4 sm:p-5">
-              <BetSlip
-                matches={upcoming.map((m) => ({
-                  id: m.id,
-                  label: `${labelOf(m)} · ${formatDateTime(m.kickoff)}`,
-                  competition: m.competition.name,
-                  isDemo: m.isDemo,
-                  odds: m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price })),
-                }))}
-                agents={agents}
-                prefill={prefill}
-                available={available}
-              />
-            </div>
-          </Card>
-        </FadeIn>
-
-        <FadeIn index={3}>
-          <Card className="h-full">
-            <CardHeader title="Statistiques" icon={<PieChart className="size-4" />} hint="Paris réglés uniquement pour la réussite et le yield" />
-            <div className="p-4 sm:p-5">
-              <BreakdownTabs data={{ competition: bankroll.byCompetition, market: bankroll.byMarket, agent: bankroll.byAgent }} />
-            </div>
-          </Card>
-        </FadeIn>
-      </div>
 
       <FadeIn index={4}>
         <Card id="importer" className="scroll-mt-24">

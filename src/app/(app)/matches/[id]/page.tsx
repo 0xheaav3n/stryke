@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LiveRefresher } from "@/features/live/live-refresher";
 import { liveLabel, liveSignature } from "@/features/live/labels";
-import { ArrowLeft, BrainCircuit, CircleDot, Plus, Repeat2, Square } from "lucide-react";
+import { ArrowLeft, BrainCircuit, CircleDot, Repeat2, Square } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -95,9 +95,6 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex flex-col gap-3 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <Provenance source={m.source.toUpperCase()} fetchedAt={m.fetchedAt} isDemo={m.isDemo} />
             <div className="flex gap-2">
-              <Link href={`/bankroll?match=${encodeURIComponent(m.id)}#nouveau-pari`} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-bg font-semibold sm:flex-none">
-                <Plus className="size-3.5" /> Bulletin
-              </Link>
               <Link href="/lab" className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-xs text-ink-2 hover:text-ink sm:flex-none">
                 <BrainCircuit className="size-3.5" /> Lab
               </Link>

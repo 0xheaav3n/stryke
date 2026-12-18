@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { AlertTriangle, ChevronDown, History, Layers, MessagesSquare, Plus, Radio, Search, Sparkles, Ticket, WifiOff } from "lucide-react";
+import { AlertTriangle, ChevronDown, History, Layers, MessagesSquare, Radio, Search, Sparkles, Ticket, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { legPick } from "@/features/bankroll/combo";
@@ -26,6 +26,7 @@ import { TableThinking } from "@/features/ai-room/lab-motion";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
+import { ToSlipButton } from "@/features/bankroll/to-slip-button";
 import { DayReviewCard } from "@/features/ai-room/day-review-card";
 import { getDayReview } from "@/server/services/day-review";
 import { DebateChat } from "@/features/ai-room/debate-chat";
@@ -313,7 +314,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
       </section>
 
       <section aria-labelledby="paris-titre">
-        <h2 id="paris-titre" className="mb-3 text-lg font-semibold">Mes paris</h2>
+        <h2 id="paris-titre" className="mb-3 scroll-mt-20 text-lg font-semibold">Mes paris</h2>
         <SlipBoard pool={pool} capital={capital} />
       </section>
 
@@ -524,9 +525,7 @@ function LegacySuggestions({ suggestions }: { suggestions: Debate["suggestions"]
               {s.bet ? (
                 <Badge tone="pos">Validée</Badge>
               ) : (
-                <Link href={`/bankroll?suggestion=${s.id}#nouveau-pari`} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-bg">
-                  <Plus className="size-3.5" /> Examiner et valider
-                </Link>
+                <ToSlipButton legs={s.legs.map((l) => ({ matchId: l.matchId, matchLabel: l.matchLabel, competition: l.competition, market: l.market, selection: l.selection, odds: l.odds }))} />
               )}
             </div>
           </li>
