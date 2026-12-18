@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[70vh] lg:left-64" style={{ background: "radial-gradient(60% 55% at 50% -10%, color-mix(in oklab, var(--color-accent) 7%, transparent), transparent 70%)" }} />
       <div aria-hidden className="grain pointer-events-none fixed inset-0 z-[60]" />
       {/* Barre latérale — ordinateur */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--color-bg)_45%)] px-4 py-5 lg:flex">
+      <aside style={{ viewTransitionName: "frame-side" }} className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--color-bg)_45%)] px-4 py-5 lg:flex">
         <Logo tagline />
         <div className="mt-9">
           <Suspense fallback={<SidebarLinks pathname="" />}>
@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* En-tête — téléphone */}
-      <header className="glass sticky top-0 z-30 px-4 pb-3 pt-[calc(var(--safe-top)+0.75rem)] lg:hidden">
+      <header style={{ viewTransitionName: "frame-top" }} className="glass sticky top-0 z-30 px-4 pb-3 pt-[calc(var(--safe-top)+0.75rem)] lg:hidden">
         <span aria-hidden className="hairline-glow absolute inset-x-0 bottom-0 h-px" />
         <div className="flex items-center justify-between gap-3">
           <Logo />
@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Onglets — téléphone */}
-      <div className="glass fixed inset-x-0 bottom-0 z-30 pb-[var(--safe-bottom)] lg:hidden">
+      <div style={{ viewTransitionName: "frame-tabs" }} className="glass fixed inset-x-0 bottom-0 z-30 pb-[var(--safe-bottom)] lg:hidden">
         <span aria-hidden className="hairline-glow absolute inset-x-0 top-0 h-px" />
         <Suspense fallback={<BottomTabs pathname="" />}>
           <LiveBottomTabs />

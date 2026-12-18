@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { connection } from "next/server";
 import { ChartLine, ChevronDown, ClipboardPaste, History, Settings2, Trash2, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -22,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
 import { getBankroll } from "@/server/services/bankroll";
 import { clearDemoBetsAction, deleteBetAction } from "@/server/actions/bankroll";
+import { Reveal } from "@/components/ui/reveal";
 
 export const metadata = { title: "Bankroll" };
 
@@ -29,9 +29,9 @@ export default function BankrollPage() {
   return (
     <>
       <PageHeader title="Bankroll" />
-      <Suspense fallback={<PageSkeleton />}>
+      <Reveal fallback={<PageSkeleton />}>
         <BankrollContent />
-      </Suspense>
+      </Reveal>
     </>
   );
 }

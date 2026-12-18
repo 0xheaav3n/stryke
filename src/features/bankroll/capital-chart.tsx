@@ -12,6 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useRef } from "react";
+import { useInView, useReducedMotion } from "motion/react";
 import type { CapitalPoint } from "./calc";
 import { formatMoney } from "@/lib/format";
 import { APP_LOCALE, APP_TIMEZONE } from "@/lib/config";
@@ -61,36 +63,55 @@ export function CapitalSparkline({ points, initial }: { points: CapitalPoint[]; 
 
 /** Courbe complète de la page Bankroll. Une seule série, la ligne pointillée marque le capital initial. */
 export function CapitalChart({ points, initial }: { points: CapitalPoint[]; initial: number }) {
+  // la courbe se dessine de gauche à droite quand elle arrive à l'écran (directement si l'appareil réduit les animations)
+  const box = useRef<HTMLDivElement>(null);
+  const seen = useInView(box, { once: true, amount: 0.5 });
+  const reduce = useReducedMotion();
   if (points.length < 2) {
     return <div className="grid h-full place-items-center rounded-xl border border-dashed border-line text-sm text-ink-3">La courbe apparaîtra après le premier pari réglé.</div>;
   }
   const data = points.map((p, i) => ({ ...p, i }));
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-        <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis
-          dataKey="i"
-          type="number"
-          domain={[0, data.length - 1]}
-          tickFormatter={(i: number) => (data[i] ? (i === 0 ? "Départ" : shortDate(data[i].t)) : "")}
-          tick={{ fill: TICK, fontSize: 11 }}
-          axisLine={{ stroke: "#3a3d44" }}
-          tickLine={false}
-          minTickGap={28}
-        />
-        <YAxis
-          width={56}
-          domain={["dataMin - 20", "dataMax + 20"]}
-          tickFormatter={(v: number) => `${Math.round(v)} €`}
-          tick={{ fill: TICK, fontSize: 11 }}
-          axisLine={false}
-          tickLine={false}
-        />
-        <ReferenceLine y={initial} stroke="#4a4e57" strokeDasharray="4 4" label={{ value: "Initial", fill: TICK, fontSize: 10, position: "insideTopLeft" }} />
-        <Tooltip content={<TooltipBox initial={initial} />} cursor={{ stroke: "#4a4e57", strokeWidth: 1 }} />
-        <Line type="monotone" dataKey="capital" stroke={LINE} strokeWidth={2} dot={{ r: 3, fill: LINE, stroke: "#111214", strokeWidth: 2 }} activeDot={{ r: 5, stroke: "#111214", strokeWidth: 2 }} isAnimationActive={false} />
-      </LineChart>
-    </ResponsiveContainer>
+    <div ref={box} className="size-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke={GRID} vertical={false} />
+          <XAxis
+            dataKey="i"
+            type="number"
+            domain={[0, data.length - 1]}
+            tickFormatter={(i: number) => (data[i] ? (i === 0 ? "Départ" : shortDate(data[i].t)) : "")}
+            tick={{ fill: TICK, fontSize: 11 }}
+            axisLine={{ stroke: "#3a3d44" }}
+            tickLine={false}
+            minTickGap={28}
+          />
+          <YAxis
+            width={56}
+            domain={["dataMin - 20", "dataMax + 20"]}
+            tickFormatter={(v: number) => `${Math.round(v)} €`}
+            tick={{ fill: TICK, fontSize: 11 }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <ReferenceLine y={initial} stroke="#4a4e57" strokeDasharray="4 4" label={{ value: "Initial", fill: TICK, fontSize: 10, position: "insideTopLeft" }} />
+          <Tooltip content={<TooltipBox initial={initial} />} cursor={{ stroke: "#4a4e57", strokeWidth: 1 }} />
+          {(seen || reduce) && (
+            <Line
+              type="monotone"
+              dataKey="capital"
+              stroke={LINE}
+              strokeWidth={2}
+              dot={{ r: 3, fill: LINE, stroke: "#111214", strokeWidth: 2 }}
+              activeDot={{ r: 5, stroke: "#111214", strokeWidth: 2 }}
+              isAnimationActive={!reduce}
+              animationBegin={150}
+              animationDuration={1300}
+              animationEasing="ease-out"
+            />
+          )}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
   );
 }

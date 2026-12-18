@@ -35,6 +35,7 @@ import { AutoDaily } from "@/features/ai-room/auto-daily";
 import { currentCapital, dailyInfo, parisDayBounds } from "@/server/agents/orchestrator";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatDay } from "@/lib/format";
+import { Reveal } from "@/components/ui/reveal";
 
 export const metadata = { title: "Lab" };
 
@@ -61,7 +62,7 @@ export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ m
           <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
           <p className="mt-1 text-sm text-ink-2">Les consultants étudient chaque match et proposent un pronostic. Tu choisis ce que tu joues.</p>
         </div>
-        <Suspense
+        <Reveal
           fallback={
             <div className="space-y-4">
               <Skeleton className="h-64 rounded-3xl" />
@@ -70,7 +71,7 @@ export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ m
           }
         >
           <AiRoomContent searchParams={searchParams} />
-        </Suspense>
+        </Reveal>
       </div>
     </div>
   );

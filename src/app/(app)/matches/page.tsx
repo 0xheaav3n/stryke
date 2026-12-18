@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { CalendarDays, Search, SearchX } from "lucide-react";
@@ -12,6 +11,7 @@ import { MatchRow } from "@/features/matches/match-row";
 import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getDataFreshness, listCompetitions, listMatches, parisDay } from "@/server/services/matches";
+import { Reveal } from "@/components/ui/reveal";
 
 export const metadata = { title: "Match Center" };
 
@@ -21,9 +21,9 @@ export default function MatchesPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
       <PageHeader eyebrow="Calendrier & résultats" title="Match Center" />
-      <Suspense fallback={<MatchesSkeleton />}>
+      <Reveal fallback={<MatchesSkeleton />}>
         <MatchesContent searchParams={searchParams} />
-      </Suspense>
+      </Reveal>
     </>
   );
 }

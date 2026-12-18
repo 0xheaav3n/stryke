@@ -7,6 +7,14 @@ import { cn } from "@/lib/cn";
 import { NAV_ITEMS, isActive } from "./nav-items";
 import { useSlip } from "@/features/bankroll/slip-store";
 
+/** Sens de la transition vers un onglet : vers la droite de la barre = « en avant ». */
+function navTypes(pathname: string, href: string): string[] | undefined {
+  const from = NAV_ITEMS.findIndex((i) => isActive(pathname, i.href));
+  const to = NAV_ITEMS.findIndex((i) => i.href === href);
+  if (from < 0 || to < 0 || from === to) return undefined;
+  return [to > from ? "nav-forward" : "nav-back"];
+}
+
 function SlipCount({ className }: { className?: string }) {
   const n = useSlip().length;
   if (!n) return null;
@@ -28,6 +36,7 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
           <Link
             key={item.href}
             href={item.href}
+            transitionTypes={navTypes(pathname, item.href)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
@@ -66,6 +75,7 @@ export function BottomTabs({ pathname }: { pathname: string }) {
           <Link
             key={item.href}
             href={item.href}
+            transitionTypes={navTypes(pathname, item.href)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "group relative flex min-h-14 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors",

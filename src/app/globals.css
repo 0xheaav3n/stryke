@@ -34,6 +34,9 @@
 html {
   background: var(--color-bg);
   -webkit-text-size-adjust: 100%;
+  /* jamais de défilement horizontal : un décor qui déborde, même un instant au chargement, faisait dézoomer la page
+     sur téléphone. « clip » (et non « hidden ») ne casse pas l'en-tête collant. */
+  overflow-x: clip;
 }
 
 body {
@@ -42,6 +45,7 @@ body {
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
   -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
 }
 
 h1,
@@ -363,4 +367,85 @@ html:not(.opening-done) .login-rise {
   background-size: 12px 6px;
   pointer-events: none;
   z-index: 1;
+}
+
+/* ---- Transitions entre les pages (template.tsx, components/ui/reveal.tsx) ---- */
+/* les clics passent pendant l'animation */
+::view-transition {
+  pointer-events: none;
+}
+/* le cadre (en-tête, onglets) reste net : pas de fondu */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+/* en-tête, barre d'onglets et barre latérale restent fixes, au-dessus de la page qui bouge (noms dans app-shell.tsx) */
+::view-transition-group(frame-top),
+::view-transition-group(frame-tabs),
+::view-transition-group(frame-side) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(frame-top),
+::view-transition-old(frame-tabs),
+::view-transition-old(frame-side) {
+  display: none;
+}
+::view-transition-new(frame-top),
+::view-transition-new(frame-tabs),
+::view-transition-new(frame-side) {
+  animation: none;
+}
+/* onglets : la page glisse dans le sens de l'onglet touché, sur une courte distance */
+::view-transition-old(.nav-forward) {
+  --slide: -32px;
+  animation: 140ms ease-in both vt-fade reverse, 320ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --slide: 32px;
+  animation: 200ms ease-out 100ms both vt-fade, 320ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide;
+}
+::view-transition-old(.nav-back) {
+  --slide: 32px;
+  animation: 140ms ease-in both vt-fade reverse, 320ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --slide: -32px;
+  animation: 200ms ease-out 100ms both vt-fade, 320ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide;
+}
+/* autres liens (un match, l'historique…) : l'ancienne page s'efface, la nouvelle monte un peu */
+::view-transition-old(.page-out),
+::view-transition-old(.skel-out) {
+  animation: 140ms ease-in both vt-fade reverse;
+}
+::view-transition-new(.page-in),
+::view-transition-new(.content-in) {
+  animation: 300ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both vt-rise;
+}
+@keyframes vt-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-slide {
+  from {
+    translate: var(--slide) 0;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+@keyframes vt-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
 }

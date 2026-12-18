@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { connection } from "next/server";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { getHome } from "@/server/services/home";
@@ -6,12 +5,13 @@ import { getLiveBoard } from "@/server/services/live";
 import { FeaturedHero } from "@/features/home/featured-hero";
 import { TodayBoard } from "@/features/home/today-board";
 import { BilanCard, MyTracking } from "@/features/home/my-tracking";
+import { Reveal } from "@/components/ui/reveal";
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Reveal fallback={<PageSkeleton />}>
       <HomeContent />
-    </Suspense>
+    </Reveal>
   );
 }
 

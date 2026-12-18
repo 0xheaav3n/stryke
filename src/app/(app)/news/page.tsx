@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Newspaper, Search, SlidersHorizontal, Zap } from "lucide-react";
@@ -15,6 +14,7 @@ import { SourcesHealth } from "@/features/news/sources-health";
 import { NEWS_CATEGORIES } from "@/server/news/categories";
 import { getNewsDigest, getNewsFeed, getNewsFilterOptions, getSourcesHealth, type NewsFilters } from "@/server/services/news";
 import { startNewsScheduler } from "@/server/news/scheduler";
+import { Reveal } from "@/components/ui/reveal";
 
 export const metadata = { title: "Actualité" };
 
@@ -38,7 +38,7 @@ export default function NewsPage({ searchParams }: { searchParams: Promise<SP> }
         description="L'essentiel des dernières 48 h en quelques points, chacun relié à son article."
         action={isServerless() ? undefined : <CollectButton />}
       />
-      <Suspense
+      <Reveal
         fallback={
           <div className="space-y-3">
             <Skeleton className="h-10" />
@@ -48,7 +48,7 @@ export default function NewsPage({ searchParams }: { searchParams: Promise<SP> }
         }
       >
         <NewsContent searchParams={searchParams} />
-      </Suspense>
+      </Reveal>
     </>
   );
 }

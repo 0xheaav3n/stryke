@@ -21,6 +21,7 @@ import { headToHead } from "@/server/services/match-facts";
 import { MatchContext } from "@/features/matches/match-context";
 import { MatchNews } from "@/features/news/match-news";
 import { TeamCrest } from "@/components/ui/team-crest";
+import { Reveal } from "@/components/ui/reveal";
 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -28,7 +29,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
       <Link href="/matches" className="mb-4 inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink">
         <ArrowLeft className="size-4" /> Match Center
       </Link>
-      <Suspense
+      <Reveal
         fallback={
           <div className="space-y-4">
             <Skeleton className="h-48" />
@@ -37,7 +38,7 @@ export default function MatchPage({ params }: { params: Promise<{ id: string }> 
         }
       >
         <MatchContent params={params} />
-      </Suspense>
+      </Reveal>
     </>
   );
 }
