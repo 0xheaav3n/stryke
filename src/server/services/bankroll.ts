@@ -4,6 +4,7 @@ import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
 import { cacheLife, cacheTag } from "next/cache";
 import { BANKROLL_TAG } from "@/server/cache";
 import { breakdown, capitalTimeline, pickRecord, summarize } from "@/features/bankroll/calc";
+import { exposures, simulate } from "@/features/bankroll/risk";
 
 export async function getSettings() {
   return (
@@ -51,6 +52,10 @@ export async function getBankroll() {
     byMarket: breakdown(bets, (b) => b.market),
     byAgent: breakdown(bets, (b) => (b.agentId ? agentName.get(b.agentId) ?? b.agentId : "Manuel (sans agent)")),
     hasDemoBets: bets.some((b) => b.isDemo),
+    /** matchs présents dans plusieurs tickets en attente */
+    exposures: exposures(bets),
+    /** 30 prochains paris au même style, sans avance : ce que le hasard peut faire */
+    simulation: simulate(bets, summary.currentCapital),
     /** premier lancement : capital de départ pas encore choisi et aucun pari */
     needsSetup: !settings.configuredAt && bets.length === 0,
   };

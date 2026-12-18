@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { FadeIn } from "@/components/ui/fade-in";
 import { CapitalChart } from "@/features/bankroll/capital-chart";
+import { ExposureNote, SimulationCard } from "@/features/bankroll/risk-card";
 import { LegStatusControl } from "@/features/bankroll/leg-status-control";
 import { LegBar } from "@/features/bankroll/leg-bar";
 import { legPick, type LegStatus } from "@/features/bankroll/combo";
@@ -70,6 +71,18 @@ async function BankrollContent() {
           </div>
         </Card>
       </FadeIn>
+
+      {bankroll.exposures.length > 0 && (
+        <FadeIn index={2}>
+          <ExposureNote list={bankroll.exposures} currency={currency} />
+        </FadeIn>
+      )}
+
+      {bankroll.simulation && (
+        <FadeIn index={3}>
+          <SimulationCard sim={bankroll.simulation} capital={s.currentCapital} currency={currency} />
+        </FadeIn>
+      )}
 
       <FadeIn index={4}>
         <Card id="importer" className="scroll-mt-24">

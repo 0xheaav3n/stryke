@@ -26,6 +26,7 @@ import { TableThinking } from "@/features/ai-room/lab-motion";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
 import { TicketOptions } from "@/features/ai-room/ticket-options";
 import { LabRecord } from "@/features/ai-room/lab-record-card";
+import { LabScoreCard } from "@/features/ai-room/lab-score-card";
 import { ToSlipButton } from "@/features/bankroll/to-slip-button";
 import { DayReviewCard } from "@/features/ai-room/day-review-card";
 import { getDayReview } from "@/server/services/day-review";
@@ -172,6 +173,7 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
         <h2 className="text-lg font-semibold">Historique et stats</h2>
         <div className="rounded-2xl border border-line bg-surface">
           <div className="space-y-6 p-4">
+          <LabScoreCard score={record.score} />
           <LabRecord record={record} agents={chatAgents} />
           <Suspense fallback={null}>
             <ScanSection recordOnly />

@@ -8,6 +8,7 @@ import { AGENTS } from "@/server/agents/definitions";
 import { reapOrphanDebates } from "@/server/agents/orchestrator";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { agentRecord, tierRecord } from "@/features/ai-room/lab-record";
+import { labScore } from "@/features/ai-room/lab-score";
 import { legPick } from "@/features/bankroll/combo";
 
 export async function getEngineStatus() {
@@ -38,7 +39,7 @@ export async function getDebateLive(id: string) {
 export async function getAiRoom() {
   await reapOrphanDebates();
   const debateWhere = { mode: { not: "DEMO_STATIC" } };
-  const [agents, debates, options, engine] = await Promise.all([
+  const [agents, debates, options, engine, scored] = await Promise.all([
     db.agent.findMany({
       orderBy: { order: "asc" },
       include: { _count: { select: { messages: true, analyses: true, suggestions: true } } },
@@ -64,12 +65,18 @@ export async function getAiRoom() {
       select: { risk: true, odds: true, result: true, createdAt: true, support: true, legs: { orderBy: { position: "asc" }, select: { odds: true, closingOdds: true, result: true } } },
     }),
     getEngineStatus(),
+    // pronos réglés de l'année, pour la justesse et le niveau de preuve
+    db.suggestionLeg.findMany({
+      where: { result: { in: ["WON", "LOST"] }, suggestion: { risk: { not: null }, createdAt: { gte: new Date(Date.now() - 365 * 86400_000) } } },
+      select: { matchId: true, market: true, selection: true, odds: true, result: true, estimatedProbability: true, marketProb: true, modelProb: true, closingOdds: true, suggestion: { select: { createdAt: true, support: true } } },
+    }),
   ]);
   const now = new Date();
   const record = {
     d7: tierRecord(options, now, 7),
     d30: tierRecord(options, now, 30),
     agents: agentRecord(options, now, 30),
+    score: labScore(scored.map(({ suggestion, ...l }) => ({ ...l, createdAt: suggestion.createdAt, unpriced: /"unpriced":true/.test(suggestion.support ?? "") }))),
   };
   // noms et couleurs de l'équipe (Atlas, Scout, Vector, Ghost, Oracle) : la définition prime sur une base plus ancienne
   const cast = agents.map((a) => {
