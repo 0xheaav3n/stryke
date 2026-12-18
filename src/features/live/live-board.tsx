@@ -23,12 +23,10 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
   const [board, setBoard] = useState(initial);
   const [flash, setFlash] = useState<Flash>({});
   const [now, setNow] = useState(() => Date.now());
-  const [fetching, setFetching] = useState(false);
   const prev = useRef(new Map(initial.matches.map((m) => [m.id, m])));
 
   const poll = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
-    setFetching(true);
     try {
       const res = await fetch("/api/live", { cache: "no-store" });
       if (!res.ok) return;
@@ -45,8 +43,6 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
       setBoard(next);
     } catch {
       /* réseau indisponible : on réessaie au prochain tour */
-    } finally {
-      setFetching(false);
     }
   }, []);
 
@@ -72,16 +68,9 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
   const live = board.matches.filter((m) => m.status === "LIVE");
   const upcoming = board.matches.filter((m) => m.status === "SCHEDULED");
   const done = board.matches.filter((m) => m.status !== "LIVE" && m.status !== "SCHEDULED");
-  const age = board.refreshedAt ? Math.max(0, Math.round((now - new Date(board.refreshedAt).getTime()) / 1000)) : null;
 
-  const freshness = (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
-      <span className={cn("inline-block size-1.5 rounded-full", board.error ? "bg-warn" : fetching ? "animate-pulse bg-accent" : "bg-accent/70")} />
-      <span>Source : {board.isReal ? "ESPN · football-data.org" : "DEMO (fictif)"}</span>
-      <span aria-hidden>·</span>
-      <span className="tabular">{age == null ? "en attente de la première actualisation" : age < 5 ? "actualisé à l'instant" : `actualisé il y a ${age < 60 ? `${age} s` : `${Math.floor(age / 60)} min`}`}</span>
-    </div>
-  );
+  // plus de bandeau source / actualisation ; seul le cas « données fictives » reste signalé
+  const freshness = board.isReal ? null : <span className="text-[11px] text-warn">Données DEMO (fictives)</span>;
 
   if (compact) {
     return (
@@ -96,7 +85,7 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
         {upcoming.length > 0 && (
           <div className="-mx-1 divide-y divide-line">{upcoming.slice(0, live.length ? 2 : 4).map((m) => <UpcomingRow key={m.id} m={m} now={now} />)}</div>
         )}
-        <div className="flex items-center justify-between gap-2">
+        <div className={cn("flex items-center gap-2", freshness ? "justify-between" : "justify-end")}>
           {freshness}
           <Link href="/live" className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-accent">
             Tout le direct <ChevronRight className="size-3.5" />
@@ -109,10 +98,7 @@ export function LiveBoard({ initial, compact = false }: { initial: LiveBoardDto;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        {freshness}
-        <p className="text-[11px] text-ink-3">Actualisation automatique · {board.intervalSeconds} s</p>
-      </div>
+      {freshness}
       {board.error && <ErrorNote error={board.error} />}
 
       <section aria-labelledby="live-now">
