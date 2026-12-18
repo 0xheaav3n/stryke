@@ -33,7 +33,7 @@ export function TicketImportForm() {
       <p className="text-[11px] leading-relaxed text-ink-3">
         Un ticket par bloc. En-tête : « Combiné » ou « Simple », date, mise, gains si réglé. Puis une ligne par sélection :
         match · pari · choix · cote · gagné / perdu / remboursé (rien = en attente). Les gains comptés sont ceux du ticket,
-        boost compris.
+        boost compris. Freebet : écrivez « Combiné freebet » ou « Simple freebet » et ses gains sans la mise offerte.
       </p>
       {state.message && (
         <p role="status" className={cn("whitespace-pre-line text-xs", state.ok ? "text-pos" : "text-neg")}>

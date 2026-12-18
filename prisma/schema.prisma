@@ -344,6 +344,8 @@ model Bet {
   settledOdds  Float? // cote effective au règlement (sélections remboursées = 1)
   /// Complément au gain d'un pari gagné (boost du bookmaker, arrondi de la cote) : gains réels = mise × cote + bonus
   bonus        Float?
+  /// Pari offert par le bookmaker : la mise n'est pas ton argent (perdu = 0 €, gagné = mise × (cote − 1))
+  freebet      Boolean   @default(false)
   stake        Float
   status       String // PENDING | WON | LOST | VOID | CANCELLED (dérivé des sélections)
   agentId      String?

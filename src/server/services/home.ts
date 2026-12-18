@@ -70,7 +70,7 @@ export async function getHome(now = new Date()) {
   return { featured: top, summary, streak, pending, lastDay, bilan, currency: settings?.currency ?? "EUR" };
 }
 
-function summarizeDay(bets: { status: string; stake: number; odds: number; settledOdds: number | null }[]) {
+function summarizeDay(bets: { status: string; stake: number; odds: number; settledOdds: number | null; freebet?: boolean }[]) {
   const s = summarize(0, bets as Parameters<typeof summarize>[1]);
   return { won: s.won, lost: s.lost, voids: s.void, profit: s.profit };
 }

@@ -1034,7 +1034,7 @@ const TIER_TITLE: Record<Tier, string> = {
 export async function currentCapital() {
   const [settings, bets] = await Promise.all([
     db.bankrollSettings.findUnique({ where: { id: 1 } }),
-    db.bet.findMany({ select: { status: true, stake: true, odds: true, settledOdds: true, bonus: true } }),
+    db.bet.findMany({ select: { status: true, stake: true, odds: true, settledOdds: true, bonus: true, freebet: true } }),
   ]);
   return summarize(settings?.initialCapital ?? DEFAULT_INITIAL_CAPITAL, bets as Parameters<typeof summarize>[1]).currentCapital;
 }

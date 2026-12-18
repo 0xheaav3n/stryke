@@ -67,5 +67,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261217230000_bet_bonus",
     "sql": "-- AlterTable\nALTER TABLE \"Bet\" ADD COLUMN \"bonus\" REAL;\n"
+  },
+  {
+    "name": "20261218090000_bet_freebet",
+    "sql": "-- AlterTable\nALTER TABLE \"Bet\" ADD COLUMN \"freebet\" BOOLEAN NOT NULL DEFAULT false;\n"
   }
 ];

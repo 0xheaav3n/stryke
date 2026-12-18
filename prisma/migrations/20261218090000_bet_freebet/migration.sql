@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Bet" ADD COLUMN "freebet" BOOLEAN NOT NULL DEFAULT false;

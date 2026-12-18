@@ -120,6 +120,7 @@ async function BankrollContent() {
                           <p className="truncate text-sm font-medium">{b.kind === "COMBO" ? `Cote ${formatOdds(b.odds)}` : b.matchLabel}</p>
                           {b.isDemo && <DemoBadge />}
                           {b.agent && <Badge>{b.agent.name}</Badge>}
+                          {b.freebet && <Badge tone="accent">Freebet</Badge>}
                         </div>
                         {b.kind === "COMBO" && <LegBar statuses={b.legs.map((l) => l.status)} />}
                         {b.kind === "COMBO" ? (
@@ -142,7 +143,10 @@ async function BankrollContent() {
                         <p className="mt-0.5 text-[11px] text-ink-3">{b.competition} · {formatDateTime(b.placedAt)}</p>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        <p className="data text-sm">{formatMoney(b.stake, currency)}</p>
+                        <p className="data text-sm" title={b.freebet ? "Mise offerte par le bookmaker : rien de perdu si le pari perd" : undefined}>
+                          {formatMoney(b.stake, currency)}
+                          {b.freebet && <span className="ml-1 font-sans text-[10px] text-ink-3">offerts</span>}
+                        </p>
                         <p className={cn("data text-xs font-medium", p > 0 ? "text-pos" : p < 0 ? "text-neg" : "text-ink-3")}>
                           {b.status === "PENDING" ? "—" : formatMoney(p, currency, true)}
                         </p>

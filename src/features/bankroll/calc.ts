@@ -7,6 +7,8 @@ export interface BetLike {
   stake: number;
   /** Complément au gain d'un pari gagné (boost du bookmaker, arrondi de la cote), pour retrouver ses gains exacts. */
   bonus?: number | null;
+  /** Freebet : mise offerte par le bookmaker, ni perdue ni comptée dans les montants misés. */
+  freebet?: boolean | null;
   status: BetStatus | string;
   competition: string;
   market: string;
@@ -18,10 +20,11 @@ export interface BetLike {
 /**
  * Résultat net d'un pari réglé.
  * Gagné : mise × (cote − 1) + bonus éventuel. Perdu : −mise. Remboursé / annulé / en attente : 0.
+ * Freebet : même gain (le bookmaker ne rend pas la mise offerte), et rien de perdu.
  */
-export function betProfit(b: Pick<BetLike, "odds" | "stake" | "status" | "settledOdds" | "bonus">): number {
+export function betProfit(b: Pick<BetLike, "odds" | "stake" | "status" | "settledOdds" | "bonus" | "freebet">): number {
   if (b.status === "WON") return round2(b.stake * ((b.settledOdds ?? b.odds) - 1) + (b.bonus ?? 0));
-  if (b.status === "LOST") return -b.stake;
+  if (b.status === "LOST") return b.freebet ? 0 : -b.stake;
   return 0;
 }
 
@@ -56,13 +59,14 @@ export function summarize(initialCapital: number, bets: BetLike[]): BankrollSumm
   let won = 0, lost = 0, voids = 0, cancelled = 0, pending = 0;
   for (const b of bets) {
     const p = betProfit(b);
+    const own = b.freebet ? 0 : b.stake; // une mise offerte n'est ni misée ni engagée
     profit += p;
     switch (b.status) {
-      case "WON": won++; turnover += b.stake; grossWins += p; break;
-      case "LOST": lost++; turnover += b.stake; grossLosses += -p; break;
+      case "WON": won++; turnover += own; grossWins += p; break;
+      case "LOST": lost++; turnover += own; grossLosses += -p; break;
       case "VOID": voids++; break;
       case "CANCELLED": cancelled++; break;
-      case "PENDING": pending++; pendingStake += b.stake; break;
+      case "PENDING": pending++; pendingStake += own; break;
     }
   }
   const decided = won + lost;
@@ -107,7 +111,7 @@ export function breakdown(bets: BetLike[], keyOf: (b: BetLike) => string): Break
     row.bets++;
     if (b.status === "WON" || b.status === "LOST") {
       row.decided++;
-      row.staked += b.stake;
+      row.staked += b.freebet ? 0 : b.stake;
       if (b.status === "WON") row.won++;
     }
     row.profit = round2(row.profit + betProfit(b));

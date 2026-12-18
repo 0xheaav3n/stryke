@@ -72,3 +72,27 @@ describe("import de tickets", () => {
     expect(teamMatches("Panathinaïkos FC", "Panathinaikos")).toBe(true);
   });
 });
+
+describe("freebet", () => {
+  const FB = `Combiné freebet · 17/12 20:00 · mise 10,00 · gains 15,80
+Clermont – Red Star · Nombre de buts · Plus de 1,5 · 1,25 · gagné
+Bayonne – Angers · Nombre de buts · Plus de 1,5 · 1,30 · gagné
+Pontarlier – Saint-Étienne · Saint-Étienne + plus de 1,5 · Oui · 1,59 · gagné`;
+  it("gains sans la mise offerte, profit = gains affichés", () => {
+    const { tickets, errors } = parseTickets(FB, now);
+    expect(errors).toEqual([]);
+    const t = tickets[0]!;
+    expect(t.freebet).toBe(true);
+    expect(t.odds).toBe(2.58);
+    expect(betProfit({ ...t, status: t.status })).toBe(15.8);
+  });
+  it("en-tête « Freebet » seul, et perdu = 0 €", () => {
+    const { tickets, errors } = parseTickets(`Freebet · 17/12 · mise 5,00 · gains 0\nNice – Toulouse · Résultat · Nice · 2,10 · perdu`, now);
+    expect(errors).toEqual([]);
+    expect(tickets[0]!.freebet).toBe(true);
+    expect(betProfit(tickets[0]!)).toBe(0);
+  });
+  it("un ticket normal n'est pas un freebet", () => {
+    expect(parseTickets(TEXT, now).tickets.every((t) => !t.freebet)).toBe(true);
+  });
+});

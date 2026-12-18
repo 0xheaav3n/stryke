@@ -22,6 +22,27 @@ describe("betProfit", () => {
   });
 });
 
+describe("freebet", () => {
+  it("gagné = mise × (cote − 1), perdu = 0", () => {
+    expect(betProfit(bet({ status: "WON", odds: 2.58, stake: 10, freebet: true }))).toBe(15.8);
+    expect(betProfit(bet({ status: "LOST", stake: 10, freebet: true }))).toBe(0);
+  });
+  it("la mise offerte n'entre ni dans le montant misé ni dans l'engagé", () => {
+    const s = summarize(100, [
+      bet({ status: "WON", odds: 2.58, stake: 10, freebet: true }),
+      bet({ status: "LOST", stake: 5, freebet: true }),
+      bet({ status: "PENDING", stake: 7, freebet: true }),
+      bet({ status: "LOST", stake: 4 }),
+    ]);
+    expect(s.profit).toBe(11.8);
+    expect(s.currentCapital).toBe(111.8);
+    expect(s.turnover).toBe(4);
+    expect(s.pendingStake).toBe(0);
+    expect(s.won).toBe(1);
+    expect(s.lost).toBe(2);
+  });
+});
+
 describe("summarize", () => {
   const bets = [
     bet({ status: "WON", odds: 2, stake: 10 }),

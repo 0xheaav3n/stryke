@@ -18,21 +18,19 @@ const LABEL: Record<string, string> = { WON: "gagnée", LOST: "perdue", VOID: "r
 export function LegBar({ statuses }: { statuses: string[] }) {
   const reduce = useReducedMotion();
   const label = statuses.map((s, i) => `sélection ${i + 1} ${LABEL[s] ?? s}`).join(", ");
+  // la barre entière déclenche le remplissage : un segment à largeur nulle ne se voit jamais « à l'écran » tout seul
   return (
-    <div className="mt-2 flex gap-1" role="img" aria-label={label}>
+    <motion.div className="mt-2 flex gap-1" role="img" aria-label={label} initial={reduce ? false : "off"} whileInView="on" viewport={{ once: true }}>
       {statuses.map((s, i) => (
         <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-line-strong/60">
           {s !== "PENDING" && (
             <motion.span
               className={cn("block h-full origin-left rounded-full", TONE[s])}
-              initial={reduce ? false : { scaleX: 0 }}
-              whileInView={{ scaleX: 1 }}
-              viewport={{ once: true, margin: "-10% 0px" }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1], delay: 0.1 + i * 0.09 }}
+              variants={{ off: { scaleX: 0 }, on: { scaleX: 1, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1], delay: 0.1 + i * 0.09 } } }}
             />
           )}
         </span>
       ))}
-    </div>
+    </motion.div>
   );
 }

@@ -13,6 +13,8 @@ import { resolveLegs, totalOdds, type LegStatus } from "./combo";
  * En-tête : « Combiné » ou « Simple », puis la date (jj/mm[/aaaa] [hh:mm]), la mise et, si le ticket est réglé, les
  * gains affichés par le bookmaker (bonus compris). Sélection : match, pari, choix, cote, résultat (gagné, perdu,
  * remboursé ; rien = en attente). Les séparateurs « · » et « | » sont acceptés.
+ * Freebet : « Freebet » dans l'en-tête (« Combiné freebet · … » ou « Freebet · … ») ; les gains sont alors ceux du
+ * bookmaker sans la mise offerte (mise × (cote − 1)).
  * Les paris courants sont traduits dans les noms de l'application (Résultat → 1X2, Nombre de buts → Plus/Moins…),
  * pour que le bilan du Lab reconnaisse un pronostic joué.
  */
@@ -36,6 +38,8 @@ export interface Ticket {
   odds: number;
   status: "PENDING" | "WON" | "LOST" | "VOID";
   settledOdds: number | null;
+  /** mise offerte par le bookmaker */
+  freebet: boolean;
   /** complément au gain (boost du bookmaker, arrondi de la cote) pour retrouver exactement ses gains */
   bonus: number | null;
 }
@@ -125,7 +129,8 @@ function parseDate(header: string, now: Date): Date | null {
 function parseBlock(lines: string[], now: Date, n: number): { ticket: Ticket | null; error: string | null } {
   const where = `Ticket ${n}`;
   const header = lines[0]!;
-  if (!/^(combin|simple)/i.test(norm(header))) return { ticket: null, error: `${where} : la première ligne doit commencer par « Combiné » ou « Simple ».` };
+  if (!/^(combin|simple|freebet|free bet)/i.test(norm(header))) return { ticket: null, error: `${where} : la première ligne doit commencer par « Combiné », « Simple » ou « Freebet ».` };
+  const freebet = /\bfree ?bet\b/.test(norm(header));
   const placedAt = parseDate(header, now);
   if (!placedAt) return { ticket: null, error: `${where} : date introuvable (ex. 17/12 16:39).` };
   const stakeM = /mise\s*:?\s*([\d\s]+(?:[.,]\d+)?)/i.exec(header);
@@ -155,15 +160,17 @@ function parseBlock(lines: string[], now: Date, n: number): { ticket: Ticket | n
   const odds = totalOdds(legs);
   let bonus: number | null = null;
   if (r.status === "WON" && payout !== null && r.effectiveOdds) {
-    const extra = round2(payout - stake * r.effectiveOdds);
+    // freebet : le bookmaker ne rend pas la mise offerte
+    const expected = stake * (r.effectiveOdds - (freebet ? 1 : 0));
+    const extra = round2(payout - expected);
     // un boost reste petit devant le gain : un écart plus grand est une faute de frappe (mise, cote ou gains)
-    if (extra < -0.05 || extra > 0.2 * stake * r.effectiveOdds)
-      return { ticket: null, error: `${where} : gains de ${payout.toFixed(2).replace(".", ",")} € éloignés de mise × cote (${(stake * r.effectiveOdds).toFixed(2).replace(".", ",")} €). Vérifiez la mise, les cotes ou les gains.` };
+    if (extra < -0.05 || extra > 0.2 * expected)
+      return { ticket: null, error: `${where} : gains de ${payout.toFixed(2).replace(".", ",")} € éloignés de ${freebet ? "mise × (cote − 1)" : "mise × cote"} (${expected.toFixed(2).replace(".", ",")} €). Vérifiez la mise, les cotes ou les gains.` };
     if (Math.abs(extra) >= 0.01) bonus = extra;
   }
   if (r.status === "LOST" && payout !== null && payout > 0)
     return { ticket: null, error: `${where} : une sélection est perdue mais les gains ne sont pas nuls.` };
-  return { ticket: { placedAt, stake, payout, legs, odds, status: r.status, settledOdds: r.effectiveOdds, bonus }, error: null };
+  return { ticket: { placedAt, stake, payout, legs, odds, status: r.status, settledOdds: r.effectiveOdds, freebet, bonus }, error: null };
 }
 
 export function parseTickets(text: string, now = new Date()): ImportResult {
