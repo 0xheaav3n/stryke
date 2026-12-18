@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Layers } from "lucide-react";
 import { slip, useSlip } from "@/features/bankroll/slip-store";
+import { flyToSlip } from "@/features/bankroll/fly-to-slip";
 import { formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
 
@@ -35,9 +36,11 @@ export function OddsPicker({ matchId, matchLabel, competition, quotes, disabled 
                   key={q.id}
                   type="button"
                   disabled={disabled}
-                  onClick={() =>
-                    leg ? slip.remove(leg.key) : slip.add({ matchId, matchLabel, competition, market: q.market, selection: q.selection, odds: q.price })
-                  }
+                  onClick={(e) => {
+                    if (leg) return slip.remove(leg.key);
+                    flyToSlip(e.currentTarget, formatOdds(q.price));
+                    slip.add({ matchId, matchLabel, competition, market: q.market, selection: q.selection, odds: q.price });
+                  }}
                   aria-pressed={!!leg}
                   className={cn(
                     "relative rounded-lg border px-2 py-2 text-center transition-all active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50",

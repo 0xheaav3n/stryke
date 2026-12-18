@@ -10,6 +10,7 @@ import { PageSkeleton } from "@/components/ui/skeleton";
 import { FadeIn } from "@/components/ui/fade-in";
 import { CapitalChart } from "@/features/bankroll/capital-chart";
 import { LegStatusControl } from "@/features/bankroll/leg-status-control";
+import { LegBar } from "@/features/bankroll/leg-bar";
 import { legPick, type LegStatus } from "@/features/bankroll/combo";
 import { SettingsForm } from "@/features/bankroll/settings-form";
 import { TicketImportForm } from "@/features/bankroll/ticket-import-form";
@@ -120,6 +121,7 @@ async function BankrollContent() {
                           {b.isDemo && <DemoBadge />}
                           {b.agent && <Badge>{b.agent.name}</Badge>}
                         </div>
+                        {b.kind === "COMBO" && <LegBar statuses={b.legs.map((l) => l.status)} />}
                         {b.kind === "COMBO" ? (
                           <ul className="mt-1.5 space-y-1 border-l border-line-strong pl-2.5">
                             {b.legs.map((l) => (

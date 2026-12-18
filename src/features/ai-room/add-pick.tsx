@@ -3,6 +3,7 @@
 import { Check, Plus } from "lucide-react";
 import { slip, useSlip } from "@/features/bankroll/slip-store";
 import { cn } from "@/lib/cn";
+import { flyToSlip } from "@/features/bankroll/fly-to-slip";
 
 export interface PickLeg {
   matchId: string;
@@ -24,7 +25,11 @@ export function AddPick({ leg, disabled = false, size = "md" }: { leg: PickLeg; 
     <button
       type="button"
       disabled={disabled}
-      onClick={() => (inSlip ? slip.remove(key) : slip.add(leg))}
+      onClick={(e) => {
+        if (inSlip) return slip.remove(key);
+        flyToSlip(e.currentTarget, `${leg.check ? "≥ " : ""}${leg.odds.toFixed(2).replace(".", ",")}`);
+        slip.add(leg);
+      }}
       aria-pressed={inSlip}
       aria-label={inSlip ? "Retirer du pari en préparation" : "Ajouter au pari en préparation"}
       className={cn(

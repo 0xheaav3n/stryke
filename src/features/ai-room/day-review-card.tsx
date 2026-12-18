@@ -1,5 +1,7 @@
 import { Check, ChevronDown, Minus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { CountUp } from "@/components/ui/count-up";
+import { ReviewStamp } from "./review-stamp";
 import type { DayReview, PickOutcome, ReviewPick, ReviewTally } from "@/server/agents/day-review";
 
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
@@ -24,10 +26,10 @@ function Tile({ title, t, note }: { title: string; t: ReviewTally; note?: string
       ) : (
         <>
           <p className="data mt-1 text-xl font-semibold">
-            {t.won}
+            <CountUp value={String(t.won)} />
             <span className="text-sm text-ink-3">/{t.settled}</span>
           </p>
-          <p className={cn("data text-xs", tone(t.profit))}>{t.profit === null ? "—" : money(t.profit)}</p>
+          <p className={cn("data text-xs", tone(t.profit))}>{t.profit === null ? "—" : <CountUp value={money(t.profit)} />}</p>
         </>
       )}
     </div>
@@ -72,11 +74,12 @@ export function DayReviewCard({ review }: { review: DayReview }) {
   const date = DAY.format(new Date(`${review.day}T12:00:00Z`));
   return (
     <section aria-labelledby="bilan-jour-titre">
-      <div className="mb-3">
+      <div className="relative mb-3 pr-32">
         <h2 id="bilan-jour-titre" className="scroll-mt-20 text-lg font-semibold">Bilan du jour</h2>
         <p className="text-xs text-ink-3">
           Résultats du {date} · ce que le Lab avait proposé, joué ou non
         </p>
+        <ReviewStamp won={lab.won} settled={lab.settled} />
       </div>
       <div className="rounded-3xl border border-line bg-surface px-4 py-4 sm:px-5">
         <p className="text-sm leading-relaxed">

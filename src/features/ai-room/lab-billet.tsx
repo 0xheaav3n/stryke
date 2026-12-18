@@ -11,17 +11,20 @@ import type { TableMatch } from "@/server/agents/analyst-report";
 import { AddPick } from "./add-pick";
 import type { PoolPick } from "./pool";
 import { splitBillet } from "./billet-select";
+import { BadgeIn, OddsRoll, RevealRow, TicketPaper, useBilletReveal, type RevealMode } from "./billet-reveal";
 import { openTable, CONF_STYLE, PRICE_LABEL, legOf, oddsText } from "./table-window";
 
 const HM = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
 
 /** Une ligne du billet : le pronostic principal ; en la touchant, la conclusion d'Oracle, les autres options et l'analyse. */
-function BilletRow({ debateId, m, t }: { debateId: string; m: TableMatch; t: number }) {
+function BilletRow({ debateId, m, t, reveal }: { debateId: string; m: TableMatch; t: number; reveal?: { mode: RevealMode; index: number } }) {
   const started = new Date(m.kickoff).getTime() <= t;
   const oracle = m.voices.find((v) => v.id === "CHAIRMAN")?.text;
+  const mode = reveal?.mode ?? "still";
+  const index = reveal?.index ?? 0;
   return (
-    <li>
+    <RevealRow mode={mode} index={index}>
       <details className="smooth group">
         <summary className={cn("flex min-h-[68px] cursor-pointer list-none items-center gap-3 py-2 pl-4 pr-2", started && "opacity-55")}>
           <span className="data w-11 shrink-0 text-xs text-ink-3" title={started ? "match commencé" : undefined}>{HM.format(new Date(m.kickoff))}</span>
@@ -29,11 +32,19 @@ function BilletRow({ debateId, m, t }: { debateId: string; m: TableMatch; t: num
             <span className="block truncate text-[13px] text-ink-3">{m.label}</span>
             <span className="block truncate text-[15px] font-semibold">{m.pick ? m.pick.label : "Pas de pronostic"}</span>
             <span className="mt-0.5 flex items-center gap-1.5 text-xs">
-              {m.pick && <span className={cn("rounded-full border px-1.5 py-px font-medium", CONF_STYLE[m.confiance].cls)}>{m.confiance}</span>}
+              {m.pick && (
+                <BadgeIn mode={mode} index={index} strong={m.confiance === "forte"}>
+                  <span className={cn("rounded-full border px-1.5 py-px font-medium", CONF_STYLE[m.confiance].cls)}>{m.confiance}</span>
+                </BadgeIn>
+              )}
               {m.price ? <span className="truncate text-ink-3">{PRICE_LABEL[m.price]}</span> : m.pick?.unpriced && <span className="truncate text-ink-3">cote à vérifier</span>}
             </span>
           </span>
-          {m.pick && <span className="data shrink-0 text-lg font-semibold">{oddsText(m.pick)}</span>}
+          {m.pick && (
+            <span className="data shrink-0 text-lg font-semibold">
+              <OddsRoll mode={mode} index={index} text={oddsText(m.pick)} />
+            </span>
+          )}
           {m.pick && (
             <span onClick={(e) => e.stopPropagation()}>
               <AddPick disabled={started} leg={legOf(m, m.pick)} />
@@ -61,7 +72,7 @@ function BilletRow({ debateId, m, t }: { debateId: string; m: TableMatch; t: num
           </button>
         </div>
       </details>
-    </li>
+    </RevealRow>
   );
 }
 
@@ -71,15 +82,16 @@ function BilletRow({ debateId, m, t }: { debateId: string; m: TableMatch; t: num
  */
 export function DayBillet({ debateId, matches, now }: { debateId: string; matches: TableMatch[]; now: string }) {
   const t = new Date(now).getTime();
+  const mode = useBilletReveal(debateId);
   if (!matches.length) return null;
   const { best, rest } = splitBillet(matches);
   return (
     <div className="space-y-3">
-      <div className="overflow-hidden rounded-3xl border border-line bg-surface">
+      <TicketPaper mode={mode} className="ticket-edge overflow-hidden rounded-3xl border border-line bg-surface">
         {best.length ? (
           <ul className="divide-y divide-line">
-            {best.map((m) => (
-              <BilletRow key={m.ref} debateId={debateId} m={m} t={t} />
+            {best.map((m, i) => (
+              <BilletRow key={`${m.ref}-${mode}`} debateId={debateId} m={m} t={t} reveal={{ mode, index: i }} />
             ))}
           </ul>
         ) : (
@@ -87,7 +99,7 @@ export function DayBillet({ debateId, matches, now }: { debateId: string; matche
             Aucun pronostic assez sûr aujourd&apos;hui. Tous les matchs restent consultables ci-dessous.
           </p>
         )}
-      </div>
+      </TicketPaper>
       {rest.length > 0 && (
         <details className="group overflow-hidden rounded-3xl border border-line bg-surface">
           <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">

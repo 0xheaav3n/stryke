@@ -348,3 +348,19 @@ html:not(.opening-done) .login-rise {
 @media (prefers-reduced-motion: reduce) {
   .stadium-beams, .stadium-lamp, .stadium-flash { animation: none; }
 }
+
+/* Billet du jour : bord supérieur perforé, comme un ticket détaché */
+.ticket-edge {
+  position: relative;
+}
+.ticket-edge::before {
+  content: "";
+  position: absolute;
+  inset-inline: 14px;
+  top: 0;
+  height: 6px;
+  background: radial-gradient(circle at 6px 0, var(--color-bg) 3.5px, transparent 4px) repeat-x;
+  background-size: 12px 6px;
+  pointer-events: none;
+  z-index: 1;
+}

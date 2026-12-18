@@ -11,7 +11,7 @@ function SlipCount({ className }: { className?: string }) {
   const n = useSlip().length;
   if (!n) return null;
   return (
-    <span className={cn("tabular grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-bg", className)} aria-label={`${n} sélection(s) dans le bulletin`}>
+    <span className={cn("tabular grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-bg", className)} aria-label={`${n} sélection(s) dans mes paris`}>
       {n}
     </span>
   );
@@ -43,9 +43,11 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
                 <span className="absolute inset-y-2.5 left-0 w-0.5 rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)]" />
               </motion.span>
             )}
-            <Icon className={cn("relative size-[18px] transition-colors", active && "text-accent")} strokeWidth={1.75} />
+            <span className="relative inline-flex" data-slip-target={item.href === "/lab" ? "" : undefined}>
+              <Icon className={cn("size-[18px] transition-colors", active && "text-accent")} strokeWidth={1.75} />
+            </span>
             <span className="relative">{item.label}</span>
-            {item.href === "/bankroll" && <SlipCount className="relative ml-auto" />}
+            {item.href === "/lab" && <SlipCount className="relative ml-auto" />}
           </Link>
         );
       })}
@@ -86,9 +88,9 @@ export function BottomTabs({ pathname }: { pathname: string }) {
                 />
               </>
             )}
-            <span className="relative transition-transform duration-200 group-active:scale-90">
+            <span className="relative transition-transform duration-200 group-active:scale-90" data-slip-target={item.href === "/lab" ? "" : undefined}>
               <Icon className={cn("size-[22px] transition-colors", active && "text-accent")} strokeWidth={active ? 2 : 1.6} />
-              {item.href === "/bankroll" && <SlipCount className="absolute -right-2.5 -top-1.5" />}
+              {item.href === "/lab" && <SlipCount className="absolute -right-2.5 -top-1.5" />}
             </span>
             {item.short}
           </Link>
