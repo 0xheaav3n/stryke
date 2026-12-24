@@ -14,6 +14,7 @@ import { espnLiveTick } from "./live-espn";
 import { flashscoreEnabled } from "./flashscore/client";
 import { recordClosingOdds } from "./settle";
 import { flashscoreStatsStep } from "./flashscore/enrich";
+import { espnDetailsStep } from "./espn-details";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -78,6 +79,9 @@ interface RefreshState {
   espnLiveOkAt?: string | null;
   /** Flashscore (statistiques et xG) : rien à faire ou erreur → pause jusqu'à cette date */
   fsPauseUntil?: string | null;
+  /** fiches détaillées ESPN (stats joueurs) : pause après une erreur ou quand tout est à jour */
+  edPauseUntil?: string | null;
+  edError?: string | null;
   /** cote de clôture relevée (match → date), pour les matchs conseillés par le Lab */
   closingAt?: Record<string, string>;
   fsError?: string | null;
@@ -86,6 +90,8 @@ interface RefreshState {
 /** Flashscore : pause après une erreur, ou quand aucun match n'attend de statistiques. */
 const FS_ERROR_PAUSE_MS = 10 * 60_000;
 const FS_IDLE_PAUSE_MS = 2 * 60_000;
+const ED_ERROR_PAUSE_MS = 15 * 60_000;
+const ED_IDLE_PAUSE_MS = 20 * 60_000;
 
 /** Direct ESPN : un passage toutes les 30 s tant qu'un match est en cours ou proche. */
 const ESPN_LIVE_MS = 30_000;
@@ -327,6 +333,19 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
           step = { kind: "odds", code };
           label = "odds";
         }
+      }
+      if (!step && age(st.edPauseUntil, now) >= 0) {
+        // 3 bis. fiches détaillées des matchs terminés (ESPN, sans clé) : stats des joueurs, séries, face-à-face
+        const ed = await espnDetailsStep(now).catch((e) => ({ did: "erreur", changed: false, error: e instanceof Error ? e.message : String(e) }));
+        if (ed) {
+          ran.push(`espn-fiche:${ed.did}`);
+          if (ed.changed) changed = true;
+          st.edError = ed.error ?? null;
+          if (ed.error) st.edPauseUntil = new Date(now.getTime() + ED_ERROR_PAUSE_MS).toISOString();
+          await setJson(KEY, st);
+          continue;
+        }
+        st.edPauseUntil = new Date(now.getTime() + ED_IDLE_PAUSE_MS).toISOString();
       }
       if (!step && flashscoreEnabled() && age(st.fsPauseUntil, now) >= 0) {
         // 3 bis. statistiques et xG des matchs en cours et récents (Flashscore, sans clé, une requête par étape)

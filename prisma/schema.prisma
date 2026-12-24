@@ -71,6 +71,11 @@ model Match {
   stats         MatchStat[]
   events        MatchEvent[]
   lineups       LineupPlayer[]
+  playerStats   PlayerMatchStat[]
+  /// Fiche détaillée (stats des équipes et des joueurs, compositions) lue chez ESPN ; null = pas encore lue
+  detailsAt     DateTime?
+  homeFormation String?
+  awayFormation String?
   odds          OddsQuote[]
   /// Date de la dernière récupération des cotes (null = jamais)
   oddsFetchedAt DateTime?
@@ -119,6 +124,34 @@ model LineupPlayer {
   number   Int
   position String // GK | DF | MF | FW
   starter  Boolean @default(true)
+}
+
+/// Statistiques d'un joueur entré en jeu dans un match terminé (ESPN) : séries, face-à-face, profils
+model PlayerMatchStat {
+  id            Int     @id @default(autoincrement())
+  matchId       String
+  match         Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  teamId        String
+  side          String // HOME | AWAY
+  /// identifiant du joueur à la source (« espn:12345 »)
+  playerRef     String
+  name          String
+  position      String? // GK | DF | MF | FW
+  number        Int?
+  starter       Boolean
+  goals         Int
+  assists       Int
+  shots         Int
+  shotsOnTarget Int
+  foulsCommitted Int
+  foulsSuffered Int
+  yellow        Int
+  red           Int
+  offsides      Int
+
+  @@unique([matchId, playerRef])
+  @@index([playerRef])
+  @@index([teamId])
 }
 
 model OddsQuote {
