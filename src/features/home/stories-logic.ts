@@ -10,7 +10,7 @@ export interface MatchStory {
   home: StoryTeam;
   away: StoryTeam;
   probs: [number, number, number] | null;
-  pick: { label: string; probability: number | null; odds: number } | null;
+  pick: { label: string; probability: number | null; odds: number; why?: string | null } | null;
 }
 
 export interface StoryTeam {
@@ -46,3 +46,43 @@ export function countdown(kickoff: Date, now: Date) {
   const m = Math.round((left % 3600_000) / 60_000);
   return `dans ${h} h ${String(m === 60 ? 59 : m).padStart(2, "0")}`;
 }
+
+/** Série en cours à la fin de la forme : « VVV » → 3 victoires ; « NDD » → 3 matchs sans victoire. */
+function run(form: string) {
+  if (!form) return { wins: 0, winless: 0 };
+  let wins = 0, winless = 0;
+  for (const r of [...form].reverse()) {
+    if (r === "V" && !winless) wins++;
+    else if (r !== "V" && !wins) winless++;
+    else break;
+  }
+  return { wins, winless };
+}
+
+/** Première phrase d'un texte, si elle est courte. */
+function firstSentence(text: string | null | undefined, max = 90) {
+  const t = (text ?? "").replace(/\s+/g, " ").trim();
+  const one = t.split(/(?<=[.!?])\s/)[0] ?? "";
+  return one && one.length <= max ? one.replace(/[.]$/, "") : null;
+}
+
+/** Deux raisons courtes au plus pour la story : séries en cours, puis l'argument du Lab s'il tient en une ligne. */
+export function storyReasons(s: Pick<MatchStory, "home" | "away" | "pick">): string[] {
+  const out: string[] = [];
+  for (const t of [s.home, s.away]) {
+    const r = run(t.form);
+    if (r.wins >= 3) out.push(`⚡ ${t.name} : ${r.wins} victoires de suite`);
+    else if (r.winless >= 3) out.push(`📉 ${t.name} : ${r.winless} matchs sans victoire`);
+  }
+  const why = firstSentence(s.pick?.why);
+  if (why) out.unshift(`🧠 ${why}`);
+  return out.slice(0, 2);
+}
+
+/** Avantage du prono sur la cote : chance × cote − 1 (null si inconnu). */
+export function edge(pick: MatchStory["pick"]) {
+  return pick?.probability != null ? pick.probability * pick.odds - 1 : null;
+}
+
+/** Points pris sur la forme (V = 3, N = 1). */
+export const formPoints = (form: string) => [...form].reduce((a, r) => a + (r === "V" ? 3 : r === "N" ? 1 : 0), 0);

@@ -7,7 +7,7 @@ export interface Glance {
   /** Chances 1 / N / 2 lues dans les cotes moyennes (marge retirée), si le match est coté */
   probs: [number, number, number] | null;
   /** Dernier prono du Lab sur ce match */
-  pick: { label: string; probability: number | null; odds: number } | null;
+  pick: { label: string; probability: number | null; odds: number; why: string | null } | null;
 }
 
 /** Aperçu d'un coup d'œil pour une liste de matchs : favori et prono du Lab, en deux lectures groupées. */
@@ -19,7 +19,7 @@ export async function matchGlance(matches: { id: string; homeTeam: { name: strin
     db.suggestionLeg.findMany({
       where: { matchId: { in: ids }, suggestion: { risk: { not: null }, kind: "SINGLE" } },
       orderBy: { suggestion: { createdAt: "desc" } },
-      select: { matchId: true, market: true, selection: true, odds: true, estimatedProbability: true },
+      select: { matchId: true, market: true, selection: true, odds: true, estimatedProbability: true, suggestion: { select: { rationale: true } } },
     }),
   ]);
   const out: Record<string, Glance> = {};
@@ -30,7 +30,7 @@ export async function matchGlance(matches: { id: string; homeTeam: { name: strin
     const leg = legs.find((l) => l.matchId === m.id);
     out[m.id] = {
       probs,
-      pick: leg ? { label: legPick(`${m.homeTeam.name} – ${m.awayTeam.name}`, leg.market, leg.selection), probability: leg.estimatedProbability, odds: leg.odds } : null,
+      pick: leg ? { label: legPick(`${m.homeTeam.name} – ${m.awayTeam.name}`, leg.market, leg.selection), probability: leg.estimatedProbability, odds: leg.odds, why: leg.suggestion.rationale || null } : null,
     };
   }
   return out;

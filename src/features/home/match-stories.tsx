@@ -8,7 +8,7 @@ import { ArrowRight, X } from "lucide-react";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { countdown, nextIndex, shouldAutoOpen, STORIES_SEEN_KEY, STORY_MS, type MatchStory, type StoryTeam } from "./stories-logic";
+import { countdown, edge, formPoints, nextIndex, shouldAutoOpen, storyReasons, STORIES_SEEN_KEY, STORY_MS, type MatchStory, type StoryTeam } from "./stories-logic";
 
 const TIME = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const FORM_TONE: Record<string, string> = { V: "bg-pos", N: "bg-ink-3", D: "bg-neg" };
@@ -224,56 +224,95 @@ function Story({ s, now, onOpen }: { s: MatchStory; now: Date; onOpen: () => voi
   const live = s.status === "LIVE";
   const done = s.status === "FINISHED";
   const when = countdown(new Date(s.kickoff), now);
+  const reasons = storyReasons(s);
+  const ev = edge(s.pick);
+  // sans prono du Lab : le favori devient le titre
+  const fav = !s.pick && s.probs ? (s.probs[0] >= s.probs[2] ? { team: s.home, p: s.probs[0] } : { team: s.away, p: s.probs[2] }) : null;
+  const headline = s.pick ? { eyebrow: "Le Lab voit", title: s.pick.label, p: s.pick.probability } : fav ? { eyebrow: "Le favori", title: `${fav.team.name} gagne`, p: fav.p } : null;
   return (
     <div className="relative flex h-full flex-col">
       {/* fond noir : chaque club en lumière douce derrière son écusson */}
       <div aria-hidden className="absolute inset-0 overflow-hidden bg-bg">
-        <div className="absolute -left-24 top-16 size-80 rounded-full opacity-50 blur-[72px]" style={{ background: s.home.color }} />
-        <div className="absolute -right-24 top-16 size-80 rounded-full opacity-45 blur-[72px]" style={{ background: s.away.color }} />
+        <div className="absolute -left-24 top-10 size-80 rounded-full opacity-50 blur-[72px]" style={{ background: s.home.color }} />
+        <div className="absolute -right-24 top-10 size-80 rounded-full opacity-45 blur-[72px]" style={{ background: s.away.color }} />
       </div>
-      <div className="relative flex flex-1 flex-col items-center justify-center px-6 pt-20 text-center">
-        <div className="grid w-full max-w-sm grid-cols-2 gap-4">
-          <Side t={s.home} />
-          <Side t={s.away} />
+
+      {/* le match, en petit */}
+      <div className="relative px-6 pt-[calc(var(--safe-top)+6.5rem)] text-center">
+        <div className="flex items-center justify-center gap-4">
+          <TeamCrest src={s.home.crest} short={s.home.short} name={s.home.name} size="xl" className="size-16 drop-shadow-[0_8px_18px_rgba(0,0,0,0.6)] sm:size-16" />
+          <div className="min-w-20">
+            {s.score && (live || done) ? (
+              <p className={cn("figure text-[28px] font-bold leading-none", live && "text-accent")}>
+                {s.score[0]}<span className="mx-1 text-ink/50">–</span>{s.score[1]}
+              </p>
+            ) : (
+              <p className="figure text-[28px] font-bold leading-none">{TIME.format(new Date(s.kickoff))}</p>
+            )}
+            <p className="mt-1 text-[11px] text-ink/70">{live ? (s.minute != null ? `${s.minute}e minute` : "en direct") : done ? "terminé" : when ?? "coup d'envoi"}</p>
+          </div>
+          <TeamCrest src={s.away.crest} short={s.away.short} name={s.away.name} size="xl" className="size-16 drop-shadow-[0_8px_18px_rgba(0,0,0,0.6)] sm:size-16" />
         </div>
-        <div className="mt-7">
-          {s.score && (live || done) ? (
-            <p className={cn("figure text-5xl font-bold tracking-tight", live && "text-accent")}>
-              {s.score[0]}
-              <span className="mx-2 text-ink/50">–</span>
-              {s.score[1]}
-            </p>
-          ) : (
-            <p className="figure text-[44px] font-bold leading-none tracking-[-0.04em]">{TIME.format(new Date(s.kickoff))}</p>
-          )}
-          <p className="mt-2 text-sm font-medium text-ink/75">{live ? (s.minute != null ? `${s.minute}e minute` : "En direct") : done ? "Terminé" : when ?? "Coup d'envoi"}</p>
+        <p className="mt-3 text-[15px] font-semibold">
+          {s.home.name} – {s.away.name}
+        </p>
+        <div className="mt-2 flex items-center justify-center gap-3">
+          <Form t={s.home} />
+          <span className="text-[10px] text-ink-3">forme</span>
+          <Form t={s.away} />
         </div>
+      </div>
+
+      {/* le titre de la story : le prono du Lab, ou le favori */}
+      <div className="relative flex flex-1 flex-col justify-center px-6">
+        {headline ? (
+          <>
+            <p className={cn("text-[11px] font-semibold uppercase tracking-[0.16em]", s.pick ? "text-accent" : "text-ink-3")}>{headline.eyebrow}</p>
+            <p className="mt-1.5 text-[34px] font-bold leading-[1.04] tracking-[-0.045em] text-balance">{headline.title}</p>
+            {headline.p != null && (
+              <>
+                <div className="mt-3 flex items-end gap-4">
+                  <p className={cn("figure text-5xl font-bold leading-[0.9]", s.pick ? "text-accent" : "text-ink")}>
+                    {Math.round(headline.p * 100)}
+                    <span className="text-2xl">%</span>
+                  </p>
+                  {s.pick && (
+                    <p className="pb-1 text-[13px] text-ink-2">
+                      cote <b className="data text-ink">{formatOdds(s.pick.odds)}</b>
+                      {ev != null && ev > 0.005 && <> · valeur +{Math.round(ev * 100)} %</>}
+                    </p>
+                  )}
+                </div>
+                <div className="mt-3 h-1.5 rounded-full bg-white/10">
+                  <div className={cn("h-full rounded-full", s.pick ? "bg-accent" : "bg-ink")} style={{ width: `${Math.round(headline.p * 100)}%` }} />
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <FormHeadline s={s} />
+        )}
+        {reasons.length > 0 && (
+          <ul className="mt-5 space-y-1.5 text-[13px] leading-snug text-ink/80">
+            {reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="relative space-y-3 px-5 pb-[calc(var(--safe-bottom)+1.25rem)]">
         {s.probs && (
-          <div className="rounded-2xl bg-black/35 p-4 backdrop-blur-md">
-            <div className="flex h-2 gap-1">
+          <div className="rounded-2xl border border-white/[0.07] bg-white/[0.06] p-3.5 backdrop-blur-md">
+            <div className="flex h-[7px] gap-1">
               <i className="block rounded-full" style={{ flex: s.probs[0], background: s.home.color }} />
               <i className="block rounded-full bg-white/25" style={{ flex: s.probs[1] }} />
               <i className="block rounded-full" style={{ flex: s.probs[2], background: s.away.color }} />
             </div>
-            <div className="data mt-2 flex justify-between text-sm font-semibold">
+            <div className="data mt-2 flex justify-between text-[13px] font-semibold">
               <span>{Math.round(s.probs[0] * 100)} %</span>
               <span className="font-normal text-ink/60">nul {Math.round(s.probs[1] * 100)} %</span>
               <span>{Math.round(s.probs[2] * 100)} %</span>
-            </div>
-          </div>
-        )}
-        {s.pick && (
-          <div className="rounded-2xl border border-accent/30 bg-black/45 p-4 backdrop-blur-md">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">Prono du Lab</p>
-            <div className="mt-1 flex items-end justify-between gap-3">
-              <p className="text-xl font-semibold leading-tight tracking-tight">{s.pick.label}</p>
-              <p className="data shrink-0 text-right text-sm text-ink/70">
-                {s.pick.probability != null && <span className="block text-2xl font-bold text-ink">{Math.round(s.pick.probability * 100)} %</span>}
-                cote {formatOdds(s.pick.odds)}
-              </p>
             </div>
           </div>
         )}
@@ -291,20 +330,42 @@ function Story({ s, now, onOpen }: { s: MatchStory; now: Date; onOpen: () => voi
   );
 }
 
-function Side({ t }: { t: StoryTeam }) {
+/** Sans cote ni prono : la forme des deux équipes sert de titre. */
+function FormHeadline({ s }: { s: MatchStory }) {
+  if (!s.home.form || !s.away.form) return <p className="text-center text-sm text-ink-3">Pas encore de cotes pour ce match.</p>;
+  const ph = formPoints(s.home.form), pa = formPoints(s.away.form);
+  const max = s.home.form.length * 3;
+  const best = ph === pa ? null : ph > pa ? s.home : s.away;
   return (
-    <div className="flex min-w-0 flex-col items-center gap-3">
-      <TeamCrest src={t.crest} short={t.short} name={t.name} size="xl" className="size-24 drop-shadow-[0_10px_24px_rgba(0,0,0,0.6)] sm:size-24" />
-      <p className="w-full text-lg font-semibold leading-tight">{t.name}</p>
-      {t.form && (
-        <span className="flex gap-1" aria-label={`Forme : ${t.form}`}>
-          {[...t.form].map((r, i) => (
-            <i key={i} className={cn("grid size-5 place-items-center rounded-md text-[10px] font-bold not-italic text-bg", FORM_TONE[r])}>
-              {r}
-            </i>
-          ))}
-        </span>
-      )}
-    </div>
+    <>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-3">La forme</p>
+      <p className="mt-1.5 text-[34px] font-bold leading-[1.04] tracking-[-0.045em] text-balance">{best ? `${best.name} en meilleure forme` : "Deux équipes au même niveau"}</p>
+      <div className="mt-4 space-y-2.5">
+        {[{ t: s.home, p: ph }, { t: s.away, p: pa }].map(({ t, p }) => (
+          <div key={t.name}>
+            <div className="flex justify-between text-[13px]">
+              <span className="font-medium">{t.name}</span>
+              <span className="data text-ink-2">{p} pts sur {max}</span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-white/10">
+              <div className="h-full rounded-full" style={{ width: `${(p / max) * 100}%`, background: t.color }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Form({ t }: { t: StoryTeam }) {
+  if (!t.form) return <span className="w-[92px]" />;
+  return (
+    <span className="flex gap-[3px]" aria-label={`Forme de ${t.name} : ${t.form}`}>
+      {[...t.form].map((r, i) => (
+        <i key={i} className={cn("grid size-4 place-items-center rounded text-[9px] font-bold not-italic text-bg", FORM_TONE[r])}>
+          {r}
+        </i>
+      ))}
+    </span>
   );
 }

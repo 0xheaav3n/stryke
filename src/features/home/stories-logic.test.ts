@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, nextIndex, shouldAutoOpen } from "./stories-logic";
+import { countdown, edge, nextIndex, shouldAutoOpen, storyReasons } from "./stories-logic";
 
 describe("stories du jour", () => {
   it("s'ouvrent une fois par jour, seulement s'il y a des matchs", () => {
@@ -21,5 +21,16 @@ describe("stories du jour", () => {
     expect(countdown(new Date("2026-12-25T12:07:00Z"), now)).toBe("dans 7 min");
     expect(countdown(new Date("2026-12-25T15:28:00Z"), now)).toBe("dans 3 h 28");
     expect(countdown(new Date("2026-12-25T11:00:00Z"), now)).toBeNull();
+  });
+
+  it("raisons courtes : argument du Lab d'une ligne, puis séries en cours", () => {
+    const team = (name: string, form: string) => ({ name, short: name, crest: null, color: "#fff", form });
+    const pick = { label: "Plus de 2,5 buts", probability: 0.62, odds: 1.7, why: "Les deux équipes marquent beaucoup à domicile. Le reste est long." };
+    expect(storyReasons({ home: team("Barcelona", "NVVVV"), away: team("Elche", "VNDND"), pick })).toEqual([
+      "🧠 Les deux équipes marquent beaucoup à domicile",
+      "⚡ Barcelona : 4 victoires de suite",
+    ]);
+    expect(storyReasons({ home: team("A", "VDV"), away: team("B", "VNDD"), pick: null })).toEqual(["📉 B : 3 matchs sans victoire"]);
+    expect(edge(pick)).toBeCloseTo(0.054, 3);
   });
 });
