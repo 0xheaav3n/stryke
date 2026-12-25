@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { photoSize } from "@/features/players/photo-match";
 
 const initials = (name: string) =>
   name
@@ -20,7 +19,7 @@ export function PlayerPhoto({ src, name, size = "sm", color, className }: { src?
     <span className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-line bg-surface-2 font-semibold text-ink-2", box, className)} style={color ? { background: `linear-gradient(160deg, ${color}55, transparent 75%)` } : undefined}>
       {src && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element -- image distante (TheSportsDB)
-        <img src={photoSize(src, size === "xl" ? "small" : "tiny")} alt="" loading="lazy" onError={() => setFailed(true)} className="absolute inset-x-0 bottom-0 h-[112%] w-full object-cover object-top" />
+        <img src={`/api/player-photo?s=${size === "xl" ? "xl" : "sm"}&u=${encodeURIComponent(src)}`} alt="" loading={size === "xl" ? "eager" : "lazy"} decoding="async" onError={() => setFailed(true)} className="absolute inset-x-0 bottom-0 h-[112%] w-full object-cover object-top" />
       ) : (
         initials(name)
       )}

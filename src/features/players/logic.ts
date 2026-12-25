@@ -112,3 +112,15 @@ export function mainPosition(positions: (string | null)[]): string | null {
 }
 
 export const POSITION: Record<string, string> = { GK: "Gardien", DF: "Défenseur", MF: "Milieu", FW: "Attaquant" };
+
+/** Classement à partir des totaux déjà additionnés par la base (même ordre que `rank`). */
+export function rankTotals(players: { playerRef: string; totals: StatLine; played: number }[], key: StatKey): RankRow[] {
+  const stat = statOf(key);
+  return players
+    .map((p) => {
+      const value = stat.of(p.totals);
+      return { playerRef: p.playerRef, value, played: p.played, perGame: p.played ? value / p.played : 0 };
+    })
+    .filter((r) => r.value > 0)
+    .sort((a, b) => b.value - a.value || a.played - b.played || b.perGame - a.perGame);
+}

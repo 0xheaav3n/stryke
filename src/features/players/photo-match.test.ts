@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { photoSize, pickPhoto, sameClub } from "./photo-match";
+import { pickPhoto, sameClub } from "./photo-match";
 
 const P = (strPlayer: string, strTeam: string, extra: object = {}) => ({ strPlayer, strTeam, strSport: "Soccer", strCutout: `https://r2.thesportsdb.com/images/media/player/cutout/${strTeam}.png`, ...extra });
 
@@ -17,6 +17,5 @@ describe("photos des joueurs", () => {
   it("clubs et tailles", () => {
     expect(sameClub("Racing de Santander", "Racing Santander")).toBe(true);
     expect(sameClub("Real Madrid", "Real Betis")).toBe(false);
-    expect(photoSize("https://r2.thesportsdb.com/images/media/player/cutout/a.png", "tiny")).toBe("https://r2.thesportsdb.com/images/media/player/cutout/a.png/tiny");
   });
 });

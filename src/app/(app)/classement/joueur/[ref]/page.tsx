@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { ChevronRight } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +11,7 @@ import { POSITION } from "@/features/players/logic";
 import { readable } from "@/features/matches/summary";
 import { getPlayerPage } from "@/server/services/players";
 import { teamColors } from "@/server/services/team-colors";
-import { photosFor } from "@/server/services/player-photos";
+import { knownPhotos, photosFor } from "@/server/services/player-photos";
 import { PlayerPhoto } from "@/components/ui/player-photo";
 
 export const metadata = { title: "Joueur" };
@@ -40,7 +40,9 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
   const colors = p.team ? await teamColors([{ id: p.team.id, crestUrl: p.team.crestUrl, colors: p.team.colors }]).catch(() => ({}) as Record<string, string[]>) : {};
   const color = (p.team && (colors as Record<string, string[]>)[p.team.id]?.[0]) || "#c5f368";
   const ink = readable(color);
-  const photo = (await photosFor([{ playerRef: p.playerRef, name: p.name, team: p.team?.name ?? null }], 1)).get(p.playerRef);
+  const wanted = { playerRef: p.playerRef, name: p.name, team: p.team?.name ?? null };
+  const photo = (await knownPhotos([p.playerRef])).get(p.playerRef);
+  if (!photo) after(() => photosFor([wanted], 1, 8000).catch(() => {}));
   const s = p.season;
   const back = typeof sp.c === "string" ? `/classement?c=${encodeURIComponent(sp.c)}&v=joueurs` : "/classement?v=joueurs";
   const per = (v: number) => (s.played ? fr1.format(v / s.played) : "–");

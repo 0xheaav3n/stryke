@@ -6,7 +6,8 @@ import { cn } from "@/lib/cn";
 import { STATS, POSITION, type StatKey } from "./logic";
 import { playerRanking, searchPlayers } from "@/server/services/players";
 import { backfillDetails } from "@/server/data-sources/espn-details";
-import { photosFor } from "@/server/services/player-photos";
+import { knownPhotos, photosFor } from "@/server/services/player-photos";
+import { after } from "next/server";
 import { PlayerPhoto } from "@/components/ui/player-photo";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 
@@ -37,7 +38,8 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
 
   if (q.trim().length >= 2) {
     const found = await searchPlayers(q, now);
-    const photos = await photosFor(found.map((p) => ({ playerRef: p.playerRef, name: p.name, team: p.team?.name ?? null })));
+    const photos = await knownPhotos(found.map((p) => p.playerRef));
+    after(() => photosFor(found.map((p) => ({ playerRef: p.playerRef, name: p.name, team: p.team?.name ?? null })), 6, 15_000).catch(() => {}));
     return (
       <div>
         {search}
@@ -68,11 +70,14 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
     );
   }
 
-  let { rows, coverage } = await playerRanking(competition.id, stat, now);
-  // fiches manquantes : rattrapage immédiat (quelques secondes), sans attendre la mise à jour automatique
-  if (ACTIVE_PROVIDER_ID === "real" && coverage.detailed < coverage.finished && (await backfillDetails(competition.id)) > 0) ({ rows, coverage } = await playerRanking(competition.id, stat, now));
+  const { rows, coverage } = await playerRanking(competition.id, stat, now);
+  // après l'affichage (la page n'attend pas) : fiches manquantes de cette compétition, puis photos des joueurs affichés
+  after(async () => {
+    if (ACTIVE_PROVIDER_ID === "real" && coverage.detailed < coverage.finished) await backfillDetails(competition.id, 12_000).catch(() => 0);
+    await photosFor(rows.slice(0, 30).map((r) => ({ playerRef: r.playerRef, name: r.name, team: r.team?.name ?? null })), 8, 15_000).catch(() => {});
+  });
   const current = STATS.find((s) => s.key === stat)!;
-  const photos = await photosFor(rows.map((r) => ({ playerRef: r.playerRef, name: r.name, team: r.team?.name ?? null })));
+  const photos = await knownPhotos(rows.map((r) => r.playerRef));
   return (
     <div>
       {search}

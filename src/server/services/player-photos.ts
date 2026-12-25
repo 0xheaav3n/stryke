@@ -27,6 +27,13 @@ async function search(name: string): Promise<SdbPlayer[] | null> {
   }
 }
 
+/** Photos déjà connues (base seulement, aucune requête externe) : pour afficher la page sans attendre. */
+export async function knownPhotos(refs: string[]): Promise<Map<string, string>> {
+  if (!refs.length) return new Map();
+  const rows = await db.playerPhoto.findMany({ where: { playerRef: { in: refs }, url: { not: null } }, select: { playerRef: true, url: true } }).catch(() => []);
+  return new Map(rows.map((r) => [r.playerRef, r.url!]));
+}
+
 /**
  * Photos connues des joueurs demandés ; les manquantes sont cherchées tout de suite (au plus `maxFetch`, dans le budget).
  * Une erreur de la source (limite atteinte) arrête les recherches sans rien enregistrer.

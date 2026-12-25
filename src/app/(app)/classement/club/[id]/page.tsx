@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { ChevronRight } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { formOf, ordinal, resultOf, seasonRecord } from "@/features/standings/logic";
 import { readable } from "@/features/matches/summary";
 import { getTeamPage } from "@/server/services/standings";
-import { photosFor } from "@/server/services/player-photos";
+import { knownPhotos, photosFor } from "@/server/services/player-photos";
 import { PlayerPhoto } from "@/components/ui/player-photo";
 
 export const metadata = { title: "Club" };
@@ -39,7 +39,8 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
   if (!data) notFound();
   const { team, color, standings, games, upcoming, scorers } = data;
   const ink = readable(color);
-  const photos = await photosFor(scorers.map((s) => ({ playerRef: s.playerRef, name: s.name, team: team.name })), 3);
+  const photos = await knownPhotos(scorers.map((s) => s.playerRef));
+  after(() => photosFor(scorers.map((s) => ({ playerRef: s.playerRef, name: s.name, team: team.name })), 6, 12_000).catch(() => {}));
   const rec = seasonRecord(games);
   const form = formOf(games);
   const back = typeof sp.c === "string" ? `/classement?c=${encodeURIComponent(sp.c)}` : "/classement";

@@ -29,6 +29,3 @@ export function pickPhoto(results: SdbPlayer[], name: string, team: string | nul
   const chosen = byClub.length === 1 ? byClub[0] : soccer.length === 1 ? soccer[0] : null;
   return chosen ? (chosen.strCutout || chosen.strThumb)! : null;
 }
-
-/** Version légère d'une image TheSportsDB (« tiny » ≈ 14 Ko pour les listes, « small » ≈ 46 Ko pour la fiche). */
-export const photoSize = (url: string, size: "tiny" | "small") => (url.includes("thesportsdb.com/images/") ? `${url}/${size}` : url);

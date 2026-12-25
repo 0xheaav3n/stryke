@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mainPosition, propRates, rank, totals, type StatLine } from "./logic";
+import { mainPosition, propRates, rank, rankTotals, totals, type StatLine } from "./logic";
 
 const L = (p: Partial<StatLine>): StatLine => ({ starter: true, goals: 0, assists: 0, shots: 0, shotsOnTarget: 0, foulsCommitted: 0, foulsSuffered: 0, yellow: 0, red: 0, ...p });
 
@@ -25,5 +25,13 @@ describe("stats des joueurs", () => {
     const goal = propRates(lines).find((p) => p.key === "goal")!;
     expect([goal.streak, goal.last5.hits, goal.last5.n]).toEqual([2, 3, 4]);
     expect(mainPosition(["SUB", "FW", "MF", "FW", null])).toBe("FW");
+  });
+  it("classement depuis les totaux de la base, comme depuis les lignes", () => {
+    const players = [
+      { playerRef: "a", lines: [L({ goals: 2, yellow: 1 }), L({}), L({ red: 1 })] },
+      { playerRef: "b", lines: [L({ goals: 3 }), L({ yellow: 1 })] },
+    ];
+    for (const key of ["goals", "cards", "ga"] as const)
+      expect(rankTotals(players.map((p) => ({ playerRef: p.playerRef, totals: totals(p.lines), played: p.lines.length })), key)).toEqual(rank(players, key));
   });
 });

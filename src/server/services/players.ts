@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/server/db";
-import { mainPosition, propRates, rank, totals, type StatKey, type StatLine } from "@/features/players/logic";
+import { mainPosition, propRates, rankTotals, totals, type StatKey, type StatLine } from "@/features/players/logic";
 import { playerProps, fairOdds } from "@/features/matches/player-props";
 import { seasonStart } from "./standings";
 
@@ -10,29 +10,55 @@ const TEAM = { id: true, name: true, shortName: true, crestUrl: true } as const;
 /** Classement des joueurs d'une compétition sur une statistique (saison en cours), et couverture des fiches. */
 export async function playerRanking(competitionId: string, stat: StatKey, now: Date, limit = 50) {
   const since = seasonStart(now);
-  const [rows, finished, detailed] = await Promise.all([
-    db.playerMatchStat.findMany({
-      where: { match: { competitionId, isDemo: false, kickoff: { gte: since } } },
-      select: { ...LINE, playerRef: true, name: true, position: true, teamId: true, match: { select: { kickoff: true } } },
+  const where = { match: { competitionId, isDemo: false, kickoff: { gte: since } } };
+  // totaux additionnés par la base : une ligne par joueur, quel que soit le nombre de matchs
+  const [sums, finished, detailed] = await Promise.all([
+    db.playerMatchStat.groupBy({
+      by: ["playerRef"],
+      where,
+      _sum: { goals: true, assists: true, shots: true, shotsOnTarget: true, foulsCommitted: true, foulsSuffered: true, yellow: true, red: true },
+      _count: { _all: true },
     }),
     db.match.count({ where: { competitionId, isDemo: false, status: "FINISHED", kickoff: { gte: since } } }),
     db.match.count({ where: { competitionId, isDemo: false, status: "FINISHED", kickoff: { gte: since }, detailsAt: { not: null } } }),
   ]);
-  const by = new Map<string, { lines: StatLine[]; name: string; teamId: string; at: number; pos: (string | null)[] }>();
-  for (const r of rows) {
-    const p = by.get(r.playerRef) ?? { lines: [], name: r.name, teamId: r.teamId, at: 0, pos: [] };
-    p.lines.push(r);
-    p.pos.push(r.position);
-    const t = r.match.kickoff.getTime();
-    if (t >= p.at) Object.assign(p, { at: t, name: r.name, teamId: r.teamId });
-    by.set(r.playerRef, p);
+  const ranked = rankTotals(
+    sums.map((g) => ({
+      playerRef: g.playerRef,
+      played: g._count._all,
+      totals: {
+        starter: false,
+        goals: g._sum.goals ?? 0,
+        assists: g._sum.assists ?? 0,
+        shots: g._sum.shots ?? 0,
+        shotsOnTarget: g._sum.shotsOnTarget ?? 0,
+        foulsCommitted: g._sum.foulsCommitted ?? 0,
+        foulsSuffered: g._sum.foulsSuffered ?? 0,
+        yellow: g._sum.yellow ?? 0,
+        red: g._sum.red ?? 0,
+      },
+    })),
+    stat,
+  ).slice(0, limit);
+  // nom, club et poste : seulement pour les joueurs affichés
+  const info = ranked.length
+    ? await db.playerMatchStat.findMany({
+        where: { ...where, playerRef: { in: ranked.map((r) => r.playerRef) } },
+        orderBy: { match: { kickoff: "desc" } },
+        select: { playerRef: true, name: true, teamId: true, position: true },
+      })
+    : [];
+  const by = new Map<string, { name: string; teamId: string; pos: (string | null)[] }>();
+  for (const i of info) {
+    const p = by.get(i.playerRef) ?? { name: i.name, teamId: i.teamId, pos: [] };
+    p.pos.push(i.position);
+    by.set(i.playerRef, p);
   }
-  const ranked = rank([...by.entries()].map(([playerRef, p]) => ({ playerRef, lines: p.lines })), stat).slice(0, limit);
-  const teams = new Map((await db.team.findMany({ where: { id: { in: [...new Set(ranked.map((r) => by.get(r.playerRef)!.teamId))] } }, select: TEAM })).map((t) => [t.id, t]));
+  const teams = new Map((await db.team.findMany({ where: { id: { in: [...new Set([...by.values()].map((p) => p.teamId))] } }, select: TEAM })).map((t) => [t.id, t]));
   return {
-    rows: ranked.map((r) => {
-      const p = by.get(r.playerRef)!;
-      return { ...r, name: p.name, position: mainPosition(p.pos), team: teams.get(p.teamId) ?? null };
+    rows: ranked.flatMap((r) => {
+      const p = by.get(r.playerRef);
+      return p ? [{ ...r, name: p.name, position: mainPosition(p.pos), team: teams.get(p.teamId) ?? null }] : [];
     }),
     coverage: { finished, detailed },
   };
