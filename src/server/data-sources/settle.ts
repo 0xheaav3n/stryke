@@ -1,12 +1,47 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { resolveLegs, settleByScore } from "@/features/bankroll/combo";
+import { scorerResult, splitLabel } from "@/features/bankroll/settle-extra";
+import { teamMatches } from "@/features/bankroll/ticket-import";
+
+/**
+ * Relie à un match les sélections en attente qui ne l'étaient pas (ticket importé avant que le match soit en base,
+ * ou noms d'équipes reconnus plus tard). Un seul match possible, joué entre 12 h avant et 4 jours après le pari.
+ */
+export async function relinkPendingLegs(db: PrismaClient, now = new Date()) {
+  const legs = await db.betLeg.findMany({
+    where: { status: "PENDING", matchId: null, bet: { status: "PENDING", isDemo: false, placedAt: { gte: new Date(now.getTime() - 60 * 86400_000) } } },
+    select: { id: true, matchLabel: true, bet: { select: { id: true, kind: true, placedAt: true } } },
+  });
+  if (!legs.length) return 0;
+  const times = legs.map((l) => l.bet.placedAt.getTime());
+  const candidates = await db.match.findMany({
+    where: { isDemo: false, kickoff: { gte: new Date(Math.min(...times) - 12 * 3600_000), lte: new Date(Math.max(...times) + 4 * 86400_000) } },
+    select: { id: true, kickoff: true, homeTeam: { select: { name: true, shortName: true, aliases: true } }, awayTeam: { select: { name: true, shortName: true, aliases: true } }, competition: { select: { name: true } } },
+  });
+  const names = (t: { name: string; shortName: string; aliases: string | null }) => [t.name, t.shortName, ...(t.aliases?.split("|") ?? [])];
+  const same = (n: string, t: { name: string; shortName: string; aliases: string | null }) => names(t).some((x) => teamMatches(n, x));
+  let n = 0;
+  for (const l of legs) {
+    const teams = splitLabel(l.matchLabel);
+    if (!teams) continue;
+    const at = l.bet.placedAt.getTime();
+    const found = candidates.filter((m) => m.kickoff.getTime() >= at - 12 * 3600_000 && m.kickoff.getTime() <= at + 4 * 86400_000 && same(teams[0], m.homeTeam) && same(teams[1], m.awayTeam));
+    if (found.length !== 1) continue;
+    const m = found[0]!;
+    await db.betLeg.update({ where: { id: l.id }, data: { matchId: m.id, matchLabel: `${m.homeTeam.name} – ${m.awayTeam.name}`, competition: m.competition.name } });
+    if (l.bet.kind === "SINGLE") await db.bet.update({ where: { id: l.bet.id }, data: { matchId: m.id, matchLabel: `${m.homeTeam.name} – ${m.awayTeam.name}`, competition: m.competition.name } });
+    n++;
+  }
+  return n;
+}
 
 /**
  * Règle les sélections en attente dont le match est terminé, à partir du score final réel stocké.
  * Les marchés non réglables avec le score seul restent en attente (réglage manuel).
- * Renvoie le nombre de sélections réglées.
+ * Renvoie le nombre de sélections réglées ou nouvellement reliées à leur match.
  */
 export async function settleFromResults(db: PrismaClient) {
+  const relinked = await relinkPendingLegs(db).catch((e) => (console.warn("[bankroll] liaison des sélections :", e instanceof Error ? e.message : e), 0));
   const legs = await db.betLeg.findMany({
     where: { status: "PENDING", matchId: { not: null }, bet: { status: "PENDING" }, match: { status: "FINISHED", isDemo: false } },
     include: { match: true },
@@ -16,7 +51,12 @@ export async function settleFromResults(db: PrismaClient) {
   for (const leg of legs) {
     const m = leg.match;
     if (!m || m.homeScore === null || m.awayScore === null) continue;
-    const status = settleByScore(leg.market, leg.selection, m.homeScore, m.awayScore, m.htHome !== null && m.htAway !== null ? { h: m.htHome, a: m.htAway } : null);
+    let status = settleByScore(leg.market, leg.selection, m.homeScore, m.awayScore, m.htHome !== null && m.htAway !== null ? { h: m.htHome, a: m.htAway } : null);
+    // buteur : à partir de la feuille de match détaillée (buts de chaque joueur)
+    if (!status && leg.market === "Buteur" && m.detailsAt) {
+      const lines = await db.playerMatchStat.findMany({ where: { matchId: m.id }, select: { name: true, goals: true } });
+      status = scorerResult(leg.selection, lines);
+    }
     if (!status) continue;
     await db.betLeg.update({ where: { id: leg.id }, data: { status } });
     touched.add(leg.betId);
@@ -33,7 +73,7 @@ export async function settleFromResults(db: PrismaClient) {
     });
   }
   await settleLabOptions(db).catch((e) => console.warn("[lab] suivi des options :", e instanceof Error ? e.message : e));
-  return n;
+  return n + relinked;
 }
 
 /**

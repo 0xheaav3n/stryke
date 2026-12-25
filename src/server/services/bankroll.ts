@@ -33,8 +33,8 @@ export async function getBankroll() {
       orderBy: { placedAt: "desc" },
       include: {
         agent: true,
-        match: { select: { kickoff: true } },
-        legs: { orderBy: { position: "asc" }, include: { match: { select: { kickoff: true } } } },
+        match: { select: { kickoff: true, status: true } },
+        legs: { orderBy: { position: "asc" }, include: { match: { select: { kickoff: true, status: true } } } },
       },
     }),
     db.agent.findMany({ orderBy: { order: "asc" } }),

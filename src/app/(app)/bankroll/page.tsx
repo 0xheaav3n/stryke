@@ -23,6 +23,10 @@ import { formatDateTime, formatMoney, formatOdds, formatPct } from "@/lib/format
 import { cn } from "@/lib/cn";
 import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
 import { getBankroll } from "@/server/services/bankroll";
+import { waitReason } from "@/features/bankroll/settle-extra";
+import { settleFromResults } from "@/server/data-sources/settle";
+import { BANKROLL_TAG, invalidateTag } from "@/server/cache";
+import { db } from "@/server/db";
 import { clearDemoBetsAction, deleteBetAction } from "@/server/actions/bankroll";
 import { Reveal } from "@/components/ui/reveal";
 
@@ -41,7 +45,11 @@ export default function BankrollPage() {
 
 async function BankrollContent() {
   await connection();
+  // règle tout de suite ce qui peut l'être (matchs terminés depuis la dernière mise à jour des données)
+  const changed = await settleFromResults(db).catch(() => 0);
+  if (changed) invalidateTag(BANKROLL_TAG);
   const bankroll = await getBankroll();
+  const now = new Date();
   const dups = duplicateIds(bankroll.bets);
   const s = bankroll.summary;
   const currency = bankroll.settings.currency;
@@ -92,6 +100,10 @@ async function BankrollContent() {
             </p>
           )}
           <p className="mt-0.5 text-[11px] text-ink-3">{b.competition} · {formatDateTime(b.placedAt)}</p>
+          {b.status === "PENDING" && (() => {
+            const why = waitReason(b.legs.length ? b.legs : [{ status: "PENDING", matchId: b.matchId, competition: b.competition, match: b.match }], now);
+            return why ? <p className="mt-1 inline-flex rounded-full bg-warn/10 px-2 py-0.5 text-[11px] text-warn">{why}</p> : null;
+          })()}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <p className="data text-sm" title={b.freebet ? "Mise offerte par le bookmaker : rien de perdu si le pari perd" : undefined}>
