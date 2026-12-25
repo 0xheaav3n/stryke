@@ -30,6 +30,7 @@ import { FaceOff } from "@/features/matches/face-off";
 import { DuoBackdrop } from "@/features/matches/duo-backdrop";
 import { PlayersCard } from "@/features/matches/players-card";
 import { SameMatchCard } from "@/features/matches/same-match-card";
+import { MatchSummary } from "@/features/matches/match-summary";
 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -126,6 +127,18 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             label: "Aperçu",
             content: (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
+                <div className="lg:col-span-2">
+                  <MatchSummary
+                    home={homeT}
+                    away={awayT}
+                    games={{ home: ins.home.games, away: ins.away.games }}
+                    players={{ home: ins.home.players.map((p) => ({ name: p.profile.name, games: p.games })), away: ins.away.players.map((p) => ({ name: p.profile.name, games: p.games })) }}
+                    expectedGoals={m.status === "SCHEDULED" ? (ins.scenario?.expectedGoals ?? null) : null}
+                    positions={[ctx.home?.position ?? null, ctx.away?.position ?? null]}
+                    pick={ins.picks[0] ? { pick: ins.picks[0].pick, probability: ins.picks[0].probability, odds: ins.picks[0].odds, value: ins.picks[0].value, expectedValue: ins.picks[0].expectedValue } : null}
+                  />
+                  <p className="mb-1 mt-8 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">Le Lab · scénario</p>
+                </div>
                 {ins.scenario && <ScenarioCard s={ins.scenario} home={homeT} away={awayT} colors={colors} />}
                 <LabPickCard picks={ins.picks} />
                 {ins.scenario?.matrix && m.status === "SCHEDULED" && (
