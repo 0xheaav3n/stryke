@@ -1,32 +1,90 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/cn";
 
-/** Onglets de la fiche match : tout est rendu par le serveur, l'onglet choisi est seulement affiché (sans attente). */
+/**
+ * Onglets de la fiche match : tout est rendu par le serveur, l'onglet choisi est seulement affiché (sans attente).
+ * L'onglet ouvert est gardé dans l'adresse (#series…) : un retour arrière ou un rafraîchissement le rouvre.
+ */
 export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content: React.ReactNode }[] }) {
   const [active, setActive] = useState(tabs[0]?.id ?? "");
+  const reduce = useReducedMotion();
+  const bar = useRef<HTMLDivElement>(null);
+
+  // onglet de l'adresse à l'ouverture
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture de l'adresse, disponible seulement dans le navigateur
+    if (id && tabs.some((t) => t.id === id)) setActive(id);
+  }, [tabs]);
+
+  // onglet actif ramené dans la partie visible de la barre (petits écrans)
+  useEffect(() => {
+    const el = bar.current?.querySelector<HTMLElement>(`[data-tab="${active}"]`);
+    el?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest", inline: "center" });
+  }, [active, reduce]);
+
+  const choose = (id: string) => {
+    setActive(id);
+    history.replaceState(null, "", `#${id}`);
+  };
+
   return (
     <div>
-      <div role="tablist" aria-label="Sections du match" className="no-scrollbar glass sticky top-[calc(var(--safe-top)+60px)] z-20 lg:top-2 -mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:rounded-xl sm:border sm:px-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={active === t.id}
-            onClick={() => setActive(t.id)}
-            className={cn("relative min-h-11 shrink-0 px-3 text-sm transition-colors", active === t.id ? "font-medium text-ink" : "text-ink-3 hover:text-ink-2")}
-          >
-            {t.label}
-            {active === t.id && <span aria-hidden className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-accent" />}
-          </button>
-        ))}
-      </div>
-      {tabs.map((t) => (
-        <div key={t.id} role="tabpanel" hidden={active !== t.id} className="pt-4">
-          {t.content}
+      <div className="glass sticky top-[calc(var(--safe-top)+60px)] z-20 -mx-4 border-b border-line sm:mx-0 sm:rounded-xl sm:border lg:top-2">
+        <div
+          ref={bar}
+          role="tablist"
+          aria-label="Sections du match"
+          className="no-scrollbar flex gap-1 overflow-x-auto px-4 [mask-image:linear-gradient(90deg,transparent,black_16px,black_calc(100%-24px),transparent)] sm:px-1.5"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              data-tab={t.id}
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-selected={active === t.id}
+              aria-controls={`panel-${t.id}`}
+              onClick={() => choose(t.id)}
+              className={cn("relative min-h-11 shrink-0 px-3 text-sm transition-colors", active === t.id ? "font-medium text-ink" : "text-ink-3 hover:text-ink-2")}
+            >
+              {t.label}
+              {active === t.id && (
+                <motion.span
+                  layoutId="match-tab-indicator"
+                  aria-hidden
+                  className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-accent"
+                  transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }}
+                />
+              )}
+            </button>
+          ))}
         </div>
-      ))}
+      </div>
+      {tabs.map((t) =>
+        active === t.id ? (
+          <motion.div
+            key={t.id}
+            id={`panel-${t.id}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${t.id}`}
+            initial={reduce ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
+            className="pt-4"
+          >
+            {t.content}
+          </motion.div>
+        ) : (
+          // les autres onglets restent dans la page (déjà rendus), seulement cachés
+          <div key={t.id} id={`panel-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden className="pt-4">
+            {t.content}
+          </div>
+        ),
+      )}
     </div>
   );
 }

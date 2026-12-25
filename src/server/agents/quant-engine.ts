@@ -98,6 +98,59 @@ export function teamRates(teamId: string, matches: PastMatch[], base: LeagueBase
   };
 }
 
+/** Match terminé avec ses tirs cadrés (fiche du match) : sert à mesurer la force des équipes sur les occasions. */
+export interface ShotMatch {
+  date: Date;
+  homeId: string;
+  awayId: string;
+  homeSot: number;
+  awaySot: number;
+}
+
+/**
+ * Forces d'une équipe mesurées sur les tirs cadrés (créés / concédés), rapportées à la moyenne de la ligue au même
+ * endroit, avec la même pondération par la récence et le même rapprochement de la moyenne que pour les buts.
+ * Les tirs cadrés varient moins d'un match à l'autre que les buts : ils corrigent une série heureuse ou malheureuse.
+ */
+export function shotRates(teamId: string, matches: ShotMatch[], now: Date): TeamRates | null {
+  if (matches.length < 20) return null;
+  const bh = matches.reduce((a, m) => a + m.homeSot, 0) / matches.length;
+  const ba = matches.reduce((a, m) => a + m.awaySot, 0) / matches.length;
+  if (!(bh > 0 && ba > 0)) return null;
+  let att = 0, def = 0, w = 0, n = 0;
+  for (const m of matches) {
+    const home = m.homeId === teamId;
+    if (!home && m.awayId !== teamId) continue;
+    const days = Math.max(0, (now.getTime() - m.date.getTime()) / 86400_000);
+    const k = Math.pow(0.5, days / HALF_LIFE_DAYS);
+    att += k * ((home ? m.homeSot : m.awaySot) / (home ? bh : ba));
+    def += k * ((home ? m.awaySot : m.homeSot) / (home ? ba : bh));
+    w += k;
+    n++;
+  }
+  if (!n) return null;
+  return { attack: (att + SHRINK_GAMES) / (w + SHRINK_GAMES), defense: (def + SHRINK_GAMES) / (w + SHRINK_GAMES), n };
+}
+
+/**
+ * Part des tirs cadrés dans les forces. Mesure sur 14 500 matchs (12 ligues, football-data.co.uk 2023-2027, perte
+ * logarithmique) : 1N2 1,0258 avec les buts seuls → 1,0181 à 0,6 ; plus de 2,5 buts 0,6943 → 0,6834.
+ */
+export const SHOT_WEIGHT = 0.6;
+/** Matchs avec tirs cadrés à partir desquels leur part est pleine (moins : part réduite d'autant). */
+const SHOT_FULL_GAMES = 6;
+
+/** Forces mêlant buts et tirs cadrés (moyenne géométrique pondérée). Sans tirs cadrés : forces des buts telles quelles. */
+export function blendShots(goals: TeamRates, shots: TeamRates | null, weight = SHOT_WEIGHT): TeamRates {
+  if (!shots || weight <= 0) return goals;
+  const w = weight * Math.min(1, shots.n / SHOT_FULL_GAMES);
+  return {
+    attack: Math.pow(goals.attack, 1 - w) * Math.pow(shots.attack, w),
+    defense: Math.pow(goals.defense, 1 - w) * Math.pow(shots.defense, w),
+    n: goals.n,
+  };
+}
+
 function pmf(lambda: number, k: number) {
   let p = Math.exp(-lambda);
   for (let i = 1; i <= k; i++) p *= lambda / i;
@@ -233,6 +286,10 @@ export interface PlayerIn {
   penalties: number;
   /** part des buts de son équipe cette saison */
   share: number;
+  /** chance qu'il joue, d'après les derniers matchs détaillés (absent : supposé jouer) */
+  appear?: number;
+  /** matchs détaillés observés, quand les buts viennent des fiches de match et non du classement des buteurs */
+  recentGames?: number;
 }
 
 /** Joueur des données de la saison correspondant à un nom de cote (« Kylian Mbappé » / « K. Mbappe »). */
@@ -248,10 +305,10 @@ export function findPlayer(name: string, players: PlayerIn[]): PlayerIn | null {
   return hits.length === 1 ? hits[0]! : null;
 }
 
-/** Probabilité qu'un joueur marque : 1 − e^(−buts attendus de son équipe × sa part des buts). */
+/** Probabilité qu'un joueur marque : chance qu'il joue × (1 − e^(−buts attendus de son équipe × sa part des buts)). */
 export function scorerProbability(model: ScoreModel, p: PlayerIn) {
   const lambda = p.side === "home" ? model.lambdaHome : model.lambdaAway;
-  return 1 - Math.exp(-lambda * p.share);
+  return (p.appear ?? 1) * (1 - Math.exp(-lambda * p.share));
 }
 
 export interface Candidate {
@@ -376,7 +433,7 @@ function scorerCandidates(m: MatchIn, qs: QuoteIn[], now: Date): Omit<Candidate,
         fresh,
         margin: SCORER_MARGIN,
         info: player
-          ? `${player.goals} but${player.goals > 1 ? "s" : ""} cette saison${player.penalties ? ` dont ${player.penalties} sur penalty` : ""}, ${Math.round(player.share * 100)} % des buts de ${player.side === "home" ? m.home : m.away}`
+          ? `${player.goals} but${player.goals > 1 ? "s" : ""} ${player.recentGames ? `sur ses ${player.recentGames} derniers matchs détaillés` : "cette saison"}${player.penalties ? ` dont ${player.penalties} sur penalty` : ""}, ${Math.round(player.share * 100)} % des buts de ${player.side === "home" ? m.home : m.away}${player.appear !== undefined ? `, ${Math.round(player.appear * 100)} % de chance de jouer` : ""}`
           : "joueur absent du classement des buteurs de la saison",
       };
     })

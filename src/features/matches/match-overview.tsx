@@ -68,7 +68,7 @@ export function ScenarioCard({ s, home, away, colors }: { s: NonNullable<MatchIn
         </div>
       )}
       <p className="mt-3 text-[10px] leading-relaxed text-ink-3">
-        {s.source === "marché" ? "Victoire, nul, défaite : cotes moyennes des bookmakers, marge retirée." : "Victoire, nul, défaite : modèle de buts du Lab (pas encore de cotes)."} Scores : modèle de buts du Lab (forces d&apos;attaque et de défense de la saison).
+        {s.source === "marché" ? "Victoire, nul, défaite : cotes moyennes des bookmakers, marge retirée." : "Victoire, nul, défaite : modèle de buts du Lab (pas encore de cotes)."} Scores : modèle de buts du Lab (forces d&apos;attaque et de défense de la saison, tirs cadrés compris).
       </p>
     </Card>
   );

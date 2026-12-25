@@ -28,6 +28,8 @@ import { MatchTabs } from "@/features/matches/match-tabs";
 import { LabPickCard, ScenarioCard } from "@/features/matches/match-overview";
 import { SeriesCard } from "@/features/matches/series-card";
 import { FaceOff } from "@/features/matches/face-off";
+import { PlayersCard } from "@/features/matches/players-card";
+import { SameMatchCard } from "@/features/matches/same-match-card";
 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -133,6 +135,9 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
                 {ins.scenario && <ScenarioCard s={ins.scenario} home={homeT} away={awayT} colors={colors} />}
                 <LabPickCard picks={ins.picks} />
+                {ins.scenario?.matrix && m.status === "SCHEDULED" && (
+                  <SameMatchCard matrix={ins.scenario.matrix} home={m.homeTeam.shortName.length > 3 ? m.homeTeam.shortName : m.homeTeam.name} away={m.awayTeam.shortName.length > 3 ? m.awayTeam.shortName : m.awayTeam.name} odds={m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price }))} />
+                )}
                 <MatchContext ctx={ctx} h2h={h2h} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
                 <div className="lg:col-span-2">
                   <Suspense fallback={<Skeleton className="h-40" />}>
@@ -147,6 +152,9 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             label: "Séries",
             content: <SeriesCard home={homeT} away={awayT} data={{ home: ins.home, away: ins.away }} />,
           },
+          ...(m.status !== "FINISHED"
+            ? [{ id: "joueurs", label: "Joueurs", content: <PlayersCard home={homeT} away={awayT} players={ins.players} /> }]
+            : []),
           {
             id: "duel",
             label: "Face-à-face",

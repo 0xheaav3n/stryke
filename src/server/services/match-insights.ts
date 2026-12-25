@@ -1,9 +1,11 @@
 import "server-only";
 import { db } from "@/server/db";
-import { devig, leagueBase, scoreModel, teamRates } from "@/server/agents/quant-engine";
+import { blendShots, devig, leagueBase, scoreModel, shotRates, teamRates, type ShotMatch } from "@/server/agents/quant-engine";
 import { legPick } from "@/features/bankroll/combo";
 import { keyPlayers, matrixShare, outcomeOf, playerProfile, positionAverage, topScores, type PlayerGame, type PlayerLine, type PlayerProfile, type TeamGame } from "@/features/matches/insights";
 import { teamColors } from "./team-colors";
+import { teamPlayerProps } from "@/features/matches/player-props";
+import { findPlayer, SCORER_MARGIN } from "@/server/agents/quant-engine";
 
 /**
  * Données de la fiche match : scénario (1N2 du marché ou du modèle, scores probables), sélection du Lab,
@@ -39,7 +41,7 @@ async function lastGames(teamId: string, before: Date) {
       homeTeam: { select: { name: true, shortName: true, crestUrl: true } },
       awayTeam: { select: { name: true, shortName: true, crestUrl: true } },
       stats: { select: { key: true, home: true, away: true } },
-      playerStats: { where: { teamId }, select: { playerRef: true, name: true, position: true, goals: true, assists: true, shots: true, shotsOnTarget: true, foulsSuffered: true, yellow: true, red: true } },
+      playerStats: { where: { teamId }, select: { playerRef: true, name: true, position: true, starter: true, goals: true, assists: true, shots: true, shotsOnTarget: true, foulsSuffered: true, yellow: true, red: true } },
       detailsAt: true,
     },
   });
@@ -91,7 +93,7 @@ async function scenario(m: MatchLite) {
   const [rows, hs, as] = await Promise.all([
     db.match.findMany({
       where: { competitionId: m.competitionId, status: "FINISHED", kickoff: { gte: since, lt: m.kickoff }, homeScore: { not: null }, awayScore: { not: null } },
-      select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true },
+      select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true, stats: { where: { key: "shots_on_target" }, select: { home: true, away: true } } },
     }),
     db.standing.findUnique({ where: { competitionId_teamId: { competitionId: m.competitionId, teamId: m.homeTeamId } } }),
     db.standing.findUnique({ where: { competitionId_teamId: { competitionId: m.competitionId, teamId: m.awayTeamId } } }),
@@ -99,8 +101,9 @@ async function scenario(m: MatchLite) {
   const past = rows.map((r) => ({ date: r.kickoff, homeId: r.homeTeamId, awayId: r.awayTeamId, homeGoals: r.homeScore!, awayGoals: r.awayScore! }));
   const base = leagueBase(past);
   const now = m.kickoff;
-  const hr = teamRates(m.homeTeamId, past, base, now, hs);
-  const ar = teamRates(m.awayTeamId, past, base, now, as);
+  const shots: ShotMatch[] = rows.flatMap((r) => (r.stats[0] ? [{ date: r.kickoff, homeId: r.homeTeamId, awayId: r.awayTeamId, homeSot: r.stats[0].home, awaySot: r.stats[0].away }] : []));
+  const hr = blendShots(teamRates(m.homeTeamId, past, base, now, hs), shotRates(m.homeTeamId, shots, now));
+  const ar = blendShots(teamRates(m.awayTeamId, past, base, now, as), shotRates(m.awayTeamId, shots, now));
   const model = hr.n >= 3 && ar.n >= 3 ? scoreModel(hr, ar, base) : null;
 
   const q = (s: string) => m.odds.find((o) => o.market === "1X2" && o.selection === s);
@@ -115,6 +118,8 @@ async function scenario(m: MatchLite) {
     over25: model ? matrixShare(model.matrix, (h, a) => h + a > 2) : null,
     btts: model ? matrixShare(model.matrix, (h, a) => h > 0 && a > 0) : null,
     expectedGoals: model ? { home: model.lambdaHome, away: model.lambdaAway } : null,
+    // grille des scores (arrondie) : combiné d'un même match, calculé sur l'appareil
+    matrix: model ? model.matrix.slice(0, 9).map((row) => row.slice(0, 9).map((v) => Math.round(v * 1e5) / 1e5)) : null,
   };
 }
 
@@ -152,8 +157,23 @@ export async function getMatchInsights(m: MatchLite) {
     ]).catch(() => ({}) as Record<string, string[]>),
     positionAverages(m.competitionId, new Date(m.kickoff.getTime() - 150 * 86400_000)),
   ]);
+  // joueurs à surveiller : chances de marquer, cadrer, faire une passe décisive, comparées aux cotes « Buteur »
+  const props = (last: Last, lambda: number | undefined, side: "home" | "away") => {
+    const detailed = last.filter((g) => g.detailed);
+    if (!detailed.length || !lambda) return [];
+    const avg = last.reduce((a, g) => a + g.game.gf, 0) / Math.max(1, last.length);
+    const ranked = teamPlayerProps(detailed.map((g) => ({ teamGoals: g.game.gf, players: g.players })), lambda, avg, 6);
+    const quotes = m.odds.filter((o) => o.market === "Buteur");
+    return ranked.map((p) => {
+      const q = quotes.find((o) => findPlayer(o.selection, [{ name: p.name, side, goals: 0, penalties: 0, share: 0 }]));
+      const price = q ? q.avgPrice ?? q.price : null;
+      return { ...p, scorerOdds: q?.price ?? null, marketScore: price ? 1 / price / (1 + SCORER_MARGIN) : null };
+    });
+  };
+  const xg = scen?.expectedGoals;
   return {
     scenario: scen,
+    players: { home: props(homeLast, xg?.home, "home"), away: props(awayLast, xg?.away, "away") },
     picks,
     colors: { home: colors[m.homeTeamId] ?? [], away: colors[m.awayTeamId] ?? [] },
     home: { games: homeLast.map((g) => g.game), ...playerSide(homeLast) },

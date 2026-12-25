@@ -60,7 +60,7 @@ export default function AiRoomPage({ searchParams }: { searchParams: Promise<{ m
       <div aria-hidden className="pointer-events-none absolute -inset-x-4 -top-5 h-48 bg-gradient-to-b from-bg/80 to-transparent sm:-inset-x-6 lg:-inset-x-10 lg:-top-10" />
       <div className="relative mx-auto max-w-2xl">
         <div className="mb-5">
-          <h1 className="text-[26px] font-semibold tracking-tight sm:text-3xl">Lab</h1>
+          <h1 className="text-[32px] font-semibold leading-[1.05] sm:text-4xl">Lab</h1>
           <p className="mt-1 text-sm text-ink-2">Les consultants étudient chaque match et proposent un pronostic. Tu choisis ce que tu joues.</p>
         </div>
         <Reveal

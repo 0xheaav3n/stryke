@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  shotRates,
+  blendShots,
   buildCandidates,
   decisivePlayers,
   buildTicket,
@@ -192,5 +194,30 @@ describe("decisivePlayers", () => {
   });
   it("ne propose rien si le marché buteur est déjà ouvert pour ce match", () => {
     expect(decisivePlayers([m], [{ matchId: "m1", market: "Buteur" } as never])).toEqual([]);
+  });
+});
+
+describe("force par les tirs cadrés", () => {
+  const day = (i: number) => new Date(Date.UTC(2026, 10, 1 + i));
+  const now = day(60);
+  // 30 matchs : « A » cadre 8 tirs par match et en concède 2, les autres 4 partout
+  const shots = Array.from({ length: 30 }, (_, i) =>
+    i % 3 === 0 ? { date: day(i), homeId: "A", awayId: `T${i}`, homeSot: 8, awaySot: 2 } : { date: day(i), homeId: `T${i}`, awayId: `U${i}`, homeSot: 4, awaySot: 4 },
+  );
+  it("équipe qui cadre plus que la moyenne : attaque > 1, défense < 1", () => {
+    const r = shotRates("A", shots, now)!;
+    expect(r.n).toBe(10);
+    expect(r.attack).toBeGreaterThan(1.3);
+    expect(r.defense).toBeLessThan(0.8);
+    expect(shotRates("A", shots.slice(0, 10), now)).toBeNull();
+  });
+  it("mélange géométrique, réduit quand peu de matchs ont des tirs", () => {
+    const goals = { attack: 1, defense: 1, n: 10 };
+    const full = blendShots(goals, { attack: 2, defense: 0.5, n: 6 }, 0.5);
+    expect(full.attack).toBeCloseTo(Math.SQRT2);
+    expect(full.defense).toBeCloseTo(Math.SQRT1_2);
+    const half = blendShots(goals, { attack: 2, defense: 0.5, n: 3 }, 0.5);
+    expect(half.attack).toBeCloseTo(Math.pow(2, 0.25));
+    expect(blendShots(goals, null)).toBe(goals);
   });
 });

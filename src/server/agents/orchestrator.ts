@@ -16,6 +16,10 @@ import {
   scoreModel,
   tallyVotes,
   teamRates,
+  shotRates,
+  blendShots,
+  type ShotMatch,
+  findPlayer,
   type Candidate,
   type CastVote,
   type MatchIn,
@@ -26,6 +30,7 @@ import {
   decisivePlayers,
   type DecisivePlayer,
 } from "./quant-engine";
+import { teamPlayerProps, type DetailedTeamGame } from "@/features/matches/player-props";
 import {
   ChairNotesSchema,
   VoteTurnSchema,
@@ -225,8 +230,11 @@ export async function loadTable(source: string | { ref: string; matchId: string 
         { awayTeamId: { in: teamIds } },
       ],
     },
-    select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true, competitionId: true },
+    select: { kickoff: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true, competitionId: true, stats: { where: { key: "shots_on_target" }, select: { home: true, away: true } } },
   });
+  // tirs cadrés des matchs détaillés : complètent la force des équipes (voir SHOT_WEIGHT)
+  const shotsOf = (competitionId: string): ShotMatch[] =>
+    pastRows.flatMap((r) => (r.competitionId === competitionId && r.stats[0] ? [{ date: r.kickoff, homeId: r.homeTeamId, awayId: r.awayTeamId, homeSot: r.stats[0].home, awaySot: r.stats[0].away }] : []));
   const past: (PastMatch & { competitionId: string })[] = pastRows.map((r) => ({
     date: r.kickoff,
     homeId: r.homeTeamId,
@@ -251,6 +259,38 @@ export async function loadTable(source: string | { ref: string; matchId: string 
     const rows = own.length ? own : scorerRows.filter((r) => r.teamRef === teamRef);
     const total = Math.max(goalsFor ?? 0, rows.reduce((a, r) => a + r.goals, 0));
     return total > 0 ? rows.map((r) => ({ name: r.name, side, goals: r.goals, penalties: r.penalties, share: r.goals / total })) : [];
+  };
+
+  // derniers matchs détaillés d'une équipe (fiches ESPN) : présence et part des buts de chaque joueur
+  const detailedGames = async (teamId: string): Promise<DetailedTeamGame[]> =>
+    (
+      await db.match.findMany({
+        where: { status: "FINISHED", isDemo: false, detailsAt: { not: null }, kickoff: { lt: now }, homeScore: { not: null }, OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] },
+        orderBy: { kickoff: "desc" },
+        take: 10,
+        select: { homeTeamId: true, homeScore: true, awayScore: true, playerStats: { where: { teamId }, select: { playerRef: true, name: true, position: true, starter: true, goals: true, assists: true, shotsOnTarget: true } } },
+      })
+    )
+      .reverse()
+      .map((g) => ({ teamGoals: (g.homeTeamId === teamId ? g.homeScore : g.awayScore) ?? 0, players: g.playerStats }));
+  /**
+   * Buteurs d'une équipe : classement de la saison complété par les fiches de match. Un joueur des fiches prend sa
+   * chance de jouer (blessé, remplaçant) ; absent du classement, sa part des buts vient de ses derniers matchs.
+   */
+  const withRecentForm = (season: PlayerIn[], games: DetailedTeamGame[], side: "home" | "away", lambda: number | null): PlayerIn[] => {
+    if (!games.length || !lambda) return season;
+    const avg = games.reduce((a, g) => a + g.teamGoals, 0) / games.length;
+    const recent = teamPlayerProps(games, lambda, avg, 40);
+    const out = season.map((p) => {
+      const r = recent.find((x) => findPlayer(x.name, [p]));
+      return r ? { ...p, appear: r.appear } : p;
+    });
+    for (const r of recent) {
+      if (out.some((p) => findPlayer(r.name, [p]))) continue;
+      const goals = games.reduce((a, g) => a + (g.players.find((x) => x.playerRef === r.playerRef)?.goals ?? 0), 0);
+      out.push({ name: r.name, side, goals, penalties: 0, share: r.goalShare, appear: r.appear, recentGames: r.played });
+    }
+    return out;
   };
 
   const brief: BriefMatch[] = [];
@@ -283,8 +323,9 @@ export async function loadTable(source: string | { ref: string; matchId: string 
     const pl = league._sum.played ?? 0;
     const label = `${m.homeTeam.name} – ${m.awayTeam.name}`;
     const base = leagueBase(past.filter((p) => p.competitionId === m.competitionId));
-    const hr = teamRates(m.homeTeamId, past, base, now, hs);
-    const ar = teamRates(m.awayTeamId, past, base, now, as);
+    const shots = shotsOf(m.competitionId);
+    const hr = blendShots(teamRates(m.homeTeamId, past, base, now, hs), shotRates(m.homeTeamId, shots, now));
+    const ar = blendShots(teamRates(m.awayTeamId, past, base, now, as), shotRates(m.awayTeamId, shots, now));
     // comparaison inter-championnats : pour une coupe, l'Europe ou deux clubs de ligues différentes, le modèle de la
     // ligue n'a pas de sens (forces rapportées à des championnats différents) : le modèle CLSI le remplace
     const cross = await crossLeagueFor(m, past, now).catch(() => null);
@@ -302,8 +343,8 @@ export async function loadTable(source: string | { ref: string; matchId: string 
       model,
       cross,
       scorers: [
-        ...playersOf(m.homeTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "home", hs?.goalsFor ?? null),
-        ...playersOf(m.awayTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "away", as?.goalsFor ?? null),
+        ...withRecentForm(playersOf(m.homeTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "home", hs?.goalsFor ?? null), await detailedGames(m.homeTeamId), "home", model?.lambdaHome ?? null),
+        ...withRecentForm(playersOf(m.awayTeam.sourceRef, m.competition.sourceRef.replace(/^fd-c-/, ""), "away", as?.goalsFor ?? null), await detailedGames(m.awayTeamId), "away", model?.lambdaAway ?? null),
       ],
     });
     // scan : la tendance domicile / extérieur qui ressort, et l'avis statistique qui en découle
