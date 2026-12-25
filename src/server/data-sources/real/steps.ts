@@ -89,6 +89,13 @@ async function knownTeams(db: PrismaClient): Promise<KnownTeam[]> {
   return rows.map((t) => ({ ref: t.sourceRef, name: t.name, shortName: t.shortName, country: t.country, aliases: t.aliases?.split("|") ?? [], crest: t.crestUrl }));
 }
 
+/** Classement ESPN d'un championnat, enregistré en base (sans clé : ESPN est public). */
+export async function saveEspnStandings(db: PrismaClient, code: string, now = new Date()) {
+  const part = await fetchEspnStandings(realConfig(), code);
+  const snap = validated({ competitions: [part.competition], teams: part.teams, matches: [], standings: part.rows } as ProviderSnapshot);
+  await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
+}
+
 export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Date()): Promise<StepResult> {
   const cfg = realConfig();
   try {
@@ -120,9 +127,7 @@ export async function runSyncStep(db: PrismaClient, step: SyncStep, now = new Da
     }
 
     if (step.kind === "espn-standings") {
-      const part = await fetchEspnStandings(cfg, step.code);
-      const snap = validated({ competitions: [part.competition], teams: part.teams, matches: [], standings: part.rows } as ProviderSnapshot);
-      await writeSnapshot(db, snap, { source: SRC, isDemo: false, fetchedAt: now });
+      await saveEspnStandings(db, step.code, now);
       return { ok: true, matches: 0 };
     }
 

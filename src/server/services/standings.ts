@@ -2,6 +2,10 @@ import "server-only";
 import { db } from "@/server/db";
 import { formOf, sortCompetitions, type Played } from "@/features/standings/logic";
 import { teamColors } from "./team-colors";
+import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
+import { realConfig } from "@/server/data-sources/real/provider";
+import { fdCompRef } from "@/server/data-sources/real/football-data";
+import { saveEspnStandings } from "@/server/data-sources/real/steps";
 
 const TEAM_SELECT = { id: true, name: true, shortName: true, crestUrl: true } as const;
 
@@ -107,4 +111,23 @@ export async function getTeamPage(teamId: string, now: Date) {
 function sortStandings<T extends { competition: { id: string; name: string } }>(list: T[]) {
   const order = sortCompetitions(list.map((s) => s.competition)).map((c) => c.id);
   return [...list].sort((a, b) => order.indexOf(a.competition.id) - order.indexOf(b.competition.id));
+}
+
+/**
+ * Championnats suivis via ESPN dont le classement n'est pas encore en base (nouvelle ligue) : récupéré tout de suite,
+ * à la première ouverture du Classement, sans attendre la mise à jour automatique. Rend le nombre de classements ajoutés.
+ */
+export async function fetchMissingTables(): Promise<number> {
+  if (ACTIVE_PROVIDER_ID !== "real") return 0;
+  const leagues = realConfig().espnLeagues.filter((l) => l.table);
+  const have = new Set((await db.standing.groupBy({ by: ["competitionId"] })).map((g) => g.competitionId));
+  const missing = leagues.filter((l) => !have.has(`real:${fdCompRef(l.code)}`));
+  const done = await Promise.all(
+    missing.map((l) =>
+      saveEspnStandings(db, l.code)
+        .then(() => true)
+        .catch(() => false),
+    ),
+  );
+  return done.filter(Boolean).length;
 }

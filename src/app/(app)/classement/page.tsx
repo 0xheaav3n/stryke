@@ -9,7 +9,8 @@ import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
 import { LeaguePicker } from "@/features/matches/league-picker";
 import { leagueInfo } from "@/features/matches/league-logos";
-import { getTable, listTables, seasonStart } from "@/server/services/standings";
+import { fetchMissingTables, getTable, listTables, seasonStart } from "@/server/services/standings";
+import { invalidateFootball } from "@/server/cache";
 
 export const metadata = { title: "Classement" };
 
@@ -31,6 +32,8 @@ const FORM: Record<string, string> = { V: "bg-pos", N: "bg-ink-3", D: "bg-neg" }
 async function StandingsContent({ searchParams }: { searchParams: SP }) {
   await connection();
   const sp = await searchParams;
+  // nouvelle ligue suivie : son classement est récupéré dès la première ouverture
+  if (await fetchMissingTables()) invalidateFootball();
   const tables = await listTables();
   if (!tables.length) return <EmptyState icon={<Trophy className="size-5" />} title="Pas encore de classement">Les classements arrivent avec la prochaine mise à jour des données.</EmptyState>;
   const current = tables.find((t) => t.id === sp.c) ?? tables[0]!;
@@ -79,7 +82,7 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
                   <td className="max-w-0 py-3.5 pl-1">
                     <Link href={href} className="flex min-w-0 items-center gap-3 after:absolute after:inset-0">
                       <TeamCrest src={r.team.crestUrl} short={r.team.shortName} name={r.team.name} size="sm" />
-                      <span className="truncate">{r.team.shortName.length > 3 ? r.team.shortName : r.team.name}</span>
+                      <span className="truncate">{r.team.shortName.length > 3 && r.team.shortName !== r.team.shortName.toUpperCase() ? r.team.shortName : r.team.name}</span>
                     </Link>
                   </td>
                   <td className="hidden py-3.5 sm:table-cell">
