@@ -94,6 +94,19 @@ export function normalizeBet(home: string, away: string, market: string, selecti
     const code = s === "1" || s === "2" ? s : side(selection);
     if (code) return { market: "1X2", selection: code };
   }
+  if (m === "double chance") {
+    // « Aston Villa ou match nul », « Lens ou Lille », « 1X »
+    if (["1x", "x2", "12"].includes(s)) return { market: "Double chance", selection: s.toUpperCase() };
+    const parts = selection.split(/\s+ou\s+/i).map((p) => p.trim());
+    if (parts.length === 2) {
+      const codes = parts.map((p) => (/^(match )?nul$/i.test(p) || p.toLowerCase() === "x" ? "X" : side(p)));
+      if (codes.every(Boolean) && codes[0] !== codes[1]) {
+        const set = new Set(codes);
+        const sel = set.has("1") && set.has("X") ? "1X" : set.has("X") && set.has("2") ? "X2" : set.has("1") && set.has("2") ? "12" : null;
+        if (sel) return { market: "Double chance", selection: sel };
+      }
+    }
+  }
   if (m === "les 2 equipes marquent" || m === "les deux equipes marquent") {
     if (s === "oui" || s === "non") return { market: "Les deux équipes marquent", selection: s === "oui" ? "Oui" : "Non" };
   }

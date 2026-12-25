@@ -30,11 +30,13 @@ export function TicketImportForm() {
         spellCheck={false}
         className="field min-h-40 w-full font-mono text-xs leading-relaxed"
       />
-      <p className="text-[11px] leading-relaxed text-ink-3">
-        Un ticket par bloc. En-tête : « Combiné » ou « Simple », date, mise, gains si réglé. Puis une ligne par sélection :
+      <details className="text-[11px] leading-relaxed text-ink-3">
+        <summary className="cursor-pointer list-none text-ink-2 hover:text-ink">Format d&apos;un ticket ›</summary>
+        <p className="mt-1">Un ticket par bloc. En-tête : « Combiné » ou « Simple », date, mise, gains si réglé. Puis une ligne par sélection :
         match · pari · choix · cote · gagné / perdu / remboursé (rien = en attente). Les gains comptés sont ceux du ticket,
         boost compris. Freebet : écrivez « Combiné freebet » ou « Simple freebet » et ses gains sans la mise offerte.
-      </p>
+        Cashout : « Combiné cashout » et le montant récupéré en gains. Coller deux fois le même ticket ne le compte qu&apos;une fois.</p>
+      </details>
       {state.message && (
         <p role="status" className={cn("whitespace-pre-line text-xs", state.ok ? "text-pos" : "text-neg")}>
           {state.message}
@@ -42,7 +44,7 @@ export function TicketImportForm() {
       )}
       <button type="submit" disabled={pending} className="btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-sm">
         {pending && <Loader2 className="size-4 animate-spin" aria-hidden />}
-        Importer
+        Ajouter à la Bankroll
       </button>
     </form>
   );

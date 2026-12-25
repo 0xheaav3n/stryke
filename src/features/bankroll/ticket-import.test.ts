@@ -113,3 +113,12 @@ Equipe C – Equipe D · Résultat · Match nul · 7,50 · perdu`;
   });
 });
 
+
+describe("double chance écrite en toutes lettres", () => {
+  it("équipe ou match nul, les deux équipes, code", () => {
+    expect(normalizeBet("Chelsea", "Aston Villa", "Double chance", "Aston Villa ou match nul")).toEqual({ market: "Double chance", selection: "X2" });
+    expect(normalizeBet("Chelsea", "Aston Villa", "Double chance", "Chelsea ou nul")).toEqual({ market: "Double chance", selection: "1X" });
+    expect(normalizeBet("Chelsea", "Aston Villa", "Double chance", "Chelsea ou Aston Villa")).toEqual({ market: "Double chance", selection: "12" });
+    expect(normalizeBet("Chelsea", "Aston Villa", "Double chance", "1x")).toEqual({ market: "Double chance", selection: "1X" });
+  });
+});

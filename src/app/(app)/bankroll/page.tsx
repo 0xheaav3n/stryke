@@ -24,6 +24,7 @@ import { cn } from "@/lib/cn";
 import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
 import { getBankroll } from "@/server/services/bankroll";
 import { waitReason } from "@/features/bankroll/settle-extra";
+import { AddTicketsButton } from "@/features/bankroll/add-tickets-button";
 import { settleFromResults } from "@/server/data-sources/settle";
 import { BANKROLL_TAG, invalidateTag } from "@/server/cache";
 import { db } from "@/server/db";
@@ -169,6 +170,7 @@ async function BankrollContent() {
               </span>
               <span className="data rounded-full bg-surface-2 px-2.5 py-1 text-ink-2">ROI {formatPct(s.roi)}</span>
               {s.pendingStake > 0 && <span className="data rounded-full bg-surface-2 px-2.5 py-1 text-ink-2">{formatMoney(s.pendingStake, currency)} engagés</span>}
+              <AddTicketsButton className="ml-auto min-h-7 px-3 text-[11px]" />
             </div>
           </div>
           <div className="relative h-44 px-1 pb-2 pt-1 sm:h-60 sm:px-3">
@@ -216,8 +218,8 @@ async function BankrollContent() {
             <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 sm:px-5">
               <ClipboardPaste className="size-4 text-ink-2" aria-hidden />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">Importer des tickets</span>
-                <span className="block text-[11px] text-ink-3">Paris joués chez ton bookmaker : collés tels quels, comptés avec leurs gains réels</span>
+                <span className="block text-sm font-semibold">Ajouter des tickets</span>
+                <span className="block text-[11px] text-ink-3">Colle tes nouveaux tickets : les doublons sont ignorés, les gains réels comptés</span>
               </span>
               <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
             </summary>
@@ -241,13 +243,15 @@ async function BankrollContent() {
                     <Trash2 className="size-3.5" /> Retirer les paris DEMO
                   </button>
                 </form>
-              ) : undefined
+              ) : (
+                <AddTicketsButton label="Ajouter" />
+              )
             }
           />
           <div className="mt-3 border-t border-line">
             {bankroll.bets.length === 0 ? (
               <div className="p-4 sm:p-5">
-                <EmptyState icon={<Wallet className="size-4" />} title="Aucun pari enregistré">Ajoutez votre premier pari fictif avec le formulaire.</EmptyState>
+                <EmptyState icon={<Wallet className="size-4" />} title="Aucun pari enregistré">Colle tes tickets avec « Ajouter des tickets ».</EmptyState>
               </div>
             ) : (
               <>
