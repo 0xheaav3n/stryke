@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/ai-room", destination: "/lab", permanent: true }];
   },
+  // aucune lecture automatique de son ou de vidéo sur les pages de Stryke (ni dans un contenu intégré)
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "Permissions-Policy", value: "autoplay=(), microphone=(), camera=()" }] }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

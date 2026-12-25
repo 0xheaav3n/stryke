@@ -24,12 +24,16 @@ export const viewport: Viewport = {
   themeColor: "#090b0d",
 };
 
+const MUTE_ALL = `(function(){try{var P=HTMLMediaElement.prototype;var stop=function(m){try{m.muted=true;m.volume=0;m.pause();}catch(e){}};P.play=function(){stop(this);return Promise.resolve();};document.addEventListener("play",function(e){if(e.target instanceof HTMLMediaElement)stop(e.target);},true);["AudioContext","webkitAudioContext"].forEach(function(k){var A=window[k];if(!A)return;A.prototype.resume=function(){return Promise.resolve();};var M=function(o){var c=new A(o);try{c.suspend();}catch(e){}return c;};M.prototype=A.prototype;window[k]=M;});}catch(e){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fr" className="h-full antialiased" suppressHydrationWarning>
       <head>
         {/* avant le premier rendu : pas de cinématique si elle a déjà été vue ou si l'appareil réduit les animations */}
         <script dangerouslySetInnerHTML={{ __html: OPENING_GATE }} />
+        {/* Stryke est muet : tout son ou vidéo qui tenterait de jouer sur la page est coupé aussitôt */}
+        <script dangerouslySetInnerHTML={{ __html: MUTE_ALL }} />
       </head>
       <body className="min-h-full">
         <Opening />
