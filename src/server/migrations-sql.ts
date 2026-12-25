@@ -75,5 +75,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261224090000_player_match_stats",
     "sql": "-- AlterTable\nALTER TABLE \"Match\" ADD COLUMN \"detailsAt\" DATETIME;\nALTER TABLE \"Match\" ADD COLUMN \"homeFormation\" TEXT;\nALTER TABLE \"Match\" ADD COLUMN \"awayFormation\" TEXT;\nALTER TABLE \"Team\" ADD COLUMN \"colors\" TEXT;\n\n-- CreateTable\nCREATE TABLE \"PlayerMatchStat\" (\n    \"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,\n    \"matchId\" TEXT NOT NULL,\n    \"teamId\" TEXT NOT NULL,\n    \"side\" TEXT NOT NULL,\n    \"playerRef\" TEXT NOT NULL,\n    \"name\" TEXT NOT NULL,\n    \"position\" TEXT,\n    \"number\" INTEGER,\n    \"starter\" BOOLEAN NOT NULL,\n    \"goals\" INTEGER NOT NULL,\n    \"assists\" INTEGER NOT NULL,\n    \"shots\" INTEGER NOT NULL,\n    \"shotsOnTarget\" INTEGER NOT NULL,\n    \"foulsCommitted\" INTEGER NOT NULL,\n    \"foulsSuffered\" INTEGER NOT NULL,\n    \"yellow\" INTEGER NOT NULL,\n    \"red\" INTEGER NOT NULL,\n    \"offsides\" INTEGER NOT NULL,\n    CONSTRAINT \"PlayerMatchStat_matchId_fkey\" FOREIGN KEY (\"matchId\") REFERENCES \"Match\" (\"id\") ON DELETE CASCADE ON UPDATE CASCADE\n);\n\n-- CreateIndex\nCREATE UNIQUE INDEX \"PlayerMatchStat_matchId_playerRef_key\" ON \"PlayerMatchStat\"(\"matchId\", \"playerRef\");\nCREATE INDEX \"PlayerMatchStat_playerRef_idx\" ON \"PlayerMatchStat\"(\"playerRef\");\nCREATE INDEX \"PlayerMatchStat_teamId_idx\" ON \"PlayerMatchStat\"(\"teamId\");\n"
+  },
+  {
+    "name": "20261225090000_player_photo",
+    "sql": "-- CreateTable\nCREATE TABLE \"PlayerPhoto\" (\n    \"playerRef\" TEXT NOT NULL PRIMARY KEY,\n    \"url\" TEXT,\n    \"checkedAt\" DATETIME NOT NULL\n);\n"
   }
 ];

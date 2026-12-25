@@ -2,6 +2,7 @@ import { ChevronDown, ScrollText } from "lucide-react";
 
 const SOURCES: { what: string; name: string; href: string; note?: string }[] = [
   { what: "Logos des clubs et des championnats", name: "football-logos.cc", href: "https://football-logos.cc", note: "Logos : football-logos.cc" },
+  { what: "Photos des joueurs", name: "TheSportsDB", href: "https://www.thesportsdb.com", note: "Photos : TheSportsDB.com" },
   { what: "Calendrier, résultats et classements", name: "football-data.org", href: "https://www.football-data.org", note: "Football data provided by the Football-Data.org API" },
   { what: "Direct, statistiques des matchs, coupes et autres championnats", name: "ESPN", href: "https://www.espn.com/soccer/" },
   { what: "Cotes des bookmakers", name: "The Odds API", href: "https://the-odds-api.com" },
@@ -33,7 +34,7 @@ export function CreditsPanel() {
           ))}
         </ul>
         <p>
-          Les logos, noms et marques des clubs, ligues et fédérations appartiennent à leurs propriétaires. Ils sont affichés à titre
+          Les logos, photos, noms et marques des clubs, joueurs, ligues et fédérations appartiennent à leurs propriétaires. Ils sont affichés à titre
           informatif, sans usage commercial ; Stryke n&apos;est affilié à aucune de ces organisations ni à aucune des sources ci-dessus.
         </p>
         <p>

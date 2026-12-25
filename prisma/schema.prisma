@@ -618,3 +618,10 @@ model AppState {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+/// Photo d'un joueur (TheSportsDB), cherchée une fois puis gardée ; url nulle : pas trouvée (nouvel essai après 30 jours)
+model PlayerPhoto {
+  playerRef String   @id
+  url       String?
+  checkedAt DateTime
+}

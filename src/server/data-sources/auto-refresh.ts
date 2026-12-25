@@ -16,6 +16,7 @@ import { recordClosingOdds } from "./settle";
 import { flashscoreStatsStep } from "./flashscore/enrich";
 import { espnDetailsStep } from "./espn-details";
 import { CRESTS_VERSION, applyLocalCrests } from "./crests";
+import { photoBackfillStep } from "@/server/services/player-photos";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -271,6 +272,11 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
         ran.push(`logos:${n}`);
         if (n > 0) changed = true;
       }
+    }
+    // photos des joueurs (TheSportsDB) : quelques-unes à chaque passage, les joueurs les plus utilisés d'abord
+    if (ACTIVE_PROVIDER_ID === "real") {
+      const n = await photoBackfillStep().catch(() => -1);
+      if (n > 0) ran.push(`photos:${n}`);
     }
     // chaque étape coûte une requête externe (≤ 8 s) : on n'en lance pas une de plus si le budget est presque épuisé
     while (Date.now() - started < budgetMs - 9_000) {

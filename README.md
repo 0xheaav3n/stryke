@@ -133,6 +133,13 @@ Le crédit « Logos : football-logos.cc » est obligatoire : il est affiché dan
 et doit y rester. Les logos sont la propriété de leurs clubs, ligues et fédérations ; ils sont utilisés ici à titre
 informatif, sans usage commercial ni lien avec ces organisations.
 
+## Stats et photos des joueurs
+
+Les stats des joueurs viennent des fiches ESPN des matchs terminés (toute la saison, complétées par la mise à jour
+automatique et à chaque ouverture de Classement › Joueurs). Les photos viennent de **[TheSportsDB](https://www.thesportsdb.com)**
+(clé de test publique et gratuite), cherchées une fois par joueur puis gardées en base (table `PlayerPhoto`) ; le crédit
+est affiché dans « Sources, crédits et mentions ».
+
 ## Règles du projet
 
 - Aucune donnée fictive, aucun mode de démonstration : tout provient de sources réelles identifiées et datées.

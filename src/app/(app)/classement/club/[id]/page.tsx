@@ -10,6 +10,8 @@ import { cn } from "@/lib/cn";
 import { formOf, ordinal, resultOf, seasonRecord } from "@/features/standings/logic";
 import { readable } from "@/features/matches/summary";
 import { getTeamPage } from "@/server/services/standings";
+import { photosFor } from "@/server/services/player-photos";
+import { PlayerPhoto } from "@/components/ui/player-photo";
 
 export const metadata = { title: "Club" };
 
@@ -37,6 +39,7 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
   if (!data) notFound();
   const { team, color, standings, games, upcoming, scorers } = data;
   const ink = readable(color);
+  const photos = await photosFor(scorers.map((s) => ({ playerRef: s.playerRef, name: s.name, team: team.name })), 3);
   const rec = seasonRecord(games);
   const form = formOf(games);
   const back = typeof sp.c === "string" ? `/classement?c=${encodeURIComponent(sp.c)}` : "/classement";
@@ -142,10 +145,13 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
             {scorers.map((s, i) => (
               <Link key={s.playerRef} href={`/classement/joueur/${encodeURIComponent(s.playerRef)}`} className="flex items-center gap-3 border-t border-line px-3.5 py-2.5 first:border-t-0 hover:bg-surface-2">
                 <span className="data w-4 text-xs text-ink-3">{i + 1}</span>
-                <p className="min-w-0 flex-1 truncate text-sm">{s.name}</p>
-                <span className="data text-xs text-ink-3">{s.games} m.</span>
-                <span className="data w-10 text-right text-sm font-semibold" style={{ color: ink }}>{s.goals} b</span>
-                <span className="data w-10 text-right text-sm text-ink-2">{s.assists} p</span>
+                <PlayerPhoto src={photos.get(s.playerRef)} name={s.name} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{s.name}</span>
+                  <span className="block text-[11px] text-ink-3">{s.games} match{s.games > 1 ? "s" : ""}</span>
+                </span>
+                <span className="data text-right text-sm"><b style={{ color: ink }}>{s.goals}</b> <span className="text-[11px] text-ink-3">but{s.goals > 1 ? "s" : ""}</span></span>
+                <span className="data w-[4.5rem] text-right text-sm text-ink-2">{s.assists} <span className="text-[11px] text-ink-3">passe{s.assists > 1 ? "s" : ""}</span></span>
               </Link>
             ))}
           </div>

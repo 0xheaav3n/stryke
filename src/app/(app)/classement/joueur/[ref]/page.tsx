@@ -11,6 +11,8 @@ import { POSITION } from "@/features/players/logic";
 import { readable } from "@/features/matches/summary";
 import { getPlayerPage } from "@/server/services/players";
 import { teamColors } from "@/server/services/team-colors";
+import { photosFor } from "@/server/services/player-photos";
+import { PlayerPhoto } from "@/components/ui/player-photo";
 
 export const metadata = { title: "Joueur" };
 
@@ -38,6 +40,7 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
   const colors = p.team ? await teamColors([{ id: p.team.id, crestUrl: p.team.crestUrl, colors: p.team.colors }]).catch(() => ({}) as Record<string, string[]>) : {};
   const color = (p.team && (colors as Record<string, string[]>)[p.team.id]?.[0]) || "#c5f368";
   const ink = readable(color);
+  const photo = (await photosFor([{ playerRef: p.playerRef, name: p.name, team: p.team?.name ?? null }], 1)).get(p.playerRef);
   const s = p.season;
   const back = typeof sp.c === "string" ? `/classement?c=${encodeURIComponent(sp.c)}&v=joueurs` : "/classement?v=joueurs";
   const per = (v: number) => (s.played ? fr1.format(v / s.played) : "–");
@@ -49,7 +52,10 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
         <div className="relative">
           <BackButton fallback={back} label="Retour" className="size-10" />
           <div className="mt-4 flex items-center gap-4">
-            {p.team && <TeamCrest src={p.team.crestUrl} short={p.team.shortName} name={p.team.name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />}
+            <span className="relative shrink-0">
+              <PlayerPhoto src={photo} name={p.name} size="xl" color={color} />
+              {p.team && <TeamCrest src={p.team.crestUrl} short={p.team.shortName} name={p.team.name} size="sm" className="absolute -bottom-1 -right-1 drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]" />}
+            </span>
             <div className="min-w-0">
               <h1 className="text-[28px] font-semibold leading-[1.05] tracking-tight">{p.name}</h1>
               <p className="mt-1 text-sm text-ink-2">
@@ -87,7 +93,7 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
               <div className="grid grid-cols-3 border-t border-line">
                 {[
                   ["Buteur", p.chances.score, p.chances.odds.score],
-                  ["Passe déc.", p.chances.assist, p.chances.odds.assist],
+                  ["Passeur", p.chances.assist, p.chances.odds.assist],
                   ["1+ tir cadré", p.chances.shotOnTarget, p.chances.odds.shotOnTarget],
                 ].map(([label, prob, odds]) => (
                   <div key={label as string} className="border-l border-line px-2 py-3 text-center first:border-l-0">
@@ -111,15 +117,15 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
       <div className="grid grid-cols-4 gap-2 text-center">
         <Tile v={String(s.played)} l="Matchs" />
         <Tile v={String(s.goals)} l="Buts" color={ink} />
-        <Tile v={String(s.assists)} l="Passes déc." color={ink} />
+        <Tile v={String(s.assists)} l="Passes décisives" color={ink} />
         <Tile v={String(s.shotsOnTarget)} l="Tirs cadrés" />
       </div>
       <dl className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface px-3.5 text-sm">
         <Row k="Titulaire" v={`${s.started} / ${s.played}`} />
-        <Row k="Tirs (cadrés)" v={`${s.shots} (${s.shotsOnTarget}) · ${per(s.shots)} / m.`} />
-        <Row k="Buts + passes" v={`${s.goals + s.assists} · ${per(s.goals + s.assists)} / m.`} />
-        <Row k="Fautes subies" v={`${s.foulsSuffered} · ${per(s.foulsSuffered)} / m.`} />
-        <Row k="Fautes commises" v={`${s.foulsCommitted} · ${per(s.foulsCommitted)} / m.`} />
+        <Row k="Tirs (cadrés)" v={`${s.shots} (${s.shotsOnTarget}) · ${per(s.shots)} par match`} />
+        <Row k="Buts + passes" v={`${s.goals + s.assists} · ${per(s.goals + s.assists)} par match`} />
+        <Row k="Fautes subies" v={`${s.foulsSuffered} · ${per(s.foulsSuffered)} par match`} />
+        <Row k="Fautes commises" v={`${s.foulsCommitted} · ${per(s.foulsCommitted)} par match`} />
         <Row k="Cartons" v={`${s.yellow} jaune${s.yellow > 1 ? "s" : ""}${s.red ? ` · ${s.red} rouge${s.red > 1 ? "s" : ""}` : ""}`} />
       </dl>
       {p.byCompetition.length > 1 && (
@@ -127,9 +133,9 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
           {p.byCompetition.map((c) => (
             <div key={c.id} className="flex items-center gap-3 border-t border-line px-3.5 py-2.5 text-sm first:border-t-0">
               <span className="min-w-0 flex-1 truncate text-ink-2">{c.name}</span>
-              <span className="data text-ink-3">{c.played} m.</span>
-              <span className="data w-10 text-right font-semibold">{c.goals} b</span>
-              <span className="data w-10 text-right text-ink-2">{c.assists} p</span>
+              <span className="data text-ink-3">{c.played} match{c.played > 1 ? "s" : ""}</span>
+              <span className="data w-14 text-right font-semibold">{c.goals} but{c.goals > 1 ? "s" : ""}</span>
+              <span className="data w-[4.5rem] text-right text-ink-2">{c.assists} passe{c.assists > 1 ? "s" : ""}</span>
             </div>
           ))}
         </div>
@@ -139,8 +145,8 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="grid grid-cols-[1fr_3.2rem_3.2rem_3.6rem] gap-1 px-3.5 py-2 text-[11px] text-ink-3">
           <span />
-          <span className="text-center">5 der.</span>
-          <span className="text-center">10 der.</span>
+          <span className="text-center leading-tight">5 derniers</span>
+          <span className="text-center leading-tight">10 derniers</span>
           <span className="text-center">Saison</span>
         </div>
         {p.props.map((r) => {
@@ -161,40 +167,37 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
       <p className="mt-2 text-[11px] text-ink-3">Matchs où il a joué (titulaire ou entré), fiches détaillées seulement.</p>
 
       <Title>Derniers matchs</Title>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-        <table className="w-full min-w-[22rem] text-[13px]">
-          <thead>
-            <tr className="text-[11px] text-ink-3">
-              <th className="py-2 pl-3.5 text-left font-medium">Match</th>
-              <th className="w-7 text-center font-medium" title="Buts">B</th>
-              <th className="w-7 text-center font-medium" title="Passes décisives">P</th>
-              <th className="w-9 text-center font-medium" title="Tirs (cadrés)">T</th>
-              <th className="w-8 text-center font-medium" title="Fautes subies">FS</th>
-              <th className="w-8 pr-3 text-center font-medium" title="Cartons">C</th>
-            </tr>
-          </thead>
-          <tbody>
-            {p.games.map((g) => (
-              <tr key={g.match.id} className="relative border-t border-line hover:bg-surface-2">
-                <td className="max-w-0 py-2.5 pl-3.5">
-                  <Link href={`/matches/${encodeURIComponent(g.match.id)}`} className="flex min-w-0 items-center gap-2 after:absolute after:inset-0">
-                    <span className="data w-12 shrink-0 text-[11px] text-ink-3">{day.format(g.match.kickoff)}</span>
-                    <span className="text-[11px] text-ink-3">{g.home ? "dom." : "ext."}</span>
-                    <TeamCrest src={g.opponent.crestUrl} short={g.opponent.shortName} name={g.opponent.name} size="xs" />
-                    <span className="truncate">{g.opponent.shortName.length > 3 ? g.opponent.shortName : g.opponent.name}</span>
-                    {g.gf != null && <span className="data shrink-0 text-ink-3">{g.gf}-{g.ga}</span>}
-                    {!g.starter && <span className="shrink-0 text-[10px] text-ink-3">(entré)</span>}
-                  </Link>
-                </td>
-                <td className={cn("data text-center", g.goals ? "font-semibold" : "text-ink-3")} style={g.goals ? { color: ink } : undefined}>{g.goals}</td>
-                <td className={cn("data text-center", g.assists ? "font-semibold" : "text-ink-3")}>{g.assists}</td>
-                <td className="data text-center text-ink-2">{g.shots}<span className="text-ink-3">({g.shotsOnTarget})</span></td>
-                <td className="data text-center text-ink-2">{g.foulsSuffered}</td>
-                <td className="data pr-3 text-center">{g.red ? <i className="inline-block h-3 w-2 rounded-[2px] bg-neg" /> : g.yellow ? <i className="inline-block h-3 w-2 rounded-[2px] bg-warn" /> : <span className="text-ink-3">–</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+        {p.games.map((g) => {
+          const facts = [
+            g.goals ? `${g.goals} but${g.goals > 1 ? "s" : ""}` : null,
+            g.assists ? `${g.assists} passe${g.assists > 1 ? "s" : ""} décisive${g.assists > 1 ? "s" : ""}` : null,
+            g.shots ? `${g.shots} tir${g.shots > 1 ? "s" : ""} (${g.shotsOnTarget} cadré${g.shotsOnTarget > 1 ? "s" : ""})` : "aucun tir",
+            g.foulsSuffered ? `${g.foulsSuffered} faute${g.foulsSuffered > 1 ? "s" : ""} subie${g.foulsSuffered > 1 ? "s" : ""}` : null,
+          ].filter(Boolean);
+          return (
+            <Link key={g.match.id} href={`/matches/${encodeURIComponent(g.match.id)}`} className="block border-t border-line px-3.5 py-2.5 first:border-t-0 hover:bg-surface-2">
+              <span className="flex min-w-0 items-center gap-2 text-[14px]">
+                <span className="data w-12 shrink-0 text-[11px] text-ink-3">{day.format(g.match.kickoff)}</span>
+                <TeamCrest src={g.opponent.crestUrl} short={g.opponent.shortName} name={g.opponent.name} size="xs" />
+                <span className="truncate">{g.home ? "" : "à "}{g.opponent.shortName.length > 3 ? g.opponent.shortName : g.opponent.name}</span>
+                {g.gf != null && <span className="data shrink-0 text-ink-3">{g.gf}-{g.ga}</span>}
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {g.yellow > 0 && <i className="inline-block h-3.5 w-2.5 rounded-[2px] bg-warn" aria-label="Carton jaune" />}
+                  {g.red > 0 && <i className="inline-block h-3.5 w-2.5 rounded-[2px] bg-neg" aria-label="Carton rouge" />}
+                  {!g.starter && <span className="text-[10px] text-ink-3">entré</span>}
+                </span>
+              </span>
+              <span className="mt-0.5 block pl-14 text-[12px] text-ink-2">
+                {facts.map((f, i) => (
+                  <span key={i} className={cn(i > 0 && "before:mx-1.5 before:text-ink-3 before:content-['·']", (f!.includes("but") || f!.includes("passe")) && "font-semibold")} style={f!.includes("but") ? { color: ink } : undefined}>
+                    {f}
+                  </span>
+                ))}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

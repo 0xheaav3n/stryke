@@ -6,6 +6,8 @@ import { cn } from "@/lib/cn";
 import { STATS, POSITION, type StatKey } from "./logic";
 import { playerRanking, searchPlayers } from "@/server/services/players";
 import { backfillDetails } from "@/server/data-sources/espn-details";
+import { photosFor } from "@/server/services/player-photos";
+import { PlayerPhoto } from "@/components/ui/player-photo";
 import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 
 const fmt = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: n < 10 && n % 1 ? 2 : 0 });
@@ -35,6 +37,7 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
 
   if (q.trim().length >= 2) {
     const found = await searchPlayers(q, now);
+    const photos = await photosFor(found.map((p) => ({ playerRef: p.playerRef, name: p.name, team: p.team?.name ?? null })));
     return (
       <div>
         {search}
@@ -48,12 +51,15 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
           ) : (
             found.map((p) => (
               <Link key={p.playerRef} href={playerHref(p.playerRef)} className="flex items-center gap-3 border-t border-line px-4 py-3 hover:bg-surface-2 sm:px-5">
-                {p.team && <TeamCrest src={p.team.crestUrl} short={p.team.shortName} name={p.team.name} size="sm" />}
+                <PlayerPhoto src={photos.get(p.playerRef)} name={p.name} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px]">{p.name}</span>
-                  <span className="block truncate text-[11px] text-ink-3">{p.team?.name ?? ""}</span>
+                  <span className="flex items-center gap-1 truncate text-[11px] text-ink-3">
+                    {p.team && <TeamCrest src={p.team.crestUrl} short={p.team.shortName} name={p.team.name} size="xs" />}
+                    {p.team?.name ?? ""}
+                  </span>
                 </span>
-                <span className="data text-xs text-ink-3">{p.played} m. · {p.goals} b · {p.assists} p</span>
+                <span className="data text-right text-xs text-ink-3">{p.played} match{p.played > 1 ? "s" : ""}<br />{p.goals} but{p.goals > 1 ? "s" : ""} · {p.assists} passe{p.assists > 1 ? "s" : ""}</span>
               </Link>
             ))
           )}
@@ -66,6 +72,7 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
   // fiches manquantes : rattrapage immédiat (quelques secondes), sans attendre la mise à jour automatique
   if (ACTIVE_PROVIDER_ID === "real" && coverage.detailed < coverage.finished && (await backfillDetails(competition.id)) > 0) ({ rows, coverage } = await playerRanking(competition.id, stat, now));
   const current = STATS.find((s) => s.key === stat)!;
+  const photos = await photosFor(rows.map((r) => ({ playerRef: r.playerRef, name: r.name, team: r.team?.name ?? null })));
   return (
     <div>
       {search}
@@ -93,8 +100,8 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
               <tr className="text-[12px] text-ink-3">
                 <th className="w-8 py-2 pl-3 text-left font-medium sm:pl-5" aria-label="Rang" />
                 <th className="py-2 pl-1 text-left font-medium">Joueur</th>
-                <th className="w-9 py-2 text-center font-medium">MJ</th>
-                <th className="w-12 py-2 text-center font-medium">/ m.</th>
+                <th className="w-14 py-2 text-center font-medium">Matchs</th>
+                <th className="w-14 py-2 text-center font-medium">Moyenne</th>
                 <th className="w-12 py-2 pr-3 text-center font-semibold text-ink-2 sm:pr-5">{current.short}</th>
               </tr>
             </thead>
@@ -104,10 +111,13 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
                   <td className="data py-3 pl-3 text-ink-3 sm:pl-5">{i > 0 && rows[i - 1]!.value === r.value ? "" : i + 1}</td>
                   <td className="max-w-0 py-3 pl-1">
                     <Link href={playerHref(r.playerRef)} className="flex min-w-0 items-center gap-2.5 after:absolute after:inset-0">
-                      {r.team && <TeamCrest src={r.team.crestUrl} short={r.team.shortName} name={r.team.name} size="sm" />}
+                      <PlayerPhoto src={photos.get(r.playerRef)} name={r.name} />
                       <span className="min-w-0">
                         <span className="block truncate">{r.name}</span>
-                        <span className="block truncate text-[11px] text-ink-3">{[r.position ? POSITION[r.position] : null, r.team?.shortName].filter(Boolean).join(" · ")}</span>
+                        <span className="flex items-center gap-1 truncate text-[11px] text-ink-3">
+                          {r.team && <TeamCrest src={r.team.crestUrl} short={r.team.shortName} name={r.team.name} size="xs" />}
+                          {[r.team?.shortName, r.position ? POSITION[r.position] : null].filter(Boolean).join(" · ")}
+                        </span>
                       </span>
                     </Link>
                   </td>
