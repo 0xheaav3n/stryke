@@ -36,7 +36,7 @@ const COUNTRY: Record<string, string> = {
   england: "ENG", angleterre: "ENG", france: "FRA", italy: "ITA", italie: "ITA", spain: "ESP", espagne: "ESP",
   germany: "GER", allemagne: "GER", portugal: "POR", netherlands: "NED", "pays-bas": "NED", belgium: "BEL", belgique: "BEL",
   scotland: "SCO", ecosse: "SCO", turkey: "TUR", turquie: "TUR", greece: "GRE", grece: "GRE", austria: "AUT", autriche: "AUT",
-  switzerland: "SUI", suisse: "SUI",
+  switzerland: "SUI", suisse: "SUI", denmark: "DEN", danemark: "DEN",
 };
 export const eloCountry = (country: string | null | undefined) =>
   country ? (COUNTRY[country.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()] ?? null) : null;

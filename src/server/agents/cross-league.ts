@@ -29,6 +29,7 @@ export interface CompInfo {
 const LEAGUES: Record<string, [string, number]> = {
   PL: ["ENG", 1], ELC: ["ENG", 2], PD: ["ESP", 1], SD: ["ESP", 2], SA: ["ITA", 1], SB: ["ITA", 2], BL1: ["GER", 1], BL2: ["GER", 2],
   FL1: ["FRA", 1], FL2: ["FRA", 2], DED: ["NED", 1], PPL: ["POR", 1], BE1: ["BEL", 1], BSA: ["BRA", 1],
+  DSL: ["DEN", 1], SPFL: ["SCO", 1], SAU: ["KSA", 1],
 };
 const CUPS: Record<string, string> = { CDF: "FRA", EFL: "ENG", FAC: "ENG", CDR: "ESP", CIT: "ITA", DFB: "GER", KNVB: "NED", TCP: "POR" };
 const TYPE_LABEL: Record<CompType, string> = {

@@ -24,7 +24,7 @@ const DOMESTIC_CUPS: Record<string, string> = {
 };
 
 /** Compétitions suivies via ESPN : code interne → identifiant de ligue ESPN. */
-export function espnLeagues(spec = process.env.ESPN_LEAGUES?.trim() || "FL2:fra.2,BE1:bel.1,EL:uefa.europa,ECL:uefa.europa.conf,CDF:fra.coupe_de_france,EFL:eng.league_cup,FAC:eng.fa,CDR:esp.copa_del_rey,CIT:ita.coppa_italia,DFB:ger.dfb_pokal,KNVB:ned.cup,TCP:por.taca.portugal") {
+export function espnLeagues(spec = process.env.ESPN_LEAGUES?.trim() || "FL2:fra.2,BE1:bel.1,DSL:den.1,SPFL:sco.1,SAU:ksa.1,EL:uefa.europa,ECL:uefa.europa.conf,CDF:fra.coupe_de_france,EFL:eng.league_cup,FAC:eng.fa,CDR:esp.copa_del_rey,CIT:ita.coppa_italia,DFB:ger.dfb_pokal,KNVB:ned.cup,TCP:por.taca.portugal") {
   return spec
     .split(",")
     .map((p) => p.trim().split(":"))
@@ -70,6 +70,9 @@ export const espnMatchRef = (id: string) => `es-${id}`;
 const NAMES: Record<string, string> = {
   FL2: "Ligue 2",
   BE1: "Pro League (Belgique)",
+  DSL: "Superliga (Danemark)",
+  SPFL: "Premiership (Écosse)",
+  SAU: "Saudi Pro League",
   EL: "Ligue Europa",
   ECL: "Ligue Conférence",
   CDF: "Coupe de France",
@@ -84,6 +87,9 @@ const NAMES: Record<string, string> = {
 const COUNTRY: Record<string, string | null> = {
   FL2: "France",
   BE1: "Belgique",
+  DSL: "Danemark",
+  SPFL: "Écosse",
+  SAU: "Arabie saoudite",
   EL: null,
   ECL: null,
   CDF: "France",

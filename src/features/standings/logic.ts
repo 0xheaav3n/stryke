@@ -3,7 +3,7 @@
  * Ordre des compétitions : championnats suivis d'abord (France, puis grands championnats), coupes d'Europe ensuite.
  */
 
-const ORDER = ["FL1", "PL", "PD", "SA", "BL1", "FL2", "ELC", "PPL", "DED", "BE1", "CL", "EL", "ECL"];
+const ORDER = ["FL1", "PL", "PD", "SA", "BL1", "FL2", "ELC", "PPL", "DED", "BE1", "SPFL", "DSL", "SAU", "CL", "EL", "ECL"];
 export const EUROPE = new Set(["CL", "EL", "ECL"]);
 
 /** Code interne d'une compétition (« real:fd-c-FL1 » → « FL1 »). */
