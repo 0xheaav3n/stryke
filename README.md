@@ -119,6 +119,20 @@ automatisée d'un site : vérifiez que ses conditions d'utilisation vous convien
 
 **Moteur IA** : `engines/ollama.ts` appelle `/api/chat` avec un schéma JSON imposé ; `orchestrator.ts` déroule le débat en tâche de fond (sans limite de tours, jusqu'à la décision du Chairman) et l'enregistre intervention par intervention ; la salle se met à jour en direct.
 
+## Logos des clubs et des championnats
+
+Les logos à jour des clubs suivis et de leurs championnats viennent de **[football-logos.cc](https://football-logos.cc)**
+(Logos : football-logos.cc). Ils sont rangés dans `public/logos/` et listés dans `src/server/data-sources/crests.json` ;
+pour les mettre à jour (nouvelle saison, promus, changement de logo) :
+
+```bash
+npx tsx scripts/fetch-logos.ts
+```
+
+Le crédit « Logos : football-logos.cc » est obligatoire : il est affiché dans l'application (ligne des sources, classement)
+et doit y rester. Les logos sont la propriété de leurs clubs, ligues et fédérations ; ils sont utilisés ici à titre
+informatif, sans usage commercial ni lien avec ces organisations.
+
 ## Règles du projet
 
 - Aucune donnée fictive, aucun mode de démonstration : tout provient de sources réelles identifiées et datées.

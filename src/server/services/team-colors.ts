@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/server/db";
 import { dominantColors } from "@/features/matches/crest-colors";
+import { localCrestColors } from "@/server/data-sources/crests";
 
 /**
  * Couleurs d'un club, tirées une fois de son écusson puis gardées en base (Team.colors).
@@ -8,6 +9,7 @@ import { dominantColors } from "@/features/matches/crest-colors";
  * la fiche garde alors un en-tête neutre.
  */
 export async function crestColors(url: string): Promise<string[]> {
+  if (url.startsWith("/logos/")) return localCrestColors(url) ?? [];
   if (!/^https:\/\//.test(url)) return [];
   const res = await fetch(url, { signal: AbortSignal.timeout(4_000) });
   if (!res.ok) return [];

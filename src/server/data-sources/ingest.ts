@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { localCrest } from "./crests";
 import type { FootballDataProvider, FetchWindow } from "./types";
 import { ProviderSnapshotSchema } from "@/server/validation/provider";
 import { settleFromResults } from "./settle";
@@ -71,7 +72,7 @@ export async function writeSnapshot(db: PrismaClient, snap: ProviderSnapshot, me
         shortName: t.shortName,
         country: t.country ?? null,
         aliases: t.aliases?.length ? [...new Set(t.aliases)].join("|") : null,
-        crestUrl: t.crest ?? null,
+        crestUrl: (isDemo ? null : localCrest({ ref: t.ref, name: t.name, shortName: t.shortName, aliases: t.aliases, country: t.country })) ?? t.crest ?? null,
         isDemo,
         fetchedAt,
       })),

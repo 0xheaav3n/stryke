@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
+import { LogoCredit } from "@/components/ui/logo-credit";
 import { LeaguePicker } from "@/features/matches/league-picker";
 import { leagueInfo } from "@/features/matches/league-logos";
 import { getTable, listTables, seasonStart } from "@/server/services/standings";
@@ -45,14 +46,14 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
         <div className="flex items-center gap-2 px-4 pb-2 pt-3 sm:px-5">
           {info.logo && (
             // eslint-disable-next-line @next/next/no-img-element -- logo distant
-            <img src={info.logo} alt="" className="size-6 object-contain" />
+            <img src={info.logo} alt="" className={cn("size-6 object-contain", info.dark && "brightness-0 invert")} />
           )}
           <h2 className="truncate text-lg font-semibold tracking-tight">{current.name}</h2>
           <span className="data shrink-0 text-sm text-ink-3">{y}/{y + 1}</span>
           <LeaguePicker
             className="ml-auto"
             active={current.id}
-            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, href: `/classement?c=${encodeURIComponent(t.id)}` }; })}
+            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, dark: i.dark, href: `/classement?c=${encodeURIComponent(t.id)}` }; })}
           />
         </div>
         <table className="w-full text-[15px]">
@@ -100,6 +101,7 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
         </table>
       </div>
       <p className="mt-3 text-xs text-ink-3">Touche un club pour voir sa fiche : derniers matchs, bilan de la saison, buteurs.</p>
+      <LogoCredit className="mt-1 block" />
     </div>
   );
 }

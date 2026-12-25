@@ -64,7 +64,8 @@ describe("writeSnapshot (écritures groupées)", () => {
     expect(m2.odds).toHaveLength(1);
     expect(m2.oddsFetchedAt?.toISOString()).toBe(t1.toISOString());
     const team = await db.team.findUniqueOrThrow({ where: { id: "real:fd-team-57" } });
-    expect(team.crestUrl).toBe("https://example.org/57.png");
+    // Arsenal a un logo à jour (football-logos.cc), prioritaire sur l'écusson de la source
+    expect(team.crestUrl).toBe("/logos/clubs/england/arsenal.png");
     expect(team.aliases).toBe("ARS");
 
     // Cotes vides fournies : les anciennes disparaissent

@@ -16,7 +16,7 @@ import { matchGlance } from "@/server/services/glance";
 import { LeaguePicker } from "@/features/matches/league-picker";
 import { leagueInfo } from "@/features/matches/league-logos";
 
-const pick = (i: { code: string; logo: string | null }) => ({ code: i.code, logo: i.logo });
+const pick = (i: { code: string; logo: string | null; dark: boolean }) => ({ code: i.code, logo: i.logo, dark: i.dark });
 import { sortCompetitions } from "@/features/standings/logic";
 import { db } from "@/server/db";
 

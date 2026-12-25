@@ -10,6 +10,8 @@ export interface PickerItem {
   name: string;
   code: string;
   logo: string | null;
+  /** logo sombre : affiché en blanc */
+  dark?: boolean;
   href: string;
   /** matchs du jour affiché ; 0 = grisée */
   count?: number;
@@ -62,7 +64,7 @@ export function LeaguePicker({ items, active, all, className }: { items: PickerI
 function Logo({ item }: { item: PickerItem }) {
   return item.logo ? (
     // eslint-disable-next-line @next/next/no-img-element -- logo distant, petit
-    <img src={item.logo} alt="" className="size-6 object-contain" />
+    <img src={item.logo} alt="" className={cn("size-6 object-contain", item.dark && "brightness-0 invert")} />
   ) : (
     <span className="grid size-6 place-items-center text-[9px] font-bold text-ink-2">{item.code.slice(0, 3)}</span>
   );

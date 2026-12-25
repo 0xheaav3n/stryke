@@ -1,0 +1,4108 @@
+{
+ "source": "football-logos.cc",
+ "clubs": [
+  {
+   "country": "albania",
+   "names": [
+    "Egnatia"
+   ],
+   "espn": [
+    "21943"
+   ],
+   "file": "/logos/clubs/albania/egnatia.png",
+   "colors": [
+    "#1c4c29",
+    "#54b168"
+   ]
+  },
+  {
+   "country": "andorra",
+   "names": [
+    "Inter Escaldes",
+    "Inter D'Escaldes"
+   ],
+   "espn": [
+    "20703"
+   ],
+   "file": "/logos/clubs/andorra/inter-escaldes.png",
+   "colors": [
+    "#174573",
+    "#fbfbfa"
+   ]
+  },
+  {
+   "country": "armenia",
+   "names": [
+    "Ararat-Armenia"
+   ],
+   "espn": [
+    "20024"
+   ],
+   "file": "/logos/clubs/armenia/ararat-armenia.png",
+   "colors": [
+    "#fbfbfb",
+    "#8d8b8c"
+   ]
+  },
+  {
+   "country": "austria",
+   "names": [
+    "LASK",
+    "LASK Linz"
+   ],
+   "espn": [
+    "4411"
+   ],
+   "file": "/logos/clubs/austria/lask.png",
+   "colors": [
+    "#f9f9f9",
+    "#111212"
+   ]
+  },
+  {
+   "country": "austria",
+   "names": [
+    "Salzburg",
+    "RB Salzburg"
+   ],
+   "espn": [
+    "2790"
+   ],
+   "file": "/logos/clubs/austria/salzburg.png",
+   "colors": [
+    "#ee6e8f",
+    "#e5134b"
+   ]
+  },
+  {
+   "country": "austria",
+   "names": [
+    "Sturm Graz",
+    "SK Sturm Graz"
+   ],
+   "espn": [
+    "3746"
+   ],
+   "file": "/logos/clubs/austria/sturm-graz.png",
+   "colors": [
+    "#4f4f4f",
+    "#f6f6f6"
+   ]
+  },
+  {
+   "country": "azerbaijan",
+   "names": [
+    "Sabah",
+    "Sabah FK"
+   ],
+   "espn": [
+    "21922"
+   ],
+   "file": "/logos/clubs/azerbaijan/sabah.png",
+   "colors": [
+    "#903c69",
+    "#f45cae"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "RSC Anderlecht",
+    "Anderlecht"
+   ],
+   "espn": [
+    "441"
+   ],
+   "file": "/logos/clubs/belgium/anderlecht.png",
+   "colors": [
+    "#57278c",
+    "#fcb16a"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Royal Antwerp FC",
+    "Antwerp"
+   ],
+   "espn": [
+    "17544"
+   ],
+   "file": "/logos/clubs/belgium/antwerp.png",
+   "colors": [
+    "#feaab3",
+    "#e70010"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "S.K. Beveren",
+    "Waasland-Beveren"
+   ],
+   "espn": [
+    "13450"
+   ],
+   "file": "/logos/clubs/belgium/beveren.png",
+   "colors": [
+    "#928b4e",
+    "#25397c"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Cercle Brugge KSV",
+    "Cercle Brugge"
+   ],
+   "espn": [
+    "3610"
+   ],
+   "file": "/logos/clubs/belgium/cercle-brugge.png",
+   "colors": [
+    "#62b62d"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Royal Charleroi S.C.",
+    "Royal Charleroi SC",
+    "Royal Charleroi"
+   ],
+   "espn": [
+    "3616"
+   ],
+   "file": "/logos/clubs/belgium/charleroi.png",
+   "colors": [
+    "#645b11",
+    "#f8f8ee"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Club Brugge"
+   ],
+   "espn": [
+    "570"
+   ],
+   "file": "/logos/clubs/belgium/club-brugge.png",
+   "colors": [
+    "#034a75",
+    "#f9e8b6"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "KRC Genk",
+    "Racing Genk",
+    "Genk"
+   ],
+   "espn": [
+    "938"
+   ],
+   "file": "/logos/clubs/belgium/genk.png",
+   "colors": [
+    "#0b58a4",
+    "#97b6d7"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "KAA Gent"
+   ],
+   "espn": [
+    "3611"
+   ],
+   "file": "/logos/clubs/belgium/gent.png",
+   "colors": [
+    "#296dbc",
+    "#8fb2dc"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "KV Kortrijk"
+   ],
+   "espn": [
+    "5786"
+   ],
+   "file": "/logos/clubs/belgium/kortrijk.png",
+   "colors": [
+    "#e50212",
+    "#f7adb2"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Lommel SK"
+   ],
+   "espn": [
+    "22269"
+   ],
+   "file": "/logos/clubs/belgium/lommel.png",
+   "colors": [
+    "#147348",
+    "#fafcfb"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "KV Mechelen"
+   ],
+   "espn": [
+    "7879"
+   ],
+   "file": "/logos/clubs/belgium/mechelen.png",
+   "colors": [
+    "#ed6f30",
+    "#ffea0c"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Oud-Heverlee Leuven",
+    "OH Leuven"
+   ],
+   "espn": [
+    "5579"
+   ],
+   "file": "/logos/clubs/belgium/oud-heverlee-leuven.png",
+   "colors": [
+    "#fbfafa",
+    "#505150"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "RAAL La Louvière",
+    "La Louvière"
+   ],
+   "espn": [
+    "131235"
+   ],
+   "file": "/logos/clubs/belgium/raal-la-louviere.png",
+   "colors": [
+    "#318c4f",
+    "#f8fbf9"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Sint-Truidense VV",
+    "Sint-Truidense"
+   ],
+   "espn": [
+    "936"
+   ],
+   "file": "/logos/clubs/belgium/sint-truidense.png",
+   "colors": [
+    "#f3d129",
+    "#0059b6"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Standard Liège",
+    "Standard Liege"
+   ],
+   "espn": [
+    "559"
+   ],
+   "file": "/logos/clubs/belgium/standard-liege.png",
+   "colors": [
+    "#c5b693",
+    "#9b844c"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Union Saint-Gilloise",
+    "Union St.-Gilloise",
+    "Union SG"
+   ],
+   "espn": [
+    "5807"
+   ],
+   "file": "/logos/clubs/belgium/union-saint-gilloise.png",
+   "colors": [
+    "#1487d5",
+    "#b7c54c"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "KVC Westerlo",
+    "Westerlo"
+   ],
+   "espn": [
+    "606"
+   ],
+   "file": "/logos/clubs/belgium/westerlo.png",
+   "colors": [
+    "#025b97",
+    "#cca92b"
+   ]
+  },
+  {
+   "country": "belgium",
+   "names": [
+    "Zulte Waregem",
+    "Zulte-Waregem"
+   ],
+   "espn": [
+    "4691"
+   ],
+   "file": "/logos/clubs/belgium/zulte-waregem.png",
+   "colors": [
+    "#d70241",
+    "#018b3c"
+   ]
+  },
+  {
+   "country": "bosnia-and-herzegovina",
+   "names": [
+    "Borac Banja Luka",
+    "Borac"
+   ],
+   "espn": [
+    "20710"
+   ],
+   "file": "/logos/clubs/bosnia-and-herzegovina/borac.png",
+   "colors": [
+    "#e8d7ad",
+    "#d22f23"
+   ]
+  },
+  {
+   "country": "bulgaria",
+   "names": [
+    "CSKA-Sofia",
+    "CSKA Sofia"
+   ],
+   "espn": [
+    "10834"
+   ],
+   "file": "/logos/clubs/bulgaria/cska-sofia.png",
+   "colors": [
+    "#fed302",
+    "#dc0404"
+   ]
+  },
+  {
+   "country": "bulgaria",
+   "names": [
+    "Levski Sofia"
+   ],
+   "espn": [
+    "490"
+   ],
+   "file": "/logos/clubs/bulgaria/levski.png",
+   "colors": [
+    "#29358a",
+    "#d40c36"
+   ]
+  },
+  {
+   "country": "croatia",
+   "names": [
+    "GNK Dinamo Zagreb",
+    "Dinamo Zagreb"
+   ],
+   "espn": [
+    "597"
+   ],
+   "file": "/logos/clubs/croatia/dinamo-zagreb.png",
+   "colors": [
+    "#034998",
+    "#b70714"
+   ]
+  },
+  {
+   "country": "croatia",
+   "names": [
+    "Hajduk Split"
+   ],
+   "espn": [
+    "489"
+   ],
+   "file": "/logos/clubs/croatia/hajduk-split.png",
+   "colors": [
+    "#e98b8e",
+    "#054ca7"
+   ]
+  },
+  {
+   "country": "cyprus",
+   "names": [
+    "Pafos"
+   ],
+   "espn": [
+    "22281"
+   ],
+   "file": "/logos/clubs/cyprus/pafos.png",
+   "colors": [
+    "#fcd205",
+    "#4d7291"
+   ]
+  },
+  {
+   "country": "czech-republic",
+   "names": [
+    "Jablonec"
+   ],
+   "espn": [
+    "7922"
+   ],
+   "file": "/logos/clubs/czech-republic/jablonec.png",
+   "colors": [
+    "#013320"
+   ]
+  },
+  {
+   "country": "czech-republic",
+   "names": [
+    "SK Slavia Praha",
+    "Slavia Prague"
+   ],
+   "espn": [
+    "494"
+   ],
+   "file": "/logos/clubs/czech-republic/slavia-praha.png",
+   "colors": [
+    "#d92434",
+    "#f08f97"
+   ]
+  },
+  {
+   "country": "czech-republic",
+   "names": [
+    "AC Sparta Praha",
+    "Sparta Prague"
+   ],
+   "espn": [
+    "433"
+   ],
+   "file": "/logos/clubs/czech-republic/sparta-praha.png",
+   "colors": [
+    "#030303",
+    "#6d6d6d"
+   ]
+  },
+  {
+   "country": "czech-republic",
+   "names": [
+    "Viktoria Plzeň",
+    "Viktoria Plzen"
+   ],
+   "espn": [
+    "11706"
+   ],
+   "file": "/logos/clubs/czech-republic/viktoria-plzen.png",
+   "colors": [
+    "#0d0cad",
+    "#cc010d"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "AGF"
+   ],
+   "espn": [
+    "7853"
+   ],
+   "file": "/logos/clubs/denmark/agf.png",
+   "colors": [
+    "#f1786d",
+    "#faf9f9"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Brøndby IF",
+    "Brøndby"
+   ],
+   "espn": [
+    "575"
+   ],
+   "file": "/logos/clubs/denmark/brondby.png",
+   "colors": [
+    "#022a90",
+    "#cbaa02"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "F.C. Copenhagen",
+    "F.C. København",
+    "København"
+   ],
+   "espn": [
+    "909"
+   ],
+   "file": "/logos/clubs/denmark/copenhagen.png",
+   "colors": [
+    "#354f96",
+    "#7487b8"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Horsens",
+    "AC Horsens"
+   ],
+   "espn": [
+    "3585"
+   ],
+   "file": "/logos/clubs/denmark/horsens.png",
+   "colors": [
+    "#ffea00",
+    "#766800"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Lyngby",
+    "Lyngby Boldklub"
+   ],
+   "espn": [
+    "7860"
+   ],
+   "file": "/logos/clubs/denmark/lyngby.png",
+   "colors": [
+    "#02316b",
+    "#4e7199"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "FC Midtjylland",
+    "Midtjylland"
+   ],
+   "espn": [
+    "572"
+   ],
+   "file": "/logos/clubs/denmark/midtjylland.png",
+   "colors": [
+    "#b60c28",
+    "#090a09"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "FC Nordsjælland",
+    "Nordsjælland"
+   ],
+   "espn": [
+    "3101"
+   ],
+   "file": "/logos/clubs/denmark/nordsjaelland.png",
+   "colors": [
+    "#fdf51d",
+    "#e86e23"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "OB",
+    "Odense Boldklub",
+    "Odense"
+   ],
+   "espn": [
+    "11550"
+   ],
+   "file": "/logos/clubs/denmark/odense-boldklub.png",
+   "colors": [
+    "#0159ff",
+    "#aecbff"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Randers FC",
+    "Randers"
+   ],
+   "espn": [
+    "3132"
+   ],
+   "file": "/logos/clubs/denmark/randers.png",
+   "colors": [
+    "#112756"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Silkeborg IF",
+    "Silkeborg"
+   ],
+   "espn": [
+    "607"
+   ],
+   "file": "/logos/clubs/denmark/silkeborg.png",
+   "colors": [
+    "#0a96d5",
+    "#addbf0"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Sonderjyske",
+    "Sønderjyske Fodbold",
+    "Sønderjyske"
+   ],
+   "espn": [
+    "8118"
+   ],
+   "file": "/logos/clubs/denmark/sonderjyske.png",
+   "colors": [
+    "#364a72",
+    "#f2f3f6"
+   ]
+  },
+  {
+   "country": "denmark",
+   "names": [
+    "Viborg FF",
+    "Viborg"
+   ],
+   "espn": [
+    "3153"
+   ],
+   "file": "/logos/clubs/denmark/viborg.png",
+   "colors": [
+    "#377766",
+    "#91b5ab"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Arsenal"
+   ],
+   "espn": [
+    "359"
+   ],
+   "file": "/logos/clubs/england/arsenal.png",
+   "colors": [
+    "#ef0608",
+    "#b0966b"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Aston Villa"
+   ],
+   "espn": [
+    "362"
+   ],
+   "file": "/logos/clubs/england/aston-villa.png",
+   "colors": [
+    "#fce507",
+    "#8ebae9"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Birmingham City",
+    "Birmingham"
+   ],
+   "espn": [
+    "392"
+   ],
+   "file": "/logos/clubs/england/birmingham.png",
+   "colors": [
+    "#7487bb",
+    "#123389"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Blackburn Rovers",
+    "Blackburn"
+   ],
+   "espn": [
+    "365"
+   ],
+   "file": "/logos/clubs/england/blackburn-rovers.png",
+   "colors": [
+    "#4ab9a8",
+    "#af0412"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Bolton Wanderers",
+    "Bolton"
+   ],
+   "espn": [
+    "358"
+   ],
+   "file": "/logos/clubs/england/bolton.png",
+   "colors": [
+    "#263c7e",
+    "#e70226"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Bournemouth",
+    "AFC Bournemouth"
+   ],
+   "espn": [
+    "349"
+   ],
+   "file": "/logos/clubs/england/bournemouth.png",
+   "colors": [
+    "#cb1419",
+    "#73080b"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Brentford"
+   ],
+   "espn": [
+    "337"
+   ],
+   "file": "/logos/clubs/england/brentford.png",
+   "colors": [
+    "#ea0812",
+    "#b14d52"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Brighton",
+    "Brighton & Hove Albion"
+   ],
+   "espn": [
+    "331"
+   ],
+   "file": "/logos/clubs/england/brighton.png",
+   "colors": [
+    "#0159a8",
+    "#b0cde6"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Bristol City"
+   ],
+   "espn": [
+    "333"
+   ],
+   "file": "/logos/clubs/england/bristol-city.png",
+   "colors": [
+    "#eb6e74",
+    "#e41019"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Burnley"
+   ],
+   "espn": [
+    "379"
+   ],
+   "file": "/logos/clubs/england/burnley.png",
+   "colors": [
+    "#570038",
+    "#8a4974"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Cardiff City",
+    "Cardiff"
+   ],
+   "espn": [
+    "347"
+   ],
+   "file": "/logos/clubs/england/cardiff-city.png",
+   "colors": [
+    "#b6c7e5",
+    "#708ec9"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Charlton Athletic",
+    "Charlton"
+   ],
+   "espn": [
+    "372"
+   ],
+   "file": "/logos/clubs/england/charlton.png",
+   "colors": [
+    "#d5292a",
+    "#d37376"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Chelsea"
+   ],
+   "espn": [
+    "363"
+   ],
+   "file": "/logos/clubs/england/chelsea.png",
+   "colors": [
+    "#081193",
+    "#4d55b3"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Coventry City",
+    "Coventry"
+   ],
+   "espn": [
+    "388"
+   ],
+   "file": "/logos/clubs/england/coventry-city.png",
+   "colors": [
+    "#904e51",
+    "#b2b3b4"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Crystal Palace",
+    "C Palace"
+   ],
+   "espn": [
+    "384"
+   ],
+   "file": "/logos/clubs/england/crystal-palace.png",
+   "colors": [
+    "#538cc6",
+    "#0857aa"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Derby County",
+    "Derby"
+   ],
+   "espn": [
+    "374"
+   ],
+   "file": "/logos/clubs/england/derby-county.png",
+   "colors": [
+    "#11100c"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Everton"
+   ],
+   "espn": [
+    "368"
+   ],
+   "file": "/logos/clubs/england/everton.png",
+   "colors": [
+    "#02029c",
+    "#4d4dba"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Fulham"
+   ],
+   "espn": [
+    "370"
+   ],
+   "file": "/logos/clubs/england/fulham.png",
+   "colors": [
+    "#a91010",
+    "#b56b6b"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Hull City",
+    "Hull"
+   ],
+   "espn": [
+    "306"
+   ],
+   "file": "/logos/clubs/england/hull-city.png",
+   "colors": [
+    "#f48b01",
+    "#523519"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Ipswich",
+    "Ipswich Town"
+   ],
+   "espn": [
+    "373"
+   ],
+   "file": "/logos/clubs/england/ipswich.png",
+   "colors": [
+    "#f84a57",
+    "#7289b6"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Leeds United",
+    "Leeds"
+   ],
+   "espn": [
+    "357"
+   ],
+   "file": "/logos/clubs/england/leeds-united.png",
+   "colors": [
+    "#ffe80f",
+    "#0257b2"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Lincoln City"
+   ],
+   "espn": [
+    "314"
+   ],
+   "file": "/logos/clubs/england/lincoln-city.png",
+   "colors": [
+    "#ea2831"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Liverpool FC",
+    "Liverpool"
+   ],
+   "espn": [
+    "364"
+   ],
+   "file": "/logos/clubs/england/liverpool.png",
+   "colors": [
+    "#ea1c25"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Manchester City",
+    "Man City"
+   ],
+   "espn": [
+    "382"
+   ],
+   "file": "/logos/clubs/england/manchester-city.png",
+   "colors": [
+    "#093872",
+    "#f1c86d"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Manchester United",
+    "Man Utd"
+   ],
+   "espn": [
+    "360"
+   ],
+   "file": "/logos/clubs/england/manchester-united.png",
+   "colors": [
+    "#ed500a",
+    "#f7ae03"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Middlesbrough",
+    "Boro"
+   ],
+   "espn": [
+    "369"
+   ],
+   "file": "/logos/clubs/england/middlesbrough.png",
+   "colors": [
+    "#eda9b4",
+    "#d8566b"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Millwall"
+   ],
+   "espn": [
+    "391"
+   ],
+   "file": "/logos/clubs/england/millwall.png",
+   "colors": [
+    "#013378",
+    "#cbd5e4"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Newcastle United",
+    "Newcastle"
+   ],
+   "espn": [
+    "361"
+   ],
+   "file": "/logos/clubs/england/newcastle.png",
+   "colors": [
+    "#0292b3",
+    "#685936"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Norwich City"
+   ],
+   "espn": [
+    "381"
+   ],
+   "file": "/logos/clubs/england/norwich-city.png",
+   "colors": [
+    "#028c42",
+    "#f7f302"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Nottingham Forest",
+    "Nottm Forest"
+   ],
+   "espn": [
+    "393"
+   ],
+   "file": "/logos/clubs/england/nottingham-forest.png",
+   "colors": [
+    "#e30000"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Portsmouth"
+   ],
+   "espn": [
+    "385"
+   ],
+   "file": "/logos/clubs/england/portsmouth.png",
+   "colors": [
+    "#6676ba",
+    "#aab2d8"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Preston North End",
+    "Preston"
+   ],
+   "espn": [
+    "394"
+   ],
+   "file": "/logos/clubs/england/preston-north-end.png",
+   "colors": [
+    "#b0d3ea",
+    "#384f7a"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Queens Park Rangers",
+    "QPR"
+   ],
+   "espn": [
+    "334"
+   ],
+   "file": "/logos/clubs/england/queens-park-rangers.png",
+   "colors": [
+    "#b5cbe4",
+    "#6f97c5"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Sheffield United",
+    "Sheffield Utd"
+   ],
+   "espn": [
+    "398"
+   ],
+   "file": "/logos/clubs/england/sheffield-united.png",
+   "colors": [
+    "#f96b6f",
+    "#f02a2f"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Southampton"
+   ],
+   "espn": [
+    "376"
+   ],
+   "file": "/logos/clubs/england/southampton.png",
+   "colors": [
+    "#f41435",
+    "#6e5615"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Stoke City",
+    "Stoke"
+   ],
+   "espn": [
+    "336"
+   ],
+   "file": "/logos/clubs/england/stoke-city.png",
+   "colors": [
+    "#d6132c",
+    "#f5b295"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Sunderland"
+   ],
+   "espn": [
+    "366"
+   ],
+   "file": "/logos/clubs/england/sunderland.png",
+   "colors": [
+    "#cf6d74",
+    "#d43626"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Swansea City",
+    "Swansea"
+   ],
+   "espn": [
+    "318"
+   ],
+   "file": "/logos/clubs/england/swansea-city.png",
+   "colors": [
+    "#302c26"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Tottenham",
+    "Tottenham Hotspur",
+    "Spurs"
+   ],
+   "espn": [
+    "367"
+   ],
+   "file": "/logos/clubs/england/tottenham.png",
+   "colors": [
+    "#000b41"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Watford"
+   ],
+   "espn": [
+    "395"
+   ],
+   "file": "/logos/clubs/england/watford.png",
+   "colors": [
+    "#f9ef23",
+    "#f42d28"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "West Bromwich Albion",
+    "West Brom"
+   ],
+   "espn": [
+    "383"
+   ],
+   "file": "/logos/clubs/england/west-bromwich-albion.png",
+   "colors": [
+    "#010448",
+    "#384474"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "West Ham",
+    "West Ham United"
+   ],
+   "espn": [
+    "371"
+   ],
+   "file": "/logos/clubs/england/west-ham.png",
+   "colors": [
+    "#7b2a3a",
+    "#33a5d8"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Wolverhampton Wanderers",
+    "Wolves"
+   ],
+   "espn": [
+    "380"
+   ],
+   "file": "/logos/clubs/england/wolves.png",
+   "colors": [
+    "#f9b811",
+    "#a27b1a"
+   ]
+  },
+  {
+   "country": "england",
+   "names": [
+    "Wrexham AFC",
+    "Wrexham"
+   ],
+   "espn": [
+    "352"
+   ],
+   "file": "/logos/clubs/england/wrexham.png",
+   "colors": [
+    "#8f7401",
+    "#02754c"
+   ]
+  },
+  {
+   "country": "finland",
+   "names": [
+    "KuPS",
+    "KuPS Kuopio"
+   ],
+   "espn": [
+    "8169"
+   ],
+   "file": "/logos/clubs/finland/kups.png",
+   "colors": [
+    "#d8cb08",
+    "#796f13"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Angers"
+   ],
+   "espn": [
+    "7868"
+   ],
+   "file": "/logos/clubs/france/angers.png",
+   "colors": [
+    "#e4cdb0",
+    "#73706f"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Annecy"
+   ],
+   "espn": [
+    "18066"
+   ],
+   "file": "/logos/clubs/france/annecy.png",
+   "colors": [
+    "#e4060f",
+    "#ee4d55"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "AS Monaco",
+    "Monaco"
+   ],
+   "espn": [
+    "174"
+   ],
+   "file": "/logos/clubs/france/as-monaco.png",
+   "colors": [
+    "#ff506e",
+    "#c9a551"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "AS Saint-Étienne",
+    "Saint-Étienne",
+    "St. Étienne"
+   ],
+   "espn": [
+    "178"
+   ],
+   "file": "/logos/clubs/france/as-saint-etienne.png",
+   "colors": [
+    "#129454",
+    "#90ceae"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "AS Strasbourg",
+    "Strasbourg"
+   ],
+   "espn": [
+    "180"
+   ],
+   "file": "/logos/clubs/france/as-strasbourg.png",
+   "colors": [
+    "#ea1e21"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Auxerre",
+    "AJ Auxerre"
+   ],
+   "espn": [
+    "172"
+   ],
+   "file": "/logos/clubs/france/auxerre.png",
+   "colors": [
+    "#184c9a",
+    "#7694c3"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Boulogne"
+   ],
+   "espn": [
+    "7869"
+   ],
+   "file": "/logos/clubs/france/boulogne.png",
+   "colors": [
+    "#d10a14",
+    "#ea8e93"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Brest"
+   ],
+   "espn": [
+    "6997"
+   ],
+   "file": "/logos/clubs/france/brest.png",
+   "colors": [
+    "#ed1c24",
+    "#ed696e"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Clermont Foot"
+   ],
+   "espn": [
+    "3171"
+   ],
+   "file": "/logos/clubs/france/clermont-foot.png",
+   "colors": [
+    "#c81343",
+    "#2a3864"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Dijon FCO"
+   ],
+   "espn": [
+    "3170"
+   ],
+   "file": "/logos/clubs/france/dijon.png",
+   "colors": [
+    "#ea7488",
+    "#db2d4b"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Dunkerque"
+   ],
+   "espn": [
+    "7732"
+   ],
+   "file": "/logos/clubs/france/dunkerque.png",
+   "colors": [
+    "#182435",
+    "#d1af77"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "FC Metz",
+    "Metz"
+   ],
+   "espn": [
+    "177"
+   ],
+   "file": "/logos/clubs/france/fc-metz.png",
+   "colors": [
+    "#751013"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Grenoble Foot 38",
+    "Grenoble"
+   ],
+   "espn": [
+    "6994"
+   ],
+   "file": "/logos/clubs/france/grenoble-foot-38.png",
+   "colors": [
+    "#015da4",
+    "#8db5d5"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "EA Guingamp",
+    "Guingamp"
+   ],
+   "espn": [
+    "171"
+   ],
+   "file": "/logos/clubs/france/guingamp.png",
+   "colors": [
+    "#f48f95",
+    "#f14d55"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Le Havre AC"
+   ],
+   "espn": [
+    "3236"
+   ],
+   "file": "/logos/clubs/france/le-havre-ac.png",
+   "colors": [
+    "#0e1833",
+    "#8fc7ef"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Le Mans FC",
+    "Le Mans"
+   ],
+   "espn": [
+    "2697"
+   ],
+   "file": "/logos/clubs/france/le-mans.png",
+   "colors": [
+    "#e30813",
+    "#ef8f07"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Lille"
+   ],
+   "espn": [
+    "166"
+   ],
+   "file": "/logos/clubs/france/lille.png",
+   "colors": [
+    "#2c2b73",
+    "#ee746c"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Lorient FC",
+    "Lorient"
+   ],
+   "espn": [
+    "273"
+   ],
+   "file": "/logos/clubs/france/lorient.png",
+   "colors": [
+    "#f0690a",
+    "#6d3814"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Olympique Lyonnais",
+    "Lyon"
+   ],
+   "espn": [
+    "167"
+   ],
+   "file": "/logos/clubs/france/lyon.png",
+   "colors": [
+    "#0417a8",
+    "#ee6d77"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Marseille"
+   ],
+   "espn": [
+    "176"
+   ],
+   "file": "/logos/clubs/france/marseille.png",
+   "colors": [
+    "#0257a8",
+    "#4e8dc6"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Montpellier"
+   ],
+   "espn": [
+    "274"
+   ],
+   "file": "/logos/clubs/france/montpellier.png",
+   "colors": [
+    "#94adc8",
+    "#022e73"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Nancy Lorraine",
+    "AS Nancy Lorraine",
+    "Nancy"
+   ],
+   "espn": [
+    "3267"
+   ],
+   "file": "/logos/clubs/france/nancy.png",
+   "colors": [
+    "#f5b3ae",
+    "#ee4638"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Nantes"
+   ],
+   "espn": [
+    "165"
+   ],
+   "file": "/logos/clubs/france/nantes.png",
+   "colors": [
+    "#ffe400",
+    "#90c428"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Nice"
+   ],
+   "espn": [
+    "2502"
+   ],
+   "file": "/logos/clubs/france/nice.png",
+   "colors": [
+    "#ab9252",
+    "#f91b24"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Paris FC"
+   ],
+   "espn": [
+    "6851"
+   ],
+   "file": "/logos/clubs/france/paris-fc.png",
+   "colors": [
+    "#0c2a4f",
+    "#0773ad"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "PSG",
+    "Paris Saint-Germain"
+   ],
+   "espn": [
+    "160"
+   ],
+   "file": "/logos/clubs/france/paris-saint-germain.png",
+   "colors": [
+    "#0d4876",
+    "#ea0e14"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Pau FC",
+    "Pau"
+   ],
+   "espn": [
+    "10678"
+   ],
+   "file": "/logos/clubs/france/pau.png",
+   "colors": [
+    "#ae9823",
+    "#665c31"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "RC Lens",
+    "Lens"
+   ],
+   "espn": [
+    "175"
+   ],
+   "file": "/logos/clubs/france/rc-lens.png",
+   "colors": [
+    "#b4070a",
+    "#fccb01"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Red Star FC",
+    "Red Star FC 93",
+    "Red Star FC ",
+    "Red Star Belgrade",
+    "Red Star"
+   ],
+   "espn": [
+    "11884",
+    "2290"
+   ],
+   "file": "/logos/clubs/france/red-star-fc.png",
+   "colors": [
+    "#144834",
+    "#b11c26"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Rennes",
+    "Stade Rennais"
+   ],
+   "espn": [
+    "169"
+   ],
+   "file": "/logos/clubs/france/rennes.png",
+   "colors": [
+    "#e53429",
+    "#eb786f"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Rodez AF",
+    "Rodez Aveyron"
+   ],
+   "espn": [
+    "7719"
+   ],
+   "file": "/logos/clubs/france/rodez-af.png",
+   "colors": [
+    "#a8102a",
+    "#f2b105"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "FC Sochaux-Montbéliard",
+    "Sochaux"
+   ],
+   "espn": [
+    "272"
+   ],
+   "file": "/logos/clubs/france/sochaux.png",
+   "colors": [
+    "#134991",
+    "#93a8cc"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Stade de Reims",
+    "Reims"
+   ],
+   "espn": [
+    "3243"
+   ],
+   "file": "/logos/clubs/france/stade-de-reims.png",
+   "colors": [
+    "#f00000"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Stade Lavallois",
+    "Stade Laval"
+   ],
+   "espn": [
+    "3266"
+   ],
+   "file": "/logos/clubs/france/stade-lavallois.png",
+   "colors": [
+    "#ed680a",
+    "#f3a773"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Toulouse"
+   ],
+   "espn": [
+    "179"
+   ],
+   "file": "/logos/clubs/france/toulouse.png",
+   "colors": [
+    "#37274e",
+    "#f091a9"
+   ]
+  },
+  {
+   "country": "france",
+   "names": [
+    "Troyes"
+   ],
+   "espn": [
+    "170"
+   ],
+   "file": "/logos/clubs/france/troyes.png",
+   "colors": [
+    "#0a6cb0",
+    "#7093b4"
+   ]
+  },
+  {
+   "country": "georgia",
+   "names": [
+    "Iberia",
+    "Iberia 1999"
+   ],
+   "espn": [
+    "20025"
+   ],
+   "file": "/logos/clubs/georgia/iberia.png",
+   "colors": [
+    "#d61531"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Augsburg",
+    "FC Augsburg"
+   ],
+   "espn": [
+    "3841"
+   ],
+   "file": "/logos/clubs/germany/augsburg.png",
+   "colors": [
+    "#b83533",
+    "#efc491"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Bayer Leverkusen",
+    "Leverkusen"
+   ],
+   "espn": [
+    "131"
+   ],
+   "file": "/logos/clubs/germany/bayer-leverkusen.png",
+   "colors": [
+    "#afb104",
+    "#ab0405"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Bayern Munich",
+    "Bayern"
+   ],
+   "espn": [
+    "132"
+   ],
+   "file": "/logos/clubs/germany/bayern-munchen.png",
+   "colors": [
+    "#f95070",
+    "#75a8fe"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Borussia Dortmund",
+    "Dortmund"
+   ],
+   "espn": [
+    "124"
+   ],
+   "file": "/logos/clubs/germany/borussia-dortmund.png",
+   "colors": [
+    "#ffea00",
+    "#8b7800"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Borussia Mönchengladbach",
+    "Gladbach"
+   ],
+   "espn": [
+    "268"
+   ],
+   "file": "/logos/clubs/germany/borussia-monchengladbach.png",
+   "colors": [
+    "#4e4e4e",
+    "#0e0e0e"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Eintracht Frankfurt",
+    "Frankfurt"
+   ],
+   "espn": [
+    "125"
+   ],
+   "file": "/logos/clubs/germany/eintracht-frankfurt.png",
+   "colors": [
+    "#f58f92",
+    "#e72f35"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Freiburg",
+    "SC Freiburg"
+   ],
+   "espn": [
+    "126"
+   ],
+   "file": "/logos/clubs/germany/freiburg.png",
+   "colors": [
+    "#060606",
+    "#505050"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Hamburger SV",
+    "Hamburg SV",
+    "Hamburg"
+   ],
+   "espn": [
+    "127"
+   ],
+   "file": "/logos/clubs/germany/hamburger-sv.png",
+   "colors": [
+    "#1a59b3",
+    "#9ab6dd"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Hoffenheim",
+    "TSG Hoffenheim"
+   ],
+   "espn": [
+    "7911"
+   ],
+   "file": "/logos/clubs/germany/hoffenheim.png",
+   "colors": [
+    "#1a62b6",
+    "#6a9ad1"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "FC Köln",
+    "FC Cologne",
+    "Cologne"
+   ],
+   "espn": [
+    "122"
+   ],
+   "file": "/logos/clubs/germany/koln.png",
+   "colors": [
+    "#f66970",
+    "#b0afaf"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Mainz 05",
+    "Mainz"
+   ],
+   "espn": [
+    "2950"
+   ],
+   "file": "/logos/clubs/germany/mainz-05.png",
+   "colors": [
+    "#ab0a08",
+    "#db8f8d"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "SC Paderborn",
+    "SC Paderborn 07",
+    "Paderborn"
+   ],
+   "espn": [
+    "3307"
+   ],
+   "file": "/logos/clubs/germany/paderborn.png",
+   "colors": [
+    "#568ac6",
+    "#adc9ea"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "RB Leipzig"
+   ],
+   "espn": [
+    "11420"
+   ],
+   "file": "/logos/clubs/germany/rb-leipzig.png",
+   "colors": [
+    "#ec6d8e",
+    "#f6f6f8"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Schalke 04",
+    "Schalke"
+   ],
+   "espn": [
+    "133"
+   ],
+   "file": "/logos/clubs/germany/schalke-04.png",
+   "colors": [
+    "#91b0d4",
+    "#1056a7"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "SV Elversberg",
+    "Elversberg"
+   ],
+   "espn": [
+    "10388"
+   ],
+   "file": "/logos/clubs/germany/sv-elversberg.png",
+   "colors": [
+    "#fbfbfb",
+    "#070707"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Union Berlin",
+    "1. FC Union Berlin"
+   ],
+   "espn": [
+    "598"
+   ],
+   "file": "/logos/clubs/germany/union-berlin.png",
+   "colors": [
+    "#fb592b",
+    "#fdecae"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "VfB Stuttgart",
+    "Stuttgart"
+   ],
+   "espn": [
+    "134"
+   ],
+   "file": "/logos/clubs/germany/vfb-stuttgart.png",
+   "colors": [
+    "#f5aab3",
+    "#d10212"
+   ]
+  },
+  {
+   "country": "germany",
+   "names": [
+    "Werder Bremen",
+    "Bremen"
+   ],
+   "espn": [
+    "137"
+   ],
+   "file": "/logos/clubs/germany/werder-bremen.png",
+   "colors": [
+    "#89c7ab",
+    "#0c854f"
+   ]
+  },
+  {
+   "country": "gibraltar",
+   "names": [
+    "Lincoln Red Imps",
+    "Red Imps"
+   ],
+   "espn": [
+    "17856"
+   ],
+   "file": "/logos/clubs/gibraltar/lincoln-red-imps.png",
+   "colors": [
+    "#f8afaf",
+    "#f7f5f5"
+   ]
+  },
+  {
+   "country": "greece",
+   "names": [
+    "AEK Athens"
+   ],
+   "espn": [
+    "887"
+   ],
+   "file": "/logos/clubs/greece/aek-athens.png",
+   "colors": [
+    "#fad40d",
+    "#8b7617"
+   ]
+  },
+  {
+   "country": "greece",
+   "names": [
+    "OFI",
+    "OFI Crete"
+   ],
+   "espn": [
+    "1010"
+   ],
+   "file": "/logos/clubs/greece/ofi.png",
+   "colors": [
+    "#090909",
+    "#8f8f8f"
+   ]
+  },
+  {
+   "country": "greece",
+   "names": [
+    "Olympiacos"
+   ],
+   "espn": [
+    "435"
+   ],
+   "file": "/logos/clubs/greece/olympiacos.png",
+   "colors": [
+    "#f8aeb0",
+    "#ea4d53"
+   ]
+  },
+  {
+   "country": "greece",
+   "names": [
+    "Panathinaikos"
+   ],
+   "espn": [
+    "443"
+   ],
+   "file": "/logos/clubs/greece/panathinaikos.png",
+   "colors": [
+    "#b5d9c6",
+    "#6eb18f"
+   ]
+  },
+  {
+   "country": "hungary",
+   "names": [
+    "Ferencváros",
+    "Ferencvaros"
+   ],
+   "espn": [
+    "622"
+   ],
+   "file": "/logos/clubs/hungary/ferencvaros.png",
+   "colors": [
+    "#e6d9b3",
+    "#06672a"
+   ]
+  },
+  {
+   "country": "israel",
+   "names": [
+    "Hapoel Be'er Sheva",
+    "Hapoel Be'er"
+   ],
+   "espn": [
+    "13083"
+   ],
+   "file": "/logos/clubs/israel/hapoel-beer-sheva.png",
+   "colors": [
+    "#ed8c96",
+    "#da1429"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Atalanta"
+   ],
+   "espn": [
+    "105"
+   ],
+   "file": "/logos/clubs/italy/atalanta.png",
+   "colors": [
+    "#0059a8",
+    "#acd1ee"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Bologna"
+   ],
+   "espn": [
+    "107"
+   ],
+   "file": "/logos/clubs/italy/bologna.png",
+   "colors": [
+    "#122939",
+    "#a91c30"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Cagliari"
+   ],
+   "espn": [
+    "2925"
+   ],
+   "file": "/logos/clubs/italy/cagliari.png",
+   "colors": [
+    "#cd6776",
+    "#152c4c"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Como 1907",
+    "Como"
+   ],
+   "espn": [
+    "2572"
+   ],
+   "file": "/logos/clubs/italy/como-1907.png",
+   "colors": [
+    "#053965",
+    "#527795"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Fiorentina"
+   ],
+   "espn": [
+    "109"
+   ],
+   "file": "/logos/clubs/italy/fiorentina.png",
+   "colors": [
+    "#7b52a1",
+    "#e3584d"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Frosinone Calcio",
+    "Frosinone"
+   ],
+   "espn": [
+    "4057"
+   ],
+   "file": "/logos/clubs/italy/frosinone.png",
+   "colors": [
+    "#003994",
+    "#b1b02e"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Genoa"
+   ],
+   "espn": [
+    "3263"
+   ],
+   "file": "/logos/clubs/italy/genoa.png",
+   "colors": [
+    "#aa101b",
+    "#022843"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Inter",
+    "Internazionale",
+    "Inter Milan"
+   ],
+   "espn": [
+    "110"
+   ],
+   "file": "/logos/clubs/italy/inter.png",
+   "colors": [
+    "#001496",
+    "#5367ba"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Juventus"
+   ],
+   "espn": [
+    "111"
+   ],
+   "file": "/logos/clubs/italy/juventus.png",
+   "colors": [
+    "#000000"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Lazio"
+   ],
+   "espn": [
+    "112"
+   ],
+   "file": "/logos/clubs/italy/lazio.png",
+   "colors": [
+    "#edca8c",
+    "#b5c7d9"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Lecce"
+   ],
+   "espn": [
+    "113"
+   ],
+   "file": "/logos/clubs/italy/lecce.png",
+   "colors": [
+    "#243963",
+    "#c8701b"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Milan",
+    "AC Milan"
+   ],
+   "espn": [
+    "103"
+   ],
+   "file": "/logos/clubs/italy/milan.png",
+   "colors": [
+    "#8d0a26",
+    "#8b8f93"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "AC Monza",
+    "Monza"
+   ],
+   "espn": [
+    "4007"
+   ],
+   "file": "/logos/clubs/italy/monza.png",
+   "colors": [
+    "#ec1033",
+    "#f7778d"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Napoli"
+   ],
+   "espn": [
+    "114"
+   ],
+   "file": "/logos/clubs/italy/napoli.png",
+   "colors": [
+    "#05aae7",
+    "#71d2f5"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Parma"
+   ],
+   "espn": [
+    "115"
+   ],
+   "file": "/logos/clubs/italy/parma.png",
+   "colors": [
+    "#162995",
+    "#b39a2f"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "AS Roma"
+   ],
+   "espn": [
+    "104"
+   ],
+   "file": "/logos/clubs/italy/roma.png",
+   "colors": [
+    "#d27013",
+    "#fec800"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Sassuolo"
+   ],
+   "espn": [
+    "3997"
+   ],
+   "file": "/logos/clubs/italy/sassuolo.png",
+   "colors": [
+    "#10552a",
+    "#1fa752"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Torino"
+   ],
+   "espn": [
+    "239"
+   ],
+   "file": "/logos/clubs/italy/torino.png",
+   "colors": [
+    "#8d2c24",
+    "#c67608"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Udinese"
+   ],
+   "espn": [
+    "118"
+   ],
+   "file": "/logos/clubs/italy/udinese.png",
+   "colors": [
+    "#8d7e38",
+    "#fafafa"
+   ]
+  },
+  {
+   "country": "italy",
+   "names": [
+    "Venezia"
+   ],
+   "espn": [
+    "17530"
+   ],
+   "file": "/logos/clubs/italy/venezia.png",
+   "colors": [
+    "#fe6803",
+    "#026734"
+   ]
+  },
+  {
+   "country": "kazakhstan",
+   "names": [
+    "Kairat",
+    "Kairat Almaty"
+   ],
+   "espn": [
+    "2528"
+   ],
+   "file": "/logos/clubs/kazakhstan/kairat.png",
+   "colors": [
+    "#544a27",
+    "#ae942b"
+   ]
+  },
+  {
+   "country": "latvia",
+   "names": [
+    "Riga",
+    "Riga FC"
+   ],
+   "espn": [
+    "19246"
+   ],
+   "file": "/logos/clubs/latvia/riga.png",
+   "colors": [
+    "#2d4e6b",
+    "#f6f8f9"
+   ]
+  },
+  {
+   "country": "lithuania",
+   "names": [
+    "Kauno Žalgiris",
+    "Kauno Zalgiris"
+   ],
+   "espn": [
+    "20028"
+   ],
+   "file": "/logos/clubs/lithuania/kauno-zalgiris.png",
+   "colors": [
+    "#007035",
+    "#884a1c"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "ADO Den Haag"
+   ],
+   "espn": [
+    "2726"
+   ],
+   "file": "/logos/clubs/netherlands/ado-den-haag.png",
+   "colors": [
+    "#03692b",
+    "#faef02"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Ajax",
+    "Ajax Amsterdam"
+   ],
+   "espn": [
+    "139"
+   ],
+   "file": "/logos/clubs/netherlands/ajax.png",
+   "colors": [
+    "#f3f4f4",
+    "#b2b2b2"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "AZ Alkmaar"
+   ],
+   "espn": [
+    "140"
+   ],
+   "file": "/logos/clubs/netherlands/az-alkmaar.png",
+   "colors": [
+    "#ce0107",
+    "#f5f4f4"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Excelsior Rotterdam",
+    "Excelsior"
+   ],
+   "espn": [
+    "2566"
+   ],
+   "file": "/logos/clubs/netherlands/excelsior-rotterdam.png",
+   "colors": [
+    "#e20117",
+    "#faf9f9"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "FC Groningen"
+   ],
+   "espn": [
+    "145"
+   ],
+   "file": "/logos/clubs/netherlands/fc-groningen.png",
+   "colors": [
+    "#028c55",
+    "#4fb18c"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "FC Utrecht"
+   ],
+   "espn": [
+    "153"
+   ],
+   "file": "/logos/clubs/netherlands/fc-utrecht.png",
+   "colors": [
+    "#f0192e",
+    "#4e0c12"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Feyenoord",
+    "Feyenoord Rotterdam"
+   ],
+   "espn": [
+    "142"
+   ],
+   "file": "/logos/clubs/netherlands/feyenoord.png",
+   "colors": [
+    "#fe0505",
+    "#fdfbfa"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Fortuna Sittard",
+    "Fortuna"
+   ],
+   "espn": [
+    "143"
+   ],
+   "file": "/logos/clubs/netherlands/fortuna-sittard.png",
+   "colors": [
+    "#069171",
+    "#cece33"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Go Ahead Eagles"
+   ],
+   "espn": [
+    "3706"
+   ],
+   "file": "/logos/clubs/netherlands/go-ahead-eagles.png",
+   "colors": [
+    "#cdae05",
+    "#c7072f"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "N.E.C. Nijmegen",
+    "NEC Nijmegen",
+    "NEC"
+   ],
+   "espn": [
+    "147"
+   ],
+   "file": "/logos/clubs/netherlands/nec-nijmegen.png",
+   "colors": [
+    "#078b59",
+    "#ec2f26"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "PEC Zwolle"
+   ],
+   "espn": [
+    "2565"
+   ],
+   "file": "/logos/clubs/netherlands/pec-zwolle.png",
+   "colors": [
+    "#6cc7f4",
+    "#01489a"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "PSV Eindhoven",
+    "PSV"
+   ],
+   "espn": [
+    "148"
+   ],
+   "file": "/logos/clubs/netherlands/psv.png",
+   "colors": [
+    "#d9c694",
+    "#ed1d25"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "SC Cambuur",
+    "Cambuur"
+   ],
+   "espn": [
+    "3736"
+   ],
+   "file": "/logos/clubs/netherlands/sc-cambuur.png",
+   "colors": [
+    "#f6eb15",
+    "#958d08"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "sc Heerenveen",
+    "Heerenveen"
+   ],
+   "espn": [
+    "146"
+   ],
+   "file": "/logos/clubs/netherlands/sc-heerenveen.png",
+   "colors": [
+    "#01489b",
+    "#558cc4"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Sparta Rotterdam"
+   ],
+   "espn": [
+    "151"
+   ],
+   "file": "/logos/clubs/netherlands/sparta-rotterdam.png",
+   "colors": [
+    "#dbc890",
+    "#fafaf9"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Telstar"
+   ],
+   "espn": [
+    "3735"
+   ],
+   "file": "/logos/clubs/netherlands/telstar.png",
+   "colors": [
+    "#f50304",
+    "#0756ab"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Twente",
+    "FC Twente"
+   ],
+   "espn": [
+    "152"
+   ],
+   "file": "/logos/clubs/netherlands/twente.png",
+   "colors": [
+    "#e5122a",
+    "#ef6777"
+   ]
+  },
+  {
+   "country": "netherlands",
+   "names": [
+    "Willem II"
+   ],
+   "espn": [
+    "156"
+   ],
+   "file": "/logos/clubs/netherlands/willem-ii.png",
+   "colors": [
+    "#bb1516",
+    "#f0dcad"
+   ]
+  },
+  {
+   "country": "norway",
+   "names": [
+    "Bodø/Glimt",
+    "Bodo/Glimt"
+   ],
+   "espn": [
+    "2980"
+   ],
+   "file": "/logos/clubs/norway/bodo-glimt.png",
+   "colors": [
+    "#746900",
+    "#fff400"
+   ]
+  },
+  {
+   "country": "norway",
+   "names": [
+    "Brann",
+    "SK Brann"
+   ],
+   "espn": [
+    "620"
+   ],
+   "file": "/logos/clubs/norway/brann.png",
+   "colors": [
+    "#e29295",
+    "#c32c34"
+   ]
+  },
+  {
+   "country": "norway",
+   "names": [
+    "Lillestrøm",
+    "Lillestrom"
+   ],
+   "espn": [
+    "987"
+   ],
+   "file": "/logos/clubs/norway/lillestrom.png",
+   "colors": [
+    "#f8d802",
+    "#ae9805"
+   ]
+  },
+  {
+   "country": "norway",
+   "names": [
+    "Viking FK"
+   ],
+   "espn": [
+    "510"
+   ],
+   "file": "/logos/clubs/norway/viking.png",
+   "colors": [
+    "#710f1b",
+    "#ab6f44"
+   ]
+  },
+  {
+   "country": "poland",
+   "names": [
+    "Jagiellonia Białystok",
+    "Jagiellonia Bialystok",
+    "Jagiellonia "
+   ],
+   "espn": [
+    "11505"
+   ],
+   "file": "/logos/clubs/poland/jagiellonia.png",
+   "colors": [
+    "#d51922",
+    "#514d1a"
+   ]
+  },
+  {
+   "country": "poland",
+   "names": [
+    "Lech Poznań",
+    "Lech Poznan"
+   ],
+   "espn": [
+    "2990"
+   ],
+   "file": "/logos/clubs/poland/lech-poznan.png",
+   "colors": [
+    "#8dacce",
+    "#0b4d93"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Académico de Viseu",
+    "Académico"
+   ],
+   "espn": [
+    "21607"
+   ],
+   "file": "/logos/clubs/portugal/academico-de-viseu.png",
+   "colors": [
+    "#060606",
+    "#6f6f6f"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Alverca"
+   ],
+   "espn": [
+    "21613"
+   ],
+   "file": "/logos/clubs/portugal/alverca.png",
+   "colors": [
+    "#957210",
+    "#d2cd32"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Arouca"
+   ],
+   "espn": [
+    "15784"
+   ],
+   "file": "/logos/clubs/portugal/arouca.png",
+   "colors": [
+    "#8fb0cc",
+    "#d1d236"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Benfica"
+   ],
+   "espn": [
+    "1929"
+   ],
+   "file": "/logos/clubs/portugal/benfica.png",
+   "colors": [
+    "#b58f06",
+    "#c6b26c"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Casa Pia AC",
+    "Casa Pia"
+   ],
+   "espn": [
+    "21581"
+   ],
+   "file": "/logos/clubs/portugal/casa-pia-ac.png",
+   "colors": [
+    "#fb9090",
+    "#510707"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Estoril"
+   ],
+   "espn": [
+    "12216"
+   ],
+   "file": "/logos/clubs/portugal/estoril.png",
+   "colors": [
+    "#57b499",
+    "#a8a549"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Estrela da Amadora",
+    "Estrela"
+   ],
+   "espn": [
+    "21610"
+   ],
+   "file": "/logos/clubs/portugal/estrela-da-amadora.png",
+   "colors": [
+    "#f0b453",
+    "#4b9456"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Famalicao",
+    "FC Famalicao"
+   ],
+   "espn": [
+    "12698"
+   ],
+   "file": "/logos/clubs/portugal/famalicao.png",
+   "colors": [
+    "#b09512",
+    "#132f51"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "FC Porto"
+   ],
+   "espn": [
+    "437"
+   ],
+   "file": "/logos/clubs/portugal/fc-porto.png",
+   "colors": [
+    "#0871af",
+    "#94afc9"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Gil Vicente"
+   ],
+   "espn": [
+    "3699"
+   ],
+   "file": "/logos/clubs/portugal/gil-vicente.png",
+   "colors": [
+    "#2b7ac9",
+    "#ed2a28"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Marítimo",
+    "Maritimo"
+   ],
+   "espn": [
+    "552"
+   ],
+   "file": "/logos/clubs/portugal/maritimo.png",
+   "colors": [
+    "#73312a",
+    "#b08f4c"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Moreirense"
+   ],
+   "espn": [
+    "3696"
+   ],
+   "file": "/logos/clubs/portugal/moreirense.png",
+   "colors": [
+    "#d8b76e",
+    "#53a756"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Nacional da Madeira",
+    "C.D. Nacional",
+    "Nacional"
+   ],
+   "espn": [
+    "3472"
+   ],
+   "file": "/logos/clubs/portugal/nacional-da-madeira.png",
+   "colors": [
+    "#f3c502",
+    "#c78d4d"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Rio Ave"
+   ],
+   "espn": [
+    "3822"
+   ],
+   "file": "/logos/clubs/portugal/rio-ave.png",
+   "colors": [
+    "#cc7500",
+    "#4f2d01"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Santa Clara"
+   ],
+   "espn": [
+    "12215"
+   ],
+   "file": "/logos/clubs/portugal/santa-clara.png",
+   "colors": [
+    "#ee928b",
+    "#d82619"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "SC Braga",
+    "Braga"
+   ],
+   "espn": [
+    "2994"
+   ],
+   "file": "/logos/clubs/portugal/sc-braga.png",
+   "colors": [
+    "#eb0203",
+    "#ab9072"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Sporting CP",
+    "Sporting"
+   ],
+   "espn": [
+    "2250"
+   ],
+   "file": "/logos/clubs/portugal/sporting-cp.png",
+   "colors": [
+    "#027a50",
+    "#b0d7ca"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "S.C.U. Torreense",
+    "Torreense"
+   ],
+   "espn": [
+    "21615"
+   ],
+   "file": "/logos/clubs/portugal/torreense.png",
+   "colors": [
+    "#683036",
+    "#134770"
+   ]
+  },
+  {
+   "country": "portugal",
+   "names": [
+    "Vitória de Guimarães",
+    "Vitória de Guimaraes",
+    "Vitória "
+   ],
+   "espn": [
+    "5309"
+   ],
+   "file": "/logos/clubs/portugal/vitoria-de-guimaraes.png",
+   "colors": [
+    "#909090",
+    "#070707"
+   ]
+  },
+  {
+   "country": "romania",
+   "names": [
+    "Universitatea Craiova",
+    "Craiova"
+   ],
+   "espn": [
+    "8089"
+   ],
+   "file": "/logos/clubs/romania/u-craiova.png",
+   "colors": [
+    "#78afd7",
+    "#076bb5"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Abha"
+   ],
+   "espn": [
+    "21833"
+   ],
+   "file": "/logos/clubs/saudi-arabia/abha.png",
+   "colors": [
+    "#648bac",
+    "#afc4d5"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Ahli"
+   ],
+   "espn": [
+    "8346"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-ahli.png",
+   "colors": [
+    "#038357",
+    "#4aa886"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Ettifaq"
+   ],
+   "espn": [
+    "8363"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-ettifaq.png",
+   "colors": [
+    "#164a36",
+    "#d7b3ad"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al-Faisaly FC",
+    "Al Faisaly"
+   ],
+   "espn": [
+    "21446"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-faisaly-fc.png",
+   "colors": [
+    "#6a0914",
+    "#944d55"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Fateh"
+   ],
+   "espn": [
+    "13033"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-fateh.png",
+   "colors": [
+    "#00ea01",
+    "#003aea"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Fayha"
+   ],
+   "espn": [
+    "21827"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-fayha.png",
+   "colors": [
+    "#ed7601",
+    "#f5aa51"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Hazem"
+   ],
+   "espn": [
+    "21964"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-hazem.png",
+   "colors": [
+    "#fcca00"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Hilal"
+   ],
+   "espn": [
+    "929"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-hilal.png",
+   "colors": [
+    "#0029f6"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Ittihad"
+   ],
+   "espn": [
+    "2276"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-ittihad.png",
+   "colors": [
+    "#fbf701",
+    "#968d0f"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Khaleej"
+   ],
+   "espn": [
+    "21829"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-khaleej.png",
+   "colors": [
+    "#03703d",
+    "#f9c804"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al-Kholood",
+    "Al Kholood"
+   ],
+   "espn": [
+    "22028"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-kholood.png",
+   "colors": [
+    "#2d1612",
+    "#934d4d"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Nassr"
+   ],
+   "espn": [
+    "817"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-nassr.png",
+   "colors": [
+    "#17274a",
+    "#fee700"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Qadsiah"
+   ],
+   "espn": [
+    "22022"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-qadsiah.png",
+   "colors": [
+    "#f70000"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Riyadh"
+   ],
+   "espn": [
+    "21965"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-riyadh.png",
+   "colors": [
+    "#fa2514",
+    "#8b2d29"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Shabab"
+   ],
+   "espn": [
+    "793"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-shabab.png",
+   "colors": [
+    "#cf9a8d",
+    "#fbf9f8"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Al Taawoun"
+   ],
+   "espn": [
+    "18459"
+   ],
+   "file": "/logos/clubs/saudi-arabia/al-taawoun.png",
+   "colors": [
+    "#042f68",
+    "#8c860e"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Diriyah Club",
+    "Al Diriyah"
+   ],
+   "espn": [
+    "131746"
+   ],
+   "file": "/logos/clubs/saudi-arabia/diriyah-club.png",
+   "colors": [
+    "#d8b492"
+   ]
+  },
+  {
+   "country": "saudi-arabia",
+   "names": [
+    "Neom SC"
+   ],
+   "espn": [
+    "130899"
+   ],
+   "file": "/logos/clubs/saudi-arabia/neom.png",
+   "colors": [
+    "#fb8978",
+    "#112955"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Aberdeen"
+   ],
+   "espn": [
+    "263"
+   ],
+   "file": "/logos/clubs/scotland/aberdeen.png",
+   "colors": [
+    "#ef6b71",
+    "#de030a"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Celtic"
+   ],
+   "espn": [
+    "256"
+   ],
+   "file": "/logos/clubs/scotland/celtic.png",
+   "colors": [
+    "#0b9649",
+    "#73c798"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Dundee United",
+    "Dundee Utd"
+   ],
+   "espn": [
+    "264"
+   ],
+   "file": "/logos/clubs/scotland/dundee-united.png",
+   "colors": [
+    "#af4a06",
+    "#0b0c0c"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Dundee"
+   ],
+   "espn": [
+    "261"
+   ],
+   "file": "/logos/clubs/scotland/dundee.png",
+   "colors": [
+    "#364966",
+    "#f7f8f9"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Falkirk"
+   ],
+   "espn": [
+    "254"
+   ],
+   "file": "/logos/clubs/scotland/falkirk.png",
+   "colors": [
+    "#01215c",
+    "#acb4c9"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Hearts",
+    "Heart of Midlothian"
+   ],
+   "espn": [
+    "262"
+   ],
+   "file": "/logos/clubs/scotland/hearts.png",
+   "colors": [
+    "#aa2c34",
+    "#c7736e"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Hibernian"
+   ],
+   "espn": [
+    "258"
+   ],
+   "file": "/logos/clubs/scotland/hibernian.png",
+   "colors": [
+    "#15874d",
+    "#6db390"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Kilmarnock"
+   ],
+   "espn": [
+    "260"
+   ],
+   "file": "/logos/clubs/scotland/kilmarnock.png",
+   "colors": [
+    "#956e47",
+    "#2c345a"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Motherwell"
+   ],
+   "espn": [
+    "266"
+   ],
+   "file": "/logos/clubs/scotland/motherwell.png",
+   "colors": [
+    "#ac5226",
+    "#fcb102"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "Rangers"
+   ],
+   "espn": [
+    "257"
+   ],
+   "file": "/logos/clubs/scotland/rangers.png",
+   "colors": [
+    "#94a7d8",
+    "#4f6ebc"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "St Johnstone"
+   ],
+   "espn": [
+    "267"
+   ],
+   "file": "/logos/clubs/scotland/st-johnstone.png",
+   "colors": [
+    "#c9b75c",
+    "#306db2"
+   ]
+  },
+  {
+   "country": "scotland",
+   "names": [
+    "St. Mirren",
+    "St Mirren"
+   ],
+   "espn": [
+    "250"
+   ],
+   "file": "/logos/clubs/scotland/st-mirren.png",
+   "colors": [
+    "#967406",
+    "#fed300"
+   ]
+  },
+  {
+   "country": "slovakia",
+   "names": [
+    "Slovan Bratislava",
+    "S Bratislava"
+   ],
+   "espn": [
+    "521"
+   ],
+   "file": "/logos/clubs/slovakia/s-bratislava.png",
+   "colors": [
+    "#ec322b",
+    "#adc9db"
+   ]
+  },
+  {
+   "country": "slovenia",
+   "names": [
+    "Celje",
+    "NK Celje"
+   ],
+   "espn": [
+    "3362"
+   ],
+   "file": "/logos/clubs/slovenia/celje.png",
+   "colors": [
+    "#031456",
+    "#475786"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Athletic Club",
+    "Athletic"
+   ],
+   "espn": [
+    "93"
+   ],
+   "file": "/logos/clubs/spain/athletic-club.png",
+   "colors": [
+    "#f45351",
+    "#f9f9f9"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Atletico Madrid",
+    "Atlético Madrid",
+    "Atlético"
+   ],
+   "espn": [
+    "1068"
+   ],
+   "file": "/logos/clubs/spain/atletico-madrid.png",
+   "colors": [
+    "#2a2c72",
+    "#eb0305"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Barcelona"
+   ],
+   "espn": [
+    "83"
+   ],
+   "file": "/logos/clubs/spain/barcelona.png",
+   "colors": [
+    "#d3a805",
+    "#084a92"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Celta",
+    "Celta Vigo"
+   ],
+   "espn": [
+    "85"
+   ],
+   "file": "/logos/clubs/spain/celta.png",
+   "colors": [
+    "#d90130",
+    "#aed4f7"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Alavés"
+   ],
+   "espn": [
+    "90",
+    "96"
+   ],
+   "file": "/logos/clubs/spain/deportivo.png",
+   "colors": [
+    "#2f55b3",
+    "#94a7d6"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Elche"
+   ],
+   "espn": [
+    "3751"
+   ],
+   "file": "/logos/clubs/spain/elche.png",
+   "colors": [
+    "#e5c571",
+    "#c30c2c"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Espanyol"
+   ],
+   "espn": [
+    "88"
+   ],
+   "file": "/logos/clubs/spain/espanyol.png",
+   "colors": [
+    "#eb500b",
+    "#036eb8"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Getafe"
+   ],
+   "espn": [
+    "2922"
+   ],
+   "file": "/logos/clubs/spain/getafe.png",
+   "colors": [
+    "#035294",
+    "#86c674"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Levante"
+   ],
+   "espn": [
+    "1538"
+   ],
+   "file": "/logos/clubs/spain/levante.png",
+   "colors": [
+    "#695201",
+    "#b30238"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Málaga"
+   ],
+   "espn": [
+    "99"
+   ],
+   "file": "/logos/clubs/spain/malaga.png",
+   "colors": [
+    "#a9d0ef",
+    "#ca9705"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Osasuna"
+   ],
+   "espn": [
+    "97"
+   ],
+   "file": "/logos/clubs/spain/osasuna.png",
+   "colors": [
+    "#04034c",
+    "#d80b26"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Racing Santander",
+    "Racing"
+   ],
+   "espn": [
+    "87"
+   ],
+   "file": "/logos/clubs/spain/racing.png",
+   "colors": [
+    "#2a9527",
+    "#511406"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Rayo Vallecano",
+    "Rayo"
+   ],
+   "espn": [
+    "101"
+   ],
+   "file": "/logos/clubs/spain/rayo-vallecano.png",
+   "colors": [
+    "#c6b42e",
+    "#e53016"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Real Betis",
+    "Betis"
+   ],
+   "espn": [
+    "244"
+   ],
+   "file": "/logos/clubs/spain/real-betis.png",
+   "colors": [
+    "#95cead",
+    "#4ba96c"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Real Madrid"
+   ],
+   "espn": [
+    "86"
+   ],
+   "file": "/logos/clubs/spain/real-madrid.png",
+   "colors": [
+    "#b2ae6e",
+    "#0f5194"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Real Sociedad"
+   ],
+   "espn": [
+    "89"
+   ],
+   "file": "/logos/clubs/spain/real-sociedad.png",
+   "colors": [
+    "#8e7429",
+    "#efaa12"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Sevilla"
+   ],
+   "espn": [
+    "243"
+   ],
+   "file": "/logos/clubs/spain/sevilla.png",
+   "colors": [
+    "#e24f5b",
+    "#b05709"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Valencia"
+   ],
+   "espn": [
+    "94"
+   ],
+   "file": "/logos/clubs/spain/valencia.png",
+   "colors": [
+    "#ffee25",
+    "#d38709"
+   ]
+  },
+  {
+   "country": "spain",
+   "names": [
+    "Villarreal"
+   ],
+   "espn": [
+    "102"
+   ],
+   "file": "/logos/clubs/spain/villarreal.png",
+   "colors": [
+    "#f9cc32",
+    "#042953"
+   ]
+  },
+  {
+   "country": "sweden",
+   "names": [
+    "Mjällby",
+    "Mjällby AIF"
+   ],
+   "espn": [
+    "20301"
+   ],
+   "file": "/logos/clubs/sweden/mjallby.png",
+   "colors": [
+    "#8b7711",
+    "#f8d401"
+   ]
+  },
+  {
+   "country": "switzerland",
+   "names": [
+    "Lugano",
+    "FC Lugano"
+   ],
+   "espn": [
+    "7672"
+   ],
+   "file": "/logos/clubs/switzerland/lugano.png",
+   "colors": [
+    "#050505",
+    "#fafafa"
+   ]
+  },
+  {
+   "country": "switzerland",
+   "names": [
+    "Thun",
+    "FC Thun"
+   ],
+   "espn": [
+    "3024"
+   ],
+   "file": "/logos/clubs/switzerland/thun.png",
+   "colors": [
+    "#e30215",
+    "#f26c76"
+   ]
+  },
+  {
+   "country": "turkey",
+   "names": [
+    "Beşiktaş",
+    "Besiktas"
+   ],
+   "espn": [
+    "1895"
+   ],
+   "file": "/logos/clubs/turkey/besiktas.png",
+   "colors": [
+    "#ef4b54",
+    "#090909"
+   ]
+  },
+  {
+   "country": "turkey",
+   "names": [
+    "Fenerbahçe",
+    "Fenerbahce"
+   ],
+   "espn": [
+    "436"
+   ],
+   "file": "/logos/clubs/turkey/fenerbahce.png",
+   "colors": [
+    "#1a2c4f",
+    "#faf301"
+   ]
+  },
+  {
+   "country": "turkey",
+   "names": [
+    "Galatasaray"
+   ],
+   "espn": [
+    "432"
+   ],
+   "file": "/logos/clubs/turkey/galatasaray.png",
+   "colors": [
+    "#feb706",
+    "#a8354e"
+   ]
+  },
+  {
+   "country": "turkey",
+   "names": [
+    "Trabzonspor"
+   ],
+   "espn": [
+    "997"
+   ],
+   "file": "/logos/clubs/turkey/trabzonspor.png",
+   "colors": [
+    "#5a0828",
+    "#72b7e7"
+   ]
+  },
+  {
+   "country": "ukraine",
+   "names": [
+    "Shakhtar",
+    "Shakhtar Donetsk"
+   ],
+   "espn": [
+    "493"
+   ],
+   "file": "/logos/clubs/ukraine/shakhtar.png",
+   "colors": [
+    "#f5b68e",
+    "#fd853b"
+   ]
+  }
+ ],
+ "leagues": {
+  "FL1": "/logos/leagues/FL1.png",
+  "FL2": "/logos/leagues/FL2.png",
+  "PL": "/logos/leagues/PL.png",
+  "ELC": "/logos/leagues/ELC.png",
+  "PD": "/logos/leagues/PD.png",
+  "SA": "/logos/leagues/SA.png",
+  "BL1": "/logos/leagues/BL1.png",
+  "PPL": "/logos/leagues/PPL.png",
+  "DED": "/logos/leagues/DED.png",
+  "BE1": "/logos/leagues/BE1.png",
+  "DSL": "/logos/leagues/DSL.png",
+  "SPFL": "/logos/leagues/SPFL.png",
+  "SAU": "/logos/leagues/SAU.png",
+  "CL": "/logos/leagues/CL.png",
+  "EL": "/logos/leagues/EL.png",
+  "ECL": "/logos/leagues/ECL.png"
+ }
+}

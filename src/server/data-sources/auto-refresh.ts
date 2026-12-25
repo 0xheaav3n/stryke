@@ -15,6 +15,7 @@ import { flashscoreEnabled } from "./flashscore/client";
 import { recordClosingOdds } from "./settle";
 import { flashscoreStatsStep } from "./flashscore/enrich";
 import { espnDetailsStep } from "./espn-details";
+import { CRESTS_VERSION, applyLocalCrests } from "./crests";
 
 /**
  * Mise à jour automatique des données, sans action de l'utilisateur.
@@ -72,6 +73,8 @@ interface RefreshState {
   historyFrom?: string | null;
   /** compétitions couvertes par ce rattrapage : un ajout (ex. Pays-Bas) le relance */
   historyComps?: string;
+  /** version de la liste des logos déjà appliquée aux clubs en base */
+  crestsV?: string;
   /** ESPN : dernière récupération par clé (« BE1|2026-12 », « table|BE1 ») et mois passés déjà rattrapés */
   es?: { at: Record<string, string>; hist: string[] };
   /** direct ESPN (score, statut, buteurs) : dernier passage, et dernier passage réussi */
@@ -260,6 +263,15 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
   const st: RefreshState = { liveAt: null, fdCoolUntil: null, calendar: null, oddsAt: {}, oddsRemaining: null, lastError: null, ...(await getJson<RefreshState>(KEY)) };
   const cfg = realConfig();
   try {
+    // logos à jour (football-logos.cc) sur les clubs déjà en base : une fois par version de la liste, sans requête externe
+    if (st.crestsV !== CRESTS_VERSION) {
+      const n = await applyLocalCrests(db).catch(() => -1);
+      if (n >= 0) {
+        st.crestsV = CRESTS_VERSION;
+        ran.push(`logos:${n}`);
+        if (n > 0) changed = true;
+      }
+    }
     // chaque étape coûte une requête externe (≤ 8 s) : on n'en lance pas une de plus si le budget est presque épuisé
     while (Date.now() - started < budgetMs - 9_000) {
       const now = new Date();
