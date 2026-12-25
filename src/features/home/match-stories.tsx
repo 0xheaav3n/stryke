@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowRight, X } from "lucide-react";
 import { TeamCrest } from "@/components/ui/team-crest";
-import { DuoBackdrop } from "@/features/matches/duo-backdrop";
 import { formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { countdown, nextIndex, shouldAutoOpen, STORIES_SEEN_KEY, STORY_MS, type MatchStory, type StoryTeam } from "./stories-logic";
@@ -227,23 +226,25 @@ function Story({ s, now, onOpen }: { s: MatchStory; now: Date; onOpen: () => voi
   const when = countdown(new Date(s.kickoff), now);
   return (
     <div className="relative flex h-full flex-col">
-      <div className="absolute inset-0">
-        <DuoBackdrop home={s.home.color} away={s.away.color} strength={0.9} />
+      {/* fond noir : chaque club en lumière douce derrière son écusson */}
+      <div aria-hidden className="absolute inset-0 overflow-hidden bg-bg">
+        <div className="absolute -left-24 top-16 size-80 rounded-full opacity-50 blur-[72px]" style={{ background: s.home.color }} />
+        <div className="absolute -right-24 top-16 size-80 rounded-full opacity-45 blur-[72px]" style={{ background: s.away.color }} />
       </div>
       <div className="relative flex flex-1 flex-col items-center justify-center px-6 pt-20 text-center">
         <div className="grid w-full max-w-sm grid-cols-2 gap-4">
           <Side t={s.home} />
           <Side t={s.away} />
         </div>
-        <div className="mt-8">
+        <div className="mt-7">
           {s.score && (live || done) ? (
-            <p className={cn("figure text-7xl font-bold tracking-tight", live && "text-accent")}>
+            <p className={cn("figure text-5xl font-bold tracking-tight", live && "text-accent")}>
               {s.score[0]}
               <span className="mx-2 text-ink/50">–</span>
               {s.score[1]}
             </p>
           ) : (
-            <p className="figure text-7xl font-bold tracking-[-0.05em]">{TIME.format(new Date(s.kickoff))}</p>
+            <p className="figure text-[44px] font-bold leading-none tracking-[-0.04em]">{TIME.format(new Date(s.kickoff))}</p>
           )}
           <p className="mt-2 text-sm font-medium text-ink/75">{live ? (s.minute != null ? `${s.minute}e minute` : "En direct") : done ? "Terminé" : when ?? "Coup d'envoi"}</p>
         </div>
