@@ -33,12 +33,12 @@ export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content
 
   return (
     <div>
-      <div className="glass sticky top-[calc(var(--safe-top)+60px)] z-20 -mx-4 border-b border-line sm:mx-0 sm:rounded-xl sm:border lg:top-2">
+      <div className="sticky top-[calc(var(--safe-top)+60px)] z-20 -mx-4 -mt-3 bg-bg/80 py-2 backdrop-blur-xl sm:mx-0 lg:top-2">
         <div
           ref={bar}
           role="tablist"
           aria-label="Sections du match"
-          className="no-scrollbar flex gap-1 overflow-x-auto px-4 [mask-image:linear-gradient(90deg,transparent,black_16px,black_calc(100%-24px),transparent)] sm:px-1.5"
+          className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 [mask-image:linear-gradient(90deg,black,black_calc(100%-28px),transparent)] sm:px-0"
         >
           {tabs.map((t) => (
             <button
@@ -49,17 +49,17 @@ export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content
               aria-selected={active === t.id}
               aria-controls={`panel-${t.id}`}
               onClick={() => choose(t.id)}
-              className={cn("relative min-h-11 shrink-0 px-3 text-sm transition-colors", active === t.id ? "font-medium text-ink" : "text-ink-3 hover:text-ink-2")}
+              className={cn("relative h-9 shrink-0 rounded-full px-4 text-[13px] font-medium transition-colors", active === t.id ? "text-bg" : "bg-surface-2 text-ink-2 hover:text-ink")}
             >
-              {t.label}
               {active === t.id && (
                 <motion.span
                   layoutId="match-tab-indicator"
                   aria-hidden
-                  className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-accent"
+                  className="absolute inset-0 rounded-full bg-ink"
                   transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }}
                 />
               )}
+              <span className="relative">{t.label}</span>
             </button>
           ))}
         </div>
@@ -74,13 +74,13 @@ export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content
             initial={reduce ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-            className="pt-4"
+            className="pt-3"
           >
             {t.content}
           </motion.div>
         ) : (
           // les autres onglets restent dans la page (déjà rendus), seulement cachés
-          <div key={t.id} id={`panel-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden className="pt-4">
+          <div key={t.id} id={`panel-${t.id}`} role="tabpanel" aria-labelledby={`tab-${t.id}`} hidden className="pt-3">
             {t.content}
           </div>
         ),

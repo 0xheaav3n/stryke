@@ -12,6 +12,7 @@ import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getDataFreshness, listCompetitions, listMatches, parisDay } from "@/server/services/matches";
 import { Reveal } from "@/components/ui/reveal";
+import { matchGlance } from "@/server/services/glance";
 
 export const metadata = { title: "Match Center" };
 
@@ -20,7 +21,7 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 export default function MatchesPage({ searchParams }: { searchParams: SP }) {
   return (
     <>
-      <PageHeader eyebrow="Calendrier & résultats" title="Match Center" />
+      <PageHeader title="Matchs" />
       <Reveal fallback={<MatchesSkeleton />}>
         <MatchesContent searchParams={searchParams} />
       </Reveal>
@@ -50,18 +51,21 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
   const q = str(sp.q);
   const competition = str(sp.competition);
   const dayParam = str(sp.day);
+  const withPick = sp.prono === "1";
   // Par défaut : aujourd'hui. "all" = toutes les dates.
   const day = dayParam === "all" ? undefined : isDay(dayParam) ?? (q ? undefined : today);
 
-  const [matches, competitions, freshness] = await Promise.all([
+  const [all, competitions, freshness] = await Promise.all([
     listMatches({ q, competition, day }),
     listCompetitions(),
     getDataFreshness(),
   ]);
+  const glance = await matchGlance(all);
+  const matches = withPick ? all.filter((m) => glance[m.id]?.pick) : all;
 
   const href = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { q, competition, day: dayParam, ...patch };
+    const merged = { q, competition, day: dayParam, prono: withPick ? "1" : undefined, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/matches?${s}` : "/matches";
@@ -89,79 +93,77 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
         {q && <input type="hidden" name="day" value="all" />}
       </form>
 
-      {/* Compétitions */}
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <Chip href={href({ competition: undefined })} active={!competition}>Toutes</Chip>
-        {competitions.map((c) => (
-          <Chip key={c.id} href={href({ competition: c.id })} active={competition === c.id}>{c.name}</Chip>
-        ))}
-      </div>
-
       {/* Dates */}
       <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <DayChip href={href({ day: "all" })} active={!day} top="Toutes" bottom="dates" />
         {days.map((d) => {
           const date = new Date(`${d}T12:00:00Z`);
           const [wd, dd] = formatDay(date).split(" ");
-          return <DayChip key={d} href={href({ day: d })} active={day === d} top={d === today ? "Auj." : wd.replace(".", "")} bottom={dd} today={d === today} />;
+          return (
+            <Chip key={d} href={href({ day: d })} active={day === d} strong>
+              {d === today ? "Aujourd'hui" : `${wd.charAt(0).toUpperCase()}${wd.slice(1).replace(".", "")} ${dd}`}
+            </Chip>
+          );
         })}
+        <Chip href={href({ day: "all" })} active={!day} strong>Toutes dates</Chip>
+      </div>
+
+      {/* Filtres */}
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <Chip href={href({ prono: undefined, competition: undefined })} active={!withPick && !competition}>Tous</Chip>
+        <Chip href={href({ prono: withPick ? undefined : "1" })} active={withPick} accent>
+          <span className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle" aria-hidden />Avec prono
+        </Chip>
+        <Chip href="/live" active={false}>
+          <span className="mr-1.5 inline-block size-1.5 animate-pulse rounded-full bg-neg align-middle" aria-hidden />En direct
+        </Chip>
+        {competitions.map((c) => (
+          <Chip key={c.id} href={href({ competition: competition === c.id ? undefined : c.id })} active={competition === c.id}>{c.name}</Chip>
+        ))}
       </div>
 
       {orderedGroups.length === 0 ? (
-        <EmptyState icon={q ? <SearchX className="size-4" /> : <CalendarDays className="size-4" />} title={q ? `Aucun résultat pour « ${q} »` : "Aucun match pour ces filtres"}>
-          Essayez une autre date ou une autre compétition.
+        <EmptyState icon={q ? <SearchX className="size-4" /> : <CalendarDays className="size-4" />} title={q ? `Aucun résultat pour « ${q} »` : withPick ? "Pas encore de prono du Lab ce jour-là" : "Aucun match pour ces filtres"}>
+          {withPick ? "Le Lab analyse chaque match à venir : ses pronos apparaissent ici." : "Essayez une autre date ou une autre compétition."}
         </EmptyState>
       ) : (
-        orderedGroups.map(([d, list], gi) => (
-          <FadeIn key={d} index={gi}>
-            <Card className="overflow-hidden">
-              <div className="flex items-center justify-between border-b border-line bg-surface-2/50 px-4 py-2 sm:px-5">
-                <p className="text-xs font-medium capitalize text-ink-2">{d === today ? "Aujourd'hui" : formatDay(new Date(`${d}T12:00:00Z`))}</p>
-                <p className="text-[11px] text-ink-3">{list.length} match{list.length > 1 ? "s" : ""}</p>
-              </div>
-              <div className="divide-y divide-line">
-                {list.map((m) => (
-                  <div key={m.id}>
-                    <p className="px-4 pt-2.5 text-[11px] text-ink-3 sm:px-5">{m.competition.name}{m.round ? ` · ${m.round}` : ""}</p>
-                    <MatchRow match={m} now={now} />
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </FadeIn>
-        ))
+        orderedGroups.map(([d, list], gi) => {
+          // dans un jour : un bloc par compétition
+          const byComp = new Map<string, typeof list>();
+          for (const m of list) byComp.set(m.competition.name, [...(byComp.get(m.competition.name) ?? []), m]);
+          return (
+            <FadeIn key={d} index={gi} className="space-y-2">
+              {orderedGroups.length > 1 && <p className="px-1 pt-2 text-sm font-semibold capitalize">{d === today ? "Aujourd'hui" : formatDay(new Date(`${d}T12:00:00Z`))}</p>}
+              {[...byComp.entries()].map(([comp, rows]) => (
+                <section key={comp}>
+                  <p className="mb-2 mt-3 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">{comp}</p>
+                  <Card className="overflow-hidden">
+                    <div className="divide-y divide-line">
+                      {rows.map((m) => <MatchRow key={m.id} match={m} now={now} glance={glance[m.id]} />)}
+                    </div>
+                  </Card>
+                </section>
+              ))}
+            </FadeIn>
+          );
+        })
       )}
     </div>
   );
 }
 
-function Chip({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
+function Chip({ href, active, children, strong, accent }: { href: string; active: boolean; children: React.ReactNode; strong?: boolean; accent?: boolean }) {
   return (
     <Link
       href={href}
       scroll={false}
       className={cn(
-        "shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-        active ? "border-accent bg-accent text-bg" : "border-line-strong text-ink-2 hover:text-ink",
+        "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+        strong
+          ? active ? "bg-ink font-semibold text-bg" : "bg-surface-2 text-ink-2 hover:text-ink"
+          : active ? (accent ? "border border-accent text-accent" : "border border-ink text-ink") : "border border-line-strong text-ink-2 hover:text-ink",
       )}
     >
       {children}
-    </Link>
-  );
-}
-
-function DayChip({ href, active, top, bottom, today }: { href: string; active: boolean; top: string; bottom: string; today?: boolean }) {
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      className={cn(
-        "flex w-[52px] shrink-0 flex-col items-center rounded-xl border py-1.5 transition-colors",
-        active ? "border-line-strong bg-surface-3 text-ink" : "border-transparent text-ink-3 hover:text-ink-2",
-      )}
-    >
-      <span className={cn("text-[10px] uppercase tracking-wide", today && !active && "text-accent")}>{top}</span>
-      <span className="tabular text-sm font-semibold">{bottom}</span>
     </Link>
   );
 }

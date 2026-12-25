@@ -64,12 +64,14 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
   );
 }
 
-/** Barre d'onglets du bas (téléphone). */
+/** Barre d'onglets du bas (téléphone) : pilule flottante, onglet actif en vert avec son nom. « Direct » est un filtre du Match Center. */
 export function BottomTabs({ pathname }: { pathname: string }) {
+  const items = NAV_ITEMS.filter((i) => i.href !== "/live");
+  const livePage = isActive(pathname, "/live");
   return (
-    <nav aria-label="Navigation principale" className="grid grid-cols-6">
-      {NAV_ITEMS.map((item) => {
-        const active = isActive(pathname, item.href);
+    <nav aria-label="Navigation principale" className="flex h-[62px] items-center justify-between gap-1 px-1.5">
+      {items.map((item) => {
+        const active = isActive(pathname, item.href) || (livePage && item.href === "/matches");
         const Icon = item.icon;
         return (
           <Link
@@ -77,32 +79,25 @@ export function BottomTabs({ pathname }: { pathname: string }) {
             href={item.href}
             transitionTypes={navTypes(pathname, item.href)}
             aria-current={active ? "page" : undefined}
+            aria-label={item.label}
             className={cn(
-              "group relative flex min-h-14 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors",
-              active ? "text-ink" : "text-ink-3 active:text-ink-2",
+              "group relative flex h-12 min-w-12 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+              active ? "text-bg" : "text-ink-3 active:text-ink-2",
             )}
           >
             {active && (
-              <>
-                <motion.span
-                  layoutId="tab-active"
-                  className="absolute top-0 h-0.5 w-8 rounded-full bg-accent shadow-[0_0_12px_1px_var(--color-accent)]"
-                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
-                />
-                <motion.span
-                  layoutId="tab-active-glow"
-                  aria-hidden
-                  className="absolute top-0 h-8 w-14 rounded-b-full"
-                  style={{ background: "radial-gradient(closest-side, color-mix(in oklab, var(--color-accent) 22%, transparent), transparent)" }}
-                  transition={{ type: "spring", stiffness: 500, damping: 40 }}
-                />
-              </>
+              <motion.span
+                layoutId="tab-active"
+                aria-hidden
+                className="absolute inset-0 rounded-full bg-accent shadow-[0_6px_22px_-6px_var(--color-accent)]"
+                transition={{ type: "spring", stiffness: 520, damping: 38 }}
+              />
             )}
             <span className="relative transition-transform duration-200 group-active:scale-90" data-slip-target={item.href === "/lab" ? "" : undefined}>
-              <Icon className={cn("size-[22px] transition-colors", active && "text-accent")} strokeWidth={active ? 2 : 1.6} />
-              {item.href === "/lab" && <SlipCount className="absolute -right-2.5 -top-1.5" />}
+              <Icon className="size-[21px]" strokeWidth={active ? 2.1 : 1.7} />
+              {item.href === "/lab" && <SlipCount className={cn("absolute -right-2.5 -top-1.5", active && "bg-bg text-accent")} />}
             </span>
-            {item.short}
+            {active && <span className="relative">{item.short}</span>}
           </Link>
         );
       })}

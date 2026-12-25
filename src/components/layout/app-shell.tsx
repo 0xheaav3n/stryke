@@ -66,16 +66,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="relative z-0 mx-auto w-full max-w-6xl px-4 pb-[calc(var(--safe-bottom)+6rem)] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
+      <main className="relative z-0 mx-auto w-full max-w-6xl px-4 pb-[calc(var(--safe-bottom)+7rem)] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">
         {children}
       </main>
 
-      {/* Onglets — téléphone */}
-      <div style={{ viewTransitionName: "frame-tabs" }} className="glass fixed inset-x-0 bottom-0 z-30 pb-[var(--safe-bottom)] lg:hidden">
-        <span aria-hidden className="hairline-glow absolute inset-x-0 top-0 h-px" />
-        <Suspense fallback={<BottomTabs pathname="" />}>
-          <LiveBottomTabs />
-        </Suspense>
+      {/* Onglets — téléphone : pilule flottante */}
+      <div style={{ viewTransitionName: "frame-tabs" }} className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[calc(var(--safe-bottom)+0.75rem)] lg:hidden">
+        <div className="pointer-events-auto mx-auto max-w-md rounded-full border border-white/[0.07] bg-surface-2/80 shadow-[0_18px_40px_-8px_rgba(0,0,0,0.65)] backdrop-blur-xl backdrop-saturate-150">
+          <Suspense fallback={<BottomTabs pathname="" />}>
+            <LiveBottomTabs />
+          </Suspense>
+        </div>
       </div>
     </div>
   );

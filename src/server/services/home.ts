@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/server/db";
-import { summarize } from "@/features/bankroll/calc";
+import { betProfit, summarize } from "@/features/bankroll/calc";
 import { DEFAULT_INITIAL_CAPITAL } from "@/lib/config";
 import { pickFeatured, strikes } from "@/features/home/logic";
 import { followedMatchWhere } from "@/server/services/scope";
@@ -10,7 +10,7 @@ import { parisDay } from "@/server/services/matches";
 /** Dernière ouverture de la carte « Bilan » fermée par l'utilisateur. */
 export const BILAN_SEEN_KEY = "home-bilan-seen";
 
-const team = { select: { name: true, shortName: true, crestUrl: true } } as const;
+const team = { select: { id: true, name: true, shortName: true, crestUrl: true, colors: true } } as const;
 
 /** Match phare du jour : affiche choisie par l'application, avec les places au classement. */
 async function featured(now: Date) {
@@ -67,7 +67,15 @@ export async function getHome(now = new Date()) {
   const fresh = settled.filter((b) => b.settledAt! > floor);
   const bilan = fresh.length ? { bets: fresh, ...summarizeDay(fresh) } : null;
 
-  return { featured: top, summary, streak, pending, lastDay, bilan, currency: settings?.currency ?? "EUR" };
+  // courbe du capital (paris réglés, dans l'ordre) et résultat des 7 derniers jours
+  const initial = settings?.initialCapital ?? DEFAULT_INITIAL_CAPITAL;
+  const ordered = [...settled].sort((a, b) => a.settledAt!.getTime() - b.settledAt!.getTime());
+  let run = initial;
+  const curve = [initial, ...ordered.map((b) => (run = Math.round((run + betProfit(b)) * 100) / 100))].slice(-40);
+  const weekAgo = now.getTime() - 7 * 86400_000;
+  const week = Math.round(ordered.filter((b) => b.settledAt!.getTime() > weekAgo).reduce((a, b) => a + betProfit(b), 0) * 100) / 100;
+
+  return { featured: top, summary, streak, pending, lastDay, bilan, curve, week, currency: settings?.currency ?? "EUR" };
 }
 
 function summarizeDay(bets: { status: string; stake: number; odds: number; settledOdds: number | null; freebet?: boolean }[]) {

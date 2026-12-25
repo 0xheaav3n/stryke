@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { CalendarDays, MapPin, Sparkles } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { TeamCrest } from "@/components/ui/team-crest";
-import { formatTime } from "@/lib/format";
+import { formatOdds, formatTime } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import { DuoBackdrop } from "@/features/matches/duo-backdrop";
+import type { Glance } from "@/server/services/glance";
 import { liveLabel } from "@/features/live/labels";
 import type { FeaturedMatch } from "@/server/services/home";
 
@@ -9,7 +12,7 @@ import type { FeaturedMatch } from "@/server/services/home";
  * Image du jour : visuel du match phare, composé par l'application (écussons, terrain stylisé, couleurs de l'app).
  * Aucune photo n'est téléchargée : rien à licencier, et un repli propre si un écusson manque (initiales).
  */
-export function FeaturedHero({ m }: { m: FeaturedMatch | null }) {
+export function FeaturedHero({ m, colors, glance, now }: { m: FeaturedMatch | null; colors: { home: string; away: string }; glance?: Glance; now: Date }) {
   if (!m)
     return (
       <Hero>
@@ -26,52 +29,64 @@ export function FeaturedHero({ m }: { m: FeaturedMatch | null }) {
   const live = m.status === "LIVE";
   const done = m.status === "FINISHED";
   const score = (live || done) && m.homeScore != null && m.awayScore != null;
+  const probs = !live && !done ? glance?.probs ?? null : null;
+  const left = m.status === "SCHEDULED" ? m.kickoff.getTime() - now.getTime() : 0;
+  const countdown = left > 0 ? (left < 3600_000 ? `dans ${Math.max(1, Math.round(left / 60_000))} min` : `dans ${Math.floor(left / 3600_000)} h ${String(Math.round((left % 3600_000) / 60_000)).padStart(2, "0")}`) : null;
   return (
-    <Hero>
-      <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-accent">
-        <Sparkles className="size-3.5" /> Match du jour · {m.competition.name}
-      </p>
-      <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <Side name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} pos={m.positions[0]} />
-        <div className="text-center">
-          {score ? (
-            <p className="figure text-4xl font-semibold leading-none">
-              {m.homeScore}
-              <span className="mx-1 text-ink-3">–</span>
-              {m.awayScore}
-            </p>
-          ) : (
-            <p className="data text-3xl font-semibold leading-none">{formatTime(m.kickoff)}</p>
-          )}
-          <p className="mt-1.5 text-[11px] text-ink-3">{live ? <span className="font-medium text-accent">{liveLabel(m)}</span> : done ? "Terminé" : "coup d'envoi"}</p>
+    <Link href={`/matches/${encodeURIComponent(m.id)}`} className="relative block overflow-hidden rounded-3xl border border-line bg-surface px-4 pb-4 pt-3.5 active:scale-[0.99] sm:px-6">
+      <DuoBackdrop home={colors.home} away={colors.away} strength={0.75} fade="var(--color-surface)" />
+      <div className="relative">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="truncate text-ink/80">{m.competition.name} · À la une</span>
+          {glance?.pick ? <span className="shrink-0 rounded-full bg-accent/15 px-2.5 py-0.5 font-medium text-accent">Prono du Lab</span> : live ? <span className="shrink-0 rounded-full bg-neg/20 px-2.5 py-0.5 font-semibold text-neg">{liveLabel(m)}</span> : null}
         </div>
-        <Side name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} pos={m.positions[1]} />
-      </div>
-      {m.venue && (
-        <p className="mt-3 flex items-center justify-center gap-1 text-[11px] text-ink-3">
-          <MapPin className="size-3" /> {m.venue}
-        </p>
-      )}
-      <div className="mt-4 flex justify-center gap-2">
-        <Link href={`/matches/${encodeURIComponent(m.id)}`} className="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-2 hover:text-ink">
-          Fiche du match
-        </Link>
-        {m.status === "SCHEDULED" && (
-          <Link href={`/lab?match=${encodeURIComponent(m.id)}`} className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-bg">
-            Analyser
-          </Link>
+        <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          <Side name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} pos={m.positions[0]} />
+          <div className="text-center">
+            {score ? (
+              <p className={cn("figure text-4xl font-semibold leading-none", live && "text-accent")}>
+                {m.homeScore}
+                <span className="mx-1 text-ink/50">–</span>
+                {m.awayScore}
+              </p>
+            ) : (
+              <p className="figure text-4xl font-semibold leading-none">{formatTime(m.kickoff)}</p>
+            )}
+            <p className="mt-1.5 text-[11px] text-ink/70">{live ? "en direct" : done ? "Terminé" : countdown ?? "coup d'envoi"}</p>
+          </div>
+          <Side name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} pos={m.positions[1]} />
+        </div>
+        {probs && (
+          <div className="mt-4">
+            <div className="flex h-1.5 gap-[3px]">
+              <i className="block rounded-full" style={{ flex: probs[0], background: colors.home }} />
+              <i className="block rounded-full bg-line-strong" style={{ flex: probs[1] }} />
+              <i className="block rounded-full" style={{ flex: probs[2], background: colors.away }} />
+            </div>
+            <div className="data mt-1.5 flex justify-between text-xs font-semibold">
+              <span>{Math.round(probs[0] * 100)} %</span>
+              <span className="font-normal text-ink-3">nul {Math.round(probs[1] * 100)} %</span>
+              <span>{Math.round(probs[2] * 100)} %</span>
+            </div>
+          </div>
+        )}
+        {glance?.pick && (
+          <p className="mt-3 truncate rounded-xl bg-black/25 px-3 py-2 text-xs text-ink-2">
+            <span className="font-semibold text-accent">{glance.pick.label}</span>
+            {glance.pick.probability != null ? ` · ${Math.round(glance.pick.probability * 100)} %` : ""} · cote {formatOdds(glance.pick.odds)}
+          </p>
         )}
       </div>
-    </Hero>
+    </Link>
   );
 }
 
 function Side({ name, short, crest, pos }: { name: string; short: string; crest: string | null; pos: number | null }) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-      <TeamCrest src={crest} short={short} name={name} size="lg" />
+      <TeamCrest src={crest} short={short} name={name} size="lg" className="drop-shadow-[0_6px_14px_rgba(0,0,0,0.5)]" />
       <p className="w-full text-sm font-semibold leading-tight">{name}</p>
-      {pos != null && <p className="text-[10px] text-ink-3">{pos}e du classement</p>}
+      {pos != null && <p className="text-[10px] text-ink/60">{pos}e du classement</p>}
     </div>
   );
 }

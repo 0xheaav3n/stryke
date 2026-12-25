@@ -13,7 +13,6 @@ import { Provenance } from "@/components/ui/provenance";
 import { FadeIn } from "@/components/ui/fade-in";
 import { STATUS_LABEL } from "@/features/matches/match-row";
 import { OddsPicker } from "@/features/matches/odds-picker";
-import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { getMatch, getMatchContext } from "@/server/services/matches";
 import { ensureMatchOdds } from "@/server/data-sources/auto-refresh";
@@ -28,15 +27,13 @@ import { MatchTabs } from "@/features/matches/match-tabs";
 import { LabPickCard, ScenarioCard } from "@/features/matches/match-overview";
 import { SeriesCard } from "@/features/matches/series-card";
 import { FaceOff } from "@/features/matches/face-off";
+import { DuoBackdrop } from "@/features/matches/duo-backdrop";
 import { PlayersCard } from "@/features/matches/players-card";
 import { SameMatchCard } from "@/features/matches/same-match-card";
 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
-      <Link href="/matches" className="mb-4 inline-flex items-center gap-1.5 text-sm text-ink-2 hover:text-ink">
-        <ArrowLeft className="size-4" /> Match Center
-      </Link>
       <Reveal
         fallback={
           <div className="space-y-4">
@@ -80,50 +77,46 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="space-y-4 lg:space-y-5">
       <FadeIn>
-        <Card className="relative overflow-hidden">
-          {/* en-tête aux couleurs des deux clubs : halo de chaque côté et trame de points */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background: `radial-gradient(90% 120% at 0% 0%, color-mix(in oklab, ${colors.home} 42%, transparent), transparent 62%), radial-gradient(90% 120% at 100% 0%, color-mix(in oklab, ${colors.away} 42%, transparent), transparent 62%)`,
-            }}
-          />
-          <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.18] [background-image:radial-gradient(circle_at_center,rgb(255_255_255/0.5)_1px,transparent_1.2px)] [background-size:9px_9px] [mask-image:linear-gradient(180deg,black,transparent_85%)]" />
-          <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-line/60 px-4 py-2.5 sm:px-5">
-            <p className="text-xs text-ink-2">{m.competition.name}{m.round ? ` · ${m.round}` : ""}</p>
-            <div className="flex items-center gap-1.5">
+        {/* en-tête « maillot » : diagonale aux couleurs des deux clubs, pleine largeur sur téléphone */}
+        <header className="relative -mx-4 -mt-5 overflow-hidden sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-line">
+          <DuoBackdrop home={colors.home} away={colors.away} />
+          <div className="relative flex items-center justify-between gap-2 px-4 pt-3 sm:px-5">
+            <Link href="/matches" aria-label="Retour au Match Center" className="grid size-9 place-items-center rounded-full bg-black/35 text-ink backdrop-blur-sm hover:bg-black/50">
+              <ArrowLeft className="size-4" />
+            </Link>
+            <p className="truncate text-xs font-medium text-ink/85">{m.competition.name}{m.round ? ` · ${m.round}` : ""}</p>
+            <div className="flex min-w-9 items-center justify-end gap-1.5">
               {m.isDemo && <DemoBadge />}
-              <Badge tone={finished ? "neutral" : "accent"}>
-                {isLive ? <><span className="inline-block size-1.5 animate-pulse rounded-full bg-accent" /> <span className="data">{liveLabel(m)}</span></> : staleLive ? "Fin non confirmée · dernier score connu" : kickedOffNoLive ? "Coup d'envoi · en attente de la source" : STATUS_LABEL[m.status]}
-              </Badge>
+              {(isLive || staleLive || kickedOffNoLive || m.status !== "SCHEDULED") && (
+                <Badge tone={finished ? "neutral" : "accent"}>
+                  {isLive ? <><span className="inline-block size-1.5 animate-pulse rounded-full bg-accent" /> <span className="data">{liveLabel(m)}</span></> : staleLive ? "Fin non confirmée" : kickedOffNoLive ? "En attente de la source" : STATUS_LABEL[m.status]}
+                </Badge>
+              )}
             </div>
           </div>
-          <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-7 sm:px-8">
+          <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pb-9 pt-7 sm:px-8">
             <TeamBlock name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} />
             <div className="text-center">
               {hasScore ? (
-                <p className={cn("figure text-4xl font-semibold tracking-tight sm:text-5xl", isLive && "text-accent")}>
-                  {m.homeScore}<span className="mx-2 text-ink-3">–</span>{m.awayScore}
+                <p className={cn("figure text-5xl font-semibold tracking-tight", isLive && "text-accent")}>
+                  {m.homeScore}<span className="mx-2 text-ink/50">–</span>{m.awayScore}
                 </p>
               ) : (
-                <p className="figure text-4xl sm:text-5xl">{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(m.kickoff)}</p>
+                <p className="figure text-5xl">{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(m.kickoff)}</p>
               )}
-              <p className="mt-1 text-xs text-ink-3">{formatDateTime(m.kickoff)}</p>
-              {m.htHome != null && m.htAway != null && (finished || isLive) && <p className="data mt-0.5 text-[11px] text-ink-3">MT {m.htHome}–{m.htAway}</p>}
+              <p className="mt-1 text-xs text-ink/75">{new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Paris" }).format(m.kickoff)}</p>
+              {m.htHome != null && m.htAway != null && (finished || isLive) && <p className="data mt-0.5 text-[11px] text-ink/70">MT {m.htHome}–{m.htAway}</p>}
               {watch && <LiveRefresher matchId={m.id} signature={liveSignature(m)} />}
             </div>
             <TeamBlock name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} />
           </div>
-          <div className="relative flex flex-col gap-3 border-t border-line/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="relative flex items-center justify-between gap-3 px-4 pb-3 sm:px-5">
             <Provenance source={m.source.toUpperCase()} fetchedAt={m.fetchedAt} isDemo={m.isDemo} />
-            <div className="flex gap-2">
-              <Link href="/lab" className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-xs text-ink-2 hover:text-ink sm:flex-none">
-                <BrainCircuit className="size-3.5" /> Lab
-              </Link>
-            </div>
+            <Link href="/lab" className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/35 px-3 py-1.5 text-xs text-ink backdrop-blur-sm hover:bg-black/50">
+              <BrainCircuit className="size-3.5" /> Lab
+            </Link>
           </div>
-        </Card>
+        </header>
       </FadeIn>
 
       <MatchTabs
@@ -276,8 +269,8 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
 function TeamBlock({ name, short, crest }: { name: string; short: string; crest: string | null }) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-      <TeamCrest src={crest} short={short} name={name} size="lg" />
-      <span className="line-clamp-2 text-sm font-medium leading-tight">{name}</span>
+      <TeamCrest src={crest} short={short} name={name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
+      <span className="line-clamp-2 text-[15px] font-semibold leading-tight">{name}</span>
     </div>
   );
 }

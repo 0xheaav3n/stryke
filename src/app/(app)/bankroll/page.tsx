@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { duplicateIds } from "@/features/bankroll/duplicates";
-import { ChartLine, ChevronDown, ClipboardPaste, History, Settings2, Trash2, Wallet } from "lucide-react";
+import { ChevronDown, ClipboardPaste, History, Settings2, Trash2, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Stat, toneOf } from "@/components/ui/stat";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { FadeIn } from "@/components/ui/fade-in";
 import { CapitalChart } from "@/features/bankroll/capital-chart";
+import { DayCalendar } from "@/features/bankroll/day-calendar";
 import { ExposureNote, SimulationCard } from "@/features/bankroll/risk-card";
 import { LegStatusControl } from "@/features/bankroll/leg-status-control";
 import { LegBar } from "@/features/bankroll/leg-bar";
@@ -138,20 +139,35 @@ async function BankrollContent() {
       profit: Math.round(bets.reduce((a, b) => a + betProfit(b), 0) * 100) / 100,
     }));
 
+  const calendar = days.map((d) => ({ key: d.key, profit: d.profit, bets: d.bets.length, won: d.won }));
+
   return (
     <div className="space-y-4 lg:space-y-5">
       {bankroll.needsSetup && <BankrollSetup />}
-      <FadeIn className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Capital actuel"
-          value={formatMoney(s.currentCapital, currency)}
-          sub={<span className="tabular">dont {formatMoney(s.pendingStake, currency)} engagés</span>}
-          className="col-span-2 lg:col-span-2"
-        />
-        <Stat label="Résultat net" value={formatMoney(s.profit, currency, true)} tone={toneOf(s.profit)} showTrend />
-        <Stat label="ROI" value={formatPct(s.roi)} tone={toneOf(s.roi)} showTrend sub="sur capital initial" />
+      <FadeIn>
+        <section className="relative overflow-hidden rounded-3xl border border-line bg-surface">
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_80%_at_20%_0%,color-mix(in_oklab,var(--color-accent)_12%,transparent),transparent_70%)]" />
+          <div className="relative px-4 pt-4 sm:px-5">
+            <p className="text-xs text-ink-3">Capital actuel</p>
+            <p className="figure mt-0.5 text-[44px] font-bold leading-[1.02] tracking-[-0.045em]">{formatMoney(s.currentCapital, currency)}</p>
+            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+              <span className={cn("data rounded-full px-2.5 py-1 font-semibold", s.profit > 0 ? "bg-pos/15 text-pos" : s.profit < 0 ? "bg-neg/15 text-neg" : "bg-surface-2 text-ink-2")}>
+                {s.profit > 0 ? "↗ " : s.profit < 0 ? "↘ " : ""}
+                {formatMoney(s.profit, currency, true)}
+              </span>
+              <span className="data rounded-full bg-surface-2 px-2.5 py-1 text-ink-2">ROI {formatPct(s.roi)}</span>
+              {s.pendingStake > 0 && <span className="data rounded-full bg-surface-2 px-2.5 py-1 text-ink-2">{formatMoney(s.pendingStake, currency)} engagés</span>}
+            </div>
+          </div>
+          <div className="relative h-44 px-1 pb-2 pt-1 sm:h-60 sm:px-3">
+            <CapitalChart points={bankroll.timeline} initial={s.initialCapital} />
+          </div>
+        </section>
       </FadeIn>
       <FadeIn index={1}>
+        <DayCalendar days={calendar} today={today} currency={currency} />
+      </FadeIn>
+      <FadeIn index={2}>
         <details className="group rounded-2xl border border-line bg-surface">
           <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 text-sm sm:px-5">
             <span className="font-medium">Toutes les stats</span>
@@ -169,14 +185,6 @@ async function BankrollContent() {
         </details>
       </FadeIn>
 
-      <FadeIn index={2}>
-        <Card>
-          <CardHeader title="Évolution du capital" icon={<ChartLine className="size-4" />} />
-          <div className="h-56 p-2 pr-4 sm:h-72 sm:p-4">
-            <CapitalChart points={bankroll.timeline} initial={s.initialCapital} />
-          </div>
-        </Card>
-      </FadeIn>
 
       {bankroll.exposures.length > 0 && (
         <FadeIn index={3}>
@@ -241,7 +249,7 @@ async function BankrollContent() {
                   </section>
                 )}
                 {days.map((d, i) => (
-                  <details key={d.key} open={i === 0 && d.key === today} className="group/day border-t border-line first:border-t-0">
+                  <details key={d.key} id={`jour-${d.key}`} open={i === 0 && d.key === today} className="group/day scroll-mt-28 border-t border-line first:border-t-0">
                     <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 hover:bg-surface-2/40 sm:px-5">
                       <ChevronDown className="size-4 shrink-0 -rotate-90 text-ink-3 transition-transform group-open/day:rotate-0" aria-hidden />
                       <span className="min-w-0 flex-1">

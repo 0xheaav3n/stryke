@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Flame, Ticket, Wallet, X } from "lucide-react";
+import { Flame, Ticket, X } from "lucide-react";
 import { formatMoney, formatOdds } from "@/lib/format";
 import { liveLabel } from "@/features/live/labels";
 import { dismissBilanAction } from "@/server/actions/home";
@@ -34,21 +34,12 @@ export function MyTracking({ home }: { home: Home }) {
   return (
     <div className="space-y-3">
       {/* série */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-line bg-surface p-3.5">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
-            <Flame className={cn("size-3.5", streak.current > 0 ? "text-accent" : "text-ink-3")} /> Série en cours
-          </p>
-          <p className="figure mt-1 text-3xl font-semibold leading-none">{streak.current}</p>
-          <p className="mt-1 text-[11px] text-ink-3">{streak.current > 1 ? "paris gagnés d'affilée" : streak.current === 1 ? "pari gagné" : "aucun pari gagné d'affilée"} · record {streak.record}</p>
-        </div>
-        <Link href="/bankroll" className="rounded-2xl border border-line bg-surface p-3.5 active:bg-surface-2">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-2">
-            <Wallet className="size-3.5 text-ink-3" /> Capital suivi
-          </p>
-          <p className="figure mt-1 text-xl font-semibold leading-tight">{formatMoney(summary.currentCapital, currency)}</p>
-          <p className={cn("mt-1 text-[11px]", summary.profit > 0 ? "text-pos" : summary.profit < 0 ? "text-neg" : "text-ink-3")}>{formatMoney(summary.profit, currency, true)} depuis le début</p>
-        </Link>
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5">
+        <Flame className={cn("size-5 shrink-0", streak.current > 0 ? "text-accent" : "text-ink-3")} />
+        <p className="min-w-0 flex-1 text-[13px] text-ink-2">
+          <span className="font-semibold text-ink">Série en cours</span> · {streak.current > 1 ? "paris gagnés d'affilée" : streak.current === 1 ? "pari gagné" : "aucun pari gagné d'affilée"} · record {streak.record}
+        </p>
+        <p className="figure text-2xl font-semibold leading-none">{streak.current}</p>
       </div>
 
       {/* billet en cours */}
@@ -139,5 +130,41 @@ export function BilanCard({ home }: { home: Home }) {
         Série : <span className="font-semibold text-ink">{home.streak.current}</span> · record {home.streak.record}
       </p>
     </section>
+  );
+}
+
+/** Capital en un coup d'œil, avec sa courbe (paris réglés) et le résultat des 7 derniers jours. */
+export function CapitalCard({ home }: { home: Home }) {
+  const { summary, curve, week, currency } = home;
+  const W = 140, H = 56;
+  const min = Math.min(...curve), max = Math.max(...curve);
+  const span = max - min || 1;
+  const pts = curve.map((v, i) => [curve.length > 1 ? (i / (curve.length - 1)) * W : W, H - 6 - ((v - min) / span) * (H - 12)] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const up = curve.at(-1)! >= curve[0]!;
+  const tone = up ? "var(--color-accent)" : "var(--color-neg)";
+  return (
+    <Link href="/bankroll" className="flex items-center gap-4 rounded-2xl border border-line bg-surface p-4 active:bg-surface-2">
+      <div className="min-w-0">
+        <p className="text-xs text-ink-3">Capital</p>
+        <p className="figure text-[28px] font-semibold leading-tight tracking-tight">{formatMoney(summary.currentCapital, currency)}</p>
+        <p className={cn("text-xs font-semibold", week > 0 ? "text-pos" : week < 0 ? "text-neg" : "text-ink-3")}>
+          {week ? `${formatMoney(week, currency, true)} cette semaine` : `${formatMoney(summary.profit, currency, true)} depuis le début`}
+        </p>
+      </div>
+      {curve.length > 1 && (
+        <svg viewBox={`0 0 ${W} ${H}`} className="ml-auto h-14 w-36 shrink-0 overflow-visible" aria-hidden>
+          <defs>
+            <linearGradient id="cap-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={tone} stopOpacity="0.32" />
+              <stop offset="1" stopColor={tone} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={`${line} L${W} ${H} L0 ${H}Z`} fill="url(#cap-fill)" />
+          <path d={line} fill="none" stroke={tone} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+          <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r="3.5" fill={tone} />
+        </svg>
+      )}
+    </Link>
   );
 }
