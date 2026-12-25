@@ -70,12 +70,13 @@ async function saveState(st: DetailsState) {
 /** Identifiant ESPN connu sans requête (match importé depuis ESPN). */
 const directId = (sourceRef: string) => (sourceRef.startsWith("es-") ? sourceRef.slice(3) : null);
 
-export async function espnDetailsStep(now = new Date()): Promise<DetailsStepResult | null> {
+export async function espnDetailsStep(now = new Date(), competitionId?: string): Promise<DetailsStepResult | null> {
   const matches = await db.match.findMany({
     where: {
       source: ACTIVE_PROVIDER_ID,
       isDemo: false,
       ...followedMatchWhere(),
+      ...(competitionId ? { competitionId } : {}),
       status: "FINISHED",
       detailsAt: null,
       kickoff: { gte: windowStart(now), lte: new Date(now.getTime() - AFTER_FULL_TIME_MS) },
@@ -95,8 +96,11 @@ export async function espnDetailsStep(now = new Date()): Promise<DetailsStepResu
   });
   const st = await loadState();
   const known = new Set(matches.map((m) => m.id));
-  for (const k of Object.keys(st.ids)) if (!known.has(k)) delete st.ids[k];
-  for (const k of Object.keys(st.tries)) if (!known.has(k)) delete st.tries[k];
+  // état partagé : on ne fait le ménage que sur un parcours complet
+  if (!competitionId) {
+    for (const k of Object.keys(st.ids)) if (!known.has(k)) delete st.ids[k];
+    for (const k of Object.keys(st.tries)) if (!known.has(k)) delete st.tries[k];
+  }
   for (const k of Object.keys(st.dayAt)) if (ageMs(st.dayAt[k], now) > (WINDOW_DAYS + 2) * 86400_000) delete st.dayAt[k];
 
   const slugOf = (m: (typeof matches)[number]) => ESPN_SLUG[codeOf(m.competition.sourceRef)] ?? null;
@@ -176,4 +180,19 @@ export async function espnDetailsStep(now = new Date()): Promise<DetailsStepResu
     await saveState(st);
     return { did: `jour:${slug}:${date}`, changed: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Rattrapage à l'ouverture de l'onglet Joueurs : fiches des matchs d'une compétition, les plus récents d'abord,
+ * une requête à la fois, dans un petit budget de temps. Renvoie le nombre de fiches enregistrées.
+ */
+export async function backfillDetails(competitionId: string, budgetMs = 5000): Promise<number> {
+  const end = Date.now() + budgetMs;
+  let saved = 0;
+  while (Date.now() < end) {
+    const r = await espnDetailsStep(new Date(), competitionId).catch(() => null);
+    if (!r || r.error) break;
+    if (r.changed) saved++;
+  }
+  return saved;
 }

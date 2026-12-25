@@ -6,6 +6,7 @@ import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 import { realConfig } from "@/server/data-sources/real/provider";
 import { fdCompRef } from "@/server/data-sources/real/football-data";
 import { saveEspnStandings } from "@/server/data-sources/real/steps";
+import { espnLeagueName } from "@/server/data-sources/real/espn";
 
 const TEAM_SELECT = { id: true, name: true, shortName: true, crestUrl: true } as const;
 
@@ -119,6 +120,16 @@ function sortStandings<T extends { competition: { id: string; name: string } }>(
  */
 export async function fetchMissingTables(): Promise<number> {
   if (ACTIVE_PROVIDER_ID !== "real") return 0;
+  // noms des ligues mis à jour sans attendre la prochaine lecture du calendrier
+  let renamed = 0;
+  const comps = await db.competition.findMany({ where: { source: "real", isDemo: false }, select: { id: true, sourceRef: true, name: true } });
+  for (const c of comps) {
+    const name = espnLeagueName(c.sourceRef.replace(/^fd-c-/, ""));
+    if (name && name !== c.name) {
+      await db.competition.update({ where: { id: c.id }, data: { name } });
+      renamed++;
+    }
+  }
   const leagues = realConfig().espnLeagues.filter((l) => l.table);
   const have = new Set((await db.standing.groupBy({ by: ["competitionId"] })).map((g) => g.competitionId));
   const missing = leagues.filter((l) => !have.has(`real:${fdCompRef(l.code)}`));
@@ -129,5 +140,5 @@ export async function fetchMissingTables(): Promise<number> {
         .catch(() => false),
     ),
   );
-  return done.filter(Boolean).length;
+  return done.filter(Boolean).length + renamed;
 }

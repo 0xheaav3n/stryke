@@ -5,6 +5,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
 import { STATS, POSITION, type StatKey } from "./logic";
 import { playerRanking, searchPlayers } from "@/server/services/players";
+import { backfillDetails } from "@/server/data-sources/espn-details";
+import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 
 const fmt = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: n < 10 && n % 1 ? 2 : 0 });
 
@@ -60,7 +62,9 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
     );
   }
 
-  const { rows, coverage } = await playerRanking(competition.id, stat, now);
+  let { rows, coverage } = await playerRanking(competition.id, stat, now);
+  // fiches manquantes : rattrapage immédiat (quelques secondes), sans attendre la mise à jour automatique
+  if (ACTIVE_PROVIDER_ID === "real" && coverage.detailed < coverage.finished && (await backfillDetails(competition.id)) > 0) ({ rows, coverage } = await playerRanking(competition.id, stat, now));
   const current = STATS.find((s) => s.key === stat)!;
   return (
     <div>
@@ -117,7 +121,7 @@ export async function PlayersView({ competition, stat, q, header }: { competitio
         )}
       </div>
       <p className="mt-3 text-xs text-ink-3">
-        Fiches détaillées : {coverage.detailed} matchs sur {coverage.finished} joués cette saison, complétées en continu. Touche un joueur pour sa fiche.
+        Fiches détaillées : {coverage.detailed} matchs sur {coverage.finished} joués cette saison.{coverage.detailed < coverage.finished ? " Les autres arrivent en continu, et à chaque ouverture de cet onglet." : ""} Touche un joueur pour sa fiche.
       </p>
     </div>
   );

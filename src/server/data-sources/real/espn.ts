@@ -84,6 +84,9 @@ const NAMES: Record<string, string> = {
   KNVB: "Coupe des Pays-Bas",
   TCP: "Coupe du Portugal",
 };
+/** Nom affiché d'une ligue suivie par ESPN (null si inconnue). */
+export const espnLeagueName = (code: string): string | null => NAMES[code] ?? null;
+
 const COUNTRY: Record<string, string | null> = {
   FL2: "France",
   BE1: "Belgique",
