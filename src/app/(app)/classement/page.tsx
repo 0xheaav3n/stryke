@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
+import { LeagueRail } from "@/features/matches/league-rail";
 import { getTable, listTables, seasonStart } from "@/server/services/standings";
 
 export const metadata = { title: "Classement" };
@@ -37,22 +38,9 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
 
   return (
     <div>
-      <nav className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" aria-label="Compétitions">
-        {tables.map((t) => (
-          <Link
-            key={t.id}
-            href={`/classement?c=${encodeURIComponent(t.id)}`}
-            scroll={false}
-            aria-current={t.id === current.id ? "page" : undefined}
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
-              t.id === current.id ? "bg-ink font-semibold text-bg" : "bg-surface-2 text-ink-2 hover:text-ink",
-            )}
-          >
-            {t.name}
-          </Link>
-        ))}
-      </nav>
+      <div className="mb-4">
+        <LeagueRail active={current.id} items={tables.map((t) => ({ id: t.id, name: t.name, href: `/classement?c=${encodeURIComponent(t.id)}` }))} />
+      </div>
 
       <div className="overflow-hidden rounded-3xl border border-line bg-surface">
         <div className="flex items-baseline gap-2 px-4 pb-2 pt-4 sm:px-5">

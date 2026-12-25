@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { BackButton } from "@/components/layout/back-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
@@ -46,9 +47,7 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
       <header className="relative -mx-4 -mt-5 overflow-hidden px-4 pb-6 pt-4 sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-line sm:px-6">
         <div aria-hidden className="absolute -left-20 -top-24 size-80 rounded-full opacity-40 blur-[80px]" style={{ background: color }} />
         <div className="relative">
-          <Link href={back} aria-label="Retour au classement" className="grid size-10 place-items-center rounded-full bg-black/35 backdrop-blur-sm hover:bg-black/50">
-            <ArrowLeft className="size-5" />
-          </Link>
+          <BackButton fallback={back} label="Retour" className="size-10" />
           <div className="mt-4 flex items-center gap-4">
             <TeamCrest src={team.crestUrl} short={team.shortName} name={team.name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
             <div className="min-w-0">

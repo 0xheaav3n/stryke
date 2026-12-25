@@ -13,6 +13,9 @@ import { cn } from "@/lib/cn";
 import { getDataFreshness, listCompetitions, listMatches, parisDay } from "@/server/services/matches";
 import { Reveal } from "@/components/ui/reveal";
 import { matchGlance } from "@/server/services/glance";
+import { LeagueRail } from "@/features/matches/league-rail";
+import { sortCompetitions } from "@/features/standings/logic";
+import { db } from "@/server/db";
 
 export const metadata = { title: "Match Center" };
 
@@ -55,12 +58,24 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
   // Par défaut : aujourd'hui. "all" = toutes les dates.
   const day = dayParam === "all" ? undefined : isDay(dayParam) ?? (q ? undefined : today);
 
-  const [all, competitions, freshness] = await Promise.all([
-    listMatches({ q, competition, day }),
+  const [dayAll, competitions, freshness] = await Promise.all([
+    listMatches({ q, day }),
     listCompetitions(),
     getDataFreshness(),
   ]);
+  // logos : nombre de matchs du jour par compétition ; la liste n'affiche que la compétition choisie
+  const counts = new Map<string, number>();
+  for (const m of dayAll) counts.set(m.competitionId, (counts.get(m.competitionId) ?? 0) + 1);
+  const all = competition ? dayAll.filter((m) => m.competitionId === competition) : dayAll;
   const glance = await matchGlance(all);
+  const selected = competitions.find((c) => c.id === competition) ?? null;
+  // compétition choisie sans match ce jour-là : prochain jour où elle joue
+  const nextDay =
+    selected && day && all.length === 0
+      ? await db.match
+          .findFirst({ where: { competitionId: selected.id, kickoff: { gt: new Date(`${day}T23:00:00Z`) } }, orderBy: { kickoff: "asc" }, select: { kickoff: true } })
+          .then((m) => (m ? parisDay(m.kickoff) : null))
+      : null;
   const matches = withPick ? all.filter((m) => glance[m.id]?.pick) : all;
 
   const href = (patch: Record<string, string | undefined>) => {
@@ -107,23 +122,40 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
         <Chip href={href({ day: "all" })} active={!day} strong>Toutes dates</Chip>
       </div>
 
+      {/* Championnats */}
+      <LeagueRail
+        active={competition ?? null}
+        all={{ href: href({ competition: undefined }), count: day ? dayAll.length : undefined }}
+        items={sortCompetitions(competitions).map((c) => ({ id: c.id, name: c.name, href: href({ competition: c.id }), count: day ? (counts.get(c.id) ?? 0) : undefined }))}
+      />
+
       {/* Filtres */}
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <Chip href={href({ prono: undefined, competition: undefined })} active={!withPick && !competition}>Tous</Chip>
+        <Chip href={href({ prono: undefined })} active={!withPick}>Tous les matchs</Chip>
         <Chip href={href({ prono: withPick ? undefined : "1" })} active={withPick} accent>
           <span className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle" aria-hidden />Avec prono
         </Chip>
         <Chip href="/live" active={false}>
           <span className="mr-1.5 inline-block size-1.5 animate-pulse rounded-full bg-neg align-middle" aria-hidden />En direct
         </Chip>
-        {competitions.map((c) => (
-          <Chip key={c.id} href={href({ competition: competition === c.id ? undefined : c.id })} active={competition === c.id}>{c.name}</Chip>
-        ))}
+        {selected && (
+          <Link href={`/classement?c=${encodeURIComponent(selected.id)}`} className="shrink-0 whitespace-nowrap rounded-full border border-line-strong px-3.5 py-1.5 text-[13px] font-medium text-ink-2 hover:text-ink">
+            Classement {selected.name} ›
+          </Link>
+        )}
       </div>
 
       {orderedGroups.length === 0 ? (
-        <EmptyState icon={q ? <SearchX className="size-4" /> : <CalendarDays className="size-4" />} title={q ? `Aucun résultat pour « ${q} »` : withPick ? "Pas encore de prono du Lab ce jour-là" : "Aucun match pour ces filtres"}>
-          {withPick ? "Le Lab analyse chaque match à venir : ses pronos apparaissent ici." : "Essayez une autre date ou une autre compétition."}
+        <EmptyState icon={q ? <SearchX className="size-4" /> : <CalendarDays className="size-4" />} title={q ? `Aucun résultat pour « ${q} »` : withPick ? "Pas encore de prono du Lab ce jour-là" : selected ? `Pas de match de ${selected.name} ce jour-là` : "Aucun match pour ces filtres"}>
+          {withPick ? (
+            "Le Lab analyse chaque match à venir : ses pronos apparaissent ici."
+          ) : selected && nextDay ? (
+            <Link href={href({ day: nextDay })} scroll={false} className="font-medium text-accent">
+              Prochains matchs de {selected.name} : {formatDay(new Date(`${nextDay}T12:00:00Z`))} ›
+            </Link>
+          ) : (
+            "Essayez une autre date ou une autre compétition."
+          )}
         </EmptyState>
       ) : (
         orderedGroups.map(([d, list], gi) => {
@@ -135,7 +167,7 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
               {orderedGroups.length > 1 && <p className="px-1 pt-2 text-sm font-semibold capitalize">{d === today ? "Aujourd'hui" : formatDay(new Date(`${d}T12:00:00Z`))}</p>}
               {[...byComp.entries()].map(([comp, rows]) => (
                 <section key={comp}>
-                  <p className="mb-2 mt-3 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">{comp}</p>
+                  {!selected && <p className="mb-2 mt-3 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">{comp}</p>}
                   <Card className="overflow-hidden">
                     <div className="divide-y divide-line">
                       {rows.map((m) => <MatchRow key={m.id} match={m} now={now} glance={glance[m.id]} />)}

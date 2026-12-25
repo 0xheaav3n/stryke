@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LiveRefresher } from "@/features/live/live-refresher";
 import { liveLabel, liveSignature } from "@/features/live/labels";
-import { ArrowLeft, BrainCircuit, CircleDot, Repeat2, Square } from "lucide-react";
+import { BrainCircuit, CircleDot, Repeat2, Square } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { getMatch, getMatchContext } from "@/server/services/matches";
 import { ensureMatchOdds } from "@/server/data-sources/auto-refresh";
 import { headToHead } from "@/server/services/match-facts";
+import { BackButton } from "@/components/layout/back-button";
 import { HeadToHead } from "@/features/matches/match-context";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
@@ -79,9 +80,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
         <header className="relative -mx-4 -mt-5 overflow-hidden sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-line">
           <DuoBackdrop home={colors.home} away={colors.away} />
           <div className="relative flex items-center justify-between gap-2 px-4 pt-3 sm:px-5">
-            <Link href="/matches" aria-label="Retour au Match Center" className="grid size-9 place-items-center rounded-full bg-black/35 text-ink backdrop-blur-sm hover:bg-black/50">
-              <ArrowLeft className="size-4" />
-            </Link>
+            <BackButton fallback="/matches" label="Retour" className="size-9" />
             <p className="truncate text-xs font-medium text-ink/85">{m.competition.name}{m.round ? ` · ${m.round}` : ""}</p>
             <div className="flex min-w-9 items-center justify-end gap-1.5">
               {m.isDemo && <DemoBadge />}
