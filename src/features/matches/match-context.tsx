@@ -1,120 +1,58 @@
-import { Card, CardHeader } from "@/components/ui/card";
-import { cn } from "@/lib/cn";
-import type { getMatchContext } from "@/server/services/matches";
 import type { FactResult } from "@/server/services/key-facts";
+import { readable } from "./summary";
 
-type Ctx = Awaited<ReturnType<typeof getMatchContext>>;
-type Team = { id: string; name: string; shortName: string };
-type Row = Ctx["homeForm"][number];
+type Team = { id: string; name: string; shortName: string; color: string };
 
-/** Résultat d'un match du point de vue d'une équipe. */
-function outcome(m: Row, teamId: string) {
-  const home = m.homeTeamId === teamId;
-  const gf = (home ? m.homeScore : m.awayScore) ?? 0;
-  const ga = (home ? m.awayScore : m.homeScore) ?? 0;
-  return { r: gf > ga ? "V" : gf < ga ? "D" : "N", gf, ga, opp: home ? m.awayTeam.shortName : m.homeTeam.shortName, venue: home ? "dom." : "ext." } as const;
-}
-
-const PILL: Record<string, string> = { V: "bg-pos/15 text-pos", N: "bg-ink-3/15 text-ink-2", D: "bg-neg/15 text-neg" };
-
-function FormColumn({ team, rows }: { team: Team; rows: Row[] }) {
+/**
+ * Confrontations directes, en simple : le bilan (victoires de chaque équipe, nuls) puis les derniers scores.
+ * Rien s'il n'y a aucune confrontation dans les données.
+ */
+export function HeadToHead({ h2h, home, away }: { h2h: FactResult[]; home: Team; away: Team }) {
+  const played = h2h.filter((m) => m.homeScore != null && m.awayScore != null);
+  if (!played.length) return null;
+  const winner = (m: FactResult) => (m.homeScore! > m.awayScore! ? m.homeTeamId : m.homeScore! < m.awayScore! ? m.awayTeamId : null);
+  const hw = played.filter((m) => winner(m) === home.id).length;
+  const aw = played.filter((m) => winner(m) === away.id).length;
+  const d = played.filter((m) => winner(m) === null).length;
+  const n = played.length;
+  const cells = [
+    { v: hw, label: home.shortName, color: readable(home.color) },
+    { v: d, label: d > 1 ? "nuls" : "nul", color: undefined },
+    { v: aw, label: away.shortName, color: readable(away.color) },
+  ];
   return (
-    <div className="min-w-0">
-      <p className="mb-2 truncate text-xs font-medium text-ink-2">{team.name}</p>
-      {rows.length === 0 ? (
-        <p className="text-xs text-ink-3">Aucun match joué récemment dans les données.</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {rows.map((m) => {
-            const o = outcome(m, team.id);
+    <section className="lg:col-span-2">
+      <p className="mb-2.5 mt-6 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">
+        Face-à-face · {n} dernier{n > 1 ? "s" : ""}
+      </p>
+      <div className="rounded-2xl border border-line bg-surface p-4">
+        <div className="grid grid-cols-3 text-center">
+          {cells.map((c) => (
+            <div key={c.label}>
+              <p className="figure text-[28px] font-bold leading-none" style={{ color: c.color }}>{c.v}</p>
+              <p className="mt-1 truncate text-[11px] text-ink-2">{c.label}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+          {hw > 0 && <i style={{ flex: hw, background: home.color }} />}
+          {d > 0 && <i className="bg-surface-3" style={{ flex: d }} />}
+          {aw > 0 && <i style={{ flex: aw, background: away.color }} />}
+        </div>
+        <ul className="mt-4 divide-y divide-line">
+          {played.slice(0, 5).map((m) => {
+            const w = winner(m);
             return (
-              <li key={m.id} className="flex items-center gap-2 text-xs">
-                <span className={cn("data grid size-5 shrink-0 place-items-center rounded text-[10px] font-semibold", PILL[o.r])}>{o.r}</span>
-                <span className="data shrink-0 text-ink">{o.gf}–{o.ga}</span>
-                <span className="min-w-0 truncate text-ink-2">{o.opp} <span className="text-ink-3">({o.venue})</span></span>
+              <li key={m.kickoff.toISOString()} className="flex items-center gap-3 py-2 text-xs">
+                <span className="data w-[4.5rem] shrink-0 text-ink-3">{m.kickoff.toLocaleDateString("fr-FR", { month: "short", year: "numeric", timeZone: "Europe/Paris" })}</span>
+                <span className="min-w-0 flex-1 truncate text-right" style={{ color: w === m.homeTeamId ? undefined : "var(--color-ink-2)" }}>{m.homeName}</span>
+                <span className="data shrink-0 rounded-md bg-surface-3 px-1.5 py-0.5 font-semibold">{m.homeScore}–{m.awayScore}</span>
+                <span className="min-w-0 flex-1 truncate" style={{ color: w === m.awayTeamId ? undefined : "var(--color-ink-2)" }}>{m.awayName}</span>
               </li>
             );
           })}
         </ul>
-      )}
-    </div>
-  );
-}
-
-export function MatchContext({ ctx, h2h, home, away, competition }: { ctx: Ctx; h2h: FactResult[]; home: Team; away: Team; competition: string }) {
-  const rows = [
-    { team: home, s: ctx.home },
-    { team: away, s: ctx.away },
-  ];
-  const hasStandings = rows.some((r) => r.s);
-  return (
-    <>
-      <Card className="h-full">
-        <CardHeader title="Forme récente" hint={<span className="text-[11px] text-ink-3">5 derniers matchs</span>} />
-        <div className="grid grid-cols-2 gap-4 p-4 sm:p-5">
-          <FormColumn team={home} rows={ctx.homeForm} />
-          <FormColumn team={away} rows={ctx.awayForm} />
-        </div>
-      </Card>
-
-      {hasStandings && (
-        <Card className="h-full">
-          <CardHeader title="Classement" hint={<span className="text-[11px] text-ink-3">{competition}</span>} />
-          <div className="overflow-x-auto p-4 sm:p-5">
-            <table className="w-full text-xs">
-              <thead className="text-[10px] uppercase tracking-wide text-ink-3">
-                <tr>
-                  <th className="pb-2 text-left font-medium">Équipe</th>
-                  <th className="pb-2 text-right font-medium">Rang</th>
-                  <th className="pb-2 text-right font-medium">Pts</th>
-                  <th className="pb-2 text-right font-medium">J</th>
-                  <th className="pb-2 text-right font-medium">V-N-D</th>
-                  <th className="pb-2 text-right font-medium">Buts</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {rows.map(({ team, s }) => (
-                  <tr key={team.id}>
-                    <td className="max-w-[9rem] truncate py-2 pr-2">{team.name}</td>
-                    {s ? (
-                      <>
-                        <td className="data py-2 text-right">{s.position}<span className="text-ink-3">/{ctx.teamCount}</span></td>
-                        <td className="data py-2 text-right font-semibold">{s.points}</td>
-                        <td className="data py-2 text-right text-ink-2">{s.played}</td>
-                        <td className="data py-2 text-right text-ink-2">{s.won}-{s.draw}-{s.lost}</td>
-                        <td className="data py-2 text-right text-ink-2">{s.goalsFor}:{s.goalsAgainst}</td>
-                      </>
-                    ) : (
-                      <td colSpan={5} className="py-2 text-right text-ink-3">non classé</td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      <Card className="h-full">
-        <CardHeader title="Confrontations directes" />
-        <div className="p-4 sm:p-5">
-          {h2h.length === 0 ? (
-            <p className="text-xs text-ink-3">Aucune confrontation entre ces deux équipes chez notre fournisseur de données.</p>
-          ) : (
-            <ul className="space-y-2">
-              {h2h.map((m) => (
-                <li key={m.kickoff.toISOString()} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="shrink-0 text-ink-3">{m.kickoff.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Paris" })}</span>
-                  <span className="min-w-0 flex-1 truncate text-right">
-                    {m.homeName} <span className="data font-semibold">{m.homeScore}–{m.awayScore}</span> {m.awayName}
-                    {m.competition && <span className="block truncate text-[10px] text-ink-3">{m.competition}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </Card>
-    </>
+      </div>
+    </section>
   );
 }

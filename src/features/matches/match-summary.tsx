@@ -33,7 +33,6 @@ export function MatchSummary({
   games,
   players,
   expectedGoals,
-  positions,
   pick,
 }: {
   home: SideTeam;
@@ -41,7 +40,6 @@ export function MatchSummary({
   games: { home: TeamGame[]; away: TeamGame[] };
   players: { home: { name: string; games: PlayerGame[] }[]; away: { name: string; games: PlayerGame[] }[] };
   expectedGoals: { home: number; away: number } | null;
-  positions: [number | null, number | null];
   pick: { pick: string; probability: number | null; odds: number; value: boolean; expectedValue: number | null } | null;
 }) {
   const H = { ...home, ink: readable(home.color), code: abbr(home) };
@@ -71,7 +69,6 @@ export function MatchSummary({
         {expectedGoals && <Row k="Buts attendus" v={pair(fr1.format(expectedGoals.home), fr1.format(expectedGoals.away))} />}
         <Row k="10 derniers" v={pair(`${rh.won}V ${rh.drawn}N ${rh.lost}D`, `${ra.won}V ${ra.drawn}N ${ra.lost}D`)} />
         <Row k="5 derniers" v={<span className="flex items-center gap-2"><Form f={fh.form} /><Form f={fa.form} /></span>} />
-        {(positions[0] != null || positions[1] != null) && <Row k="Classement" v={pair(positions[0] != null ? `${positions[0]}e` : "–", positions[1] != null ? `${positions[1]}e` : "–")} />}
       </dl>
 
       {/* tendance n°1 */}

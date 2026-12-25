@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -17,8 +16,7 @@ import { cn } from "@/lib/cn";
 import { getMatch, getMatchContext } from "@/server/services/matches";
 import { ensureMatchOdds } from "@/server/data-sources/auto-refresh";
 import { headToHead } from "@/server/services/match-facts";
-import { MatchContext } from "@/features/matches/match-context";
-import { MatchNews } from "@/features/news/match-news";
+import { HeadToHead } from "@/features/matches/match-context";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
 import { getMatchInsights } from "@/server/services/match-insights";
@@ -29,7 +27,6 @@ import { SeriesCard } from "@/features/matches/series-card";
 import { FaceOff } from "@/features/matches/face-off";
 import { DuoBackdrop } from "@/features/matches/duo-backdrop";
 import { PlayersCard } from "@/features/matches/players-card";
-import { SameMatchCard } from "@/features/matches/same-match-card";
 import { MatchSummary } from "@/features/matches/match-summary";
 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
@@ -96,7 +93,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </div>
           <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pb-9 pt-7 sm:px-8">
-            <TeamBlock name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} />
+            <TeamBlock name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} rank={rankLabel(ctx.home)} />
             <div className="text-center">
               {hasScore ? (
                 <p className={cn("figure text-5xl font-semibold tracking-tight", isLive && "text-accent")}>
@@ -109,7 +106,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
               {m.htHome != null && m.htAway != null && (finished || isLive) && <p className="data mt-0.5 text-[11px] text-ink/70">MT {m.htHome}–{m.htAway}</p>}
               {watch && <LiveRefresher matchId={m.id} signature={liveSignature(m)} />}
             </div>
-            <TeamBlock name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} />
+            <TeamBlock name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} rank={rankLabel(ctx.away)} />
           </div>
           <div className="relative flex items-center justify-between gap-3 px-4 pb-3 sm:px-5">
             <Provenance source={m.source.toUpperCase()} fetchedAt={m.fetchedAt} isDemo={m.isDemo} />
@@ -134,22 +131,13 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
                     games={{ home: ins.home.games, away: ins.away.games }}
                     players={{ home: ins.home.players.map((p) => ({ name: p.profile.name, games: p.games })), away: ins.away.players.map((p) => ({ name: p.profile.name, games: p.games })) }}
                     expectedGoals={m.status === "SCHEDULED" ? (ins.scenario?.expectedGoals ?? null) : null}
-                    positions={[ctx.home?.position ?? null, ctx.away?.position ?? null]}
                     pick={ins.picks[0] ? { pick: ins.picks[0].pick, probability: ins.picks[0].probability, odds: ins.picks[0].odds, value: ins.picks[0].value, expectedValue: ins.picks[0].expectedValue } : null}
                   />
                   <p className="mb-1 mt-8 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">Le Lab · scénario</p>
                 </div>
                 {ins.scenario && <ScenarioCard s={ins.scenario} home={homeT} away={awayT} colors={colors} />}
                 <LabPickCard picks={ins.picks} />
-                {ins.scenario?.matrix && m.status === "SCHEDULED" && (
-                  <SameMatchCard matrix={ins.scenario.matrix} home={m.homeTeam.shortName.length > 3 ? m.homeTeam.shortName : m.homeTeam.name} away={m.awayTeam.shortName.length > 3 ? m.awayTeam.shortName : m.awayTeam.name} odds={m.odds.map((o) => ({ market: o.market, selection: o.selection, price: o.price }))} />
-                )}
-                <MatchContext ctx={ctx} h2h={h2h} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
-                <div className="lg:col-span-2">
-                  <Suspense fallback={<Skeleton className="h-40" />}>
-                    <MatchNews matchId={m.id} homeId={m.homeTeamId} awayId={m.awayTeamId} />
-                  </Suspense>
-                </div>
+                <HeadToHead h2h={h2h} home={{ ...m.homeTeam, color: colors.home }} away={{ ...m.awayTeam, color: colors.away }} />
               </div>
             ),
           },
@@ -279,11 +267,17 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function TeamBlock({ name, short, crest }: { name: string; short: string; crest: string | null }) {
+/** « 3e · 41 pts » sous le nom d'une équipe classée. */
+function rankLabel(s: { position: number; points: number } | null) {
+  return s ? `${s.position}${s.position === 1 ? "er" : "e"} · ${s.points} pts` : null;
+}
+
+function TeamBlock({ name, short, crest, rank }: { name: string; short: string; crest: string | null; rank: string | null }) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
       <TeamCrest src={crest} short={short} name={name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
       <span className="line-clamp-2 text-[15px] font-semibold leading-tight">{name}</span>
+      {rank && <span className="data -mt-1 text-[11px] text-ink/65">{rank}</span>}
     </div>
   );
 }
