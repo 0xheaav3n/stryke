@@ -10,6 +10,9 @@ import { FeaturedHero } from "@/features/home/featured-hero";
 import { TodayBoard } from "@/features/home/today-board";
 import { BilanCard, CapitalCard, MyTracking } from "@/features/home/my-tracking";
 import { Reveal } from "@/components/ui/reveal";
+import { getStories } from "@/server/services/stories";
+import { MatchStories } from "@/features/home/match-stories";
+import { parisDay } from "@/server/services/matches";
 import { APP_TIMEZONE } from "@/lib/config";
 
 export default function HomePage() {
@@ -23,7 +26,7 @@ export default function HomePage() {
 async function HomeContent() {
   await connection();
   const now = new Date();
-  const [home, live] = await Promise.all([getHome(now), getLiveBoard()]);
+  const [home, live, stories] = await Promise.all([getHome(now), getLiveBoard(), getStories(now)]);
   const f = home.featured;
   const [glance, palette] = await Promise.all([
     matchGlance([...live.matches.map((m) => ({ id: m.id, homeTeam: { name: m.home.name }, awayTeam: { name: m.away.name } })), ...(f ? [f] : [])]),
@@ -47,6 +50,7 @@ async function HomeContent() {
           </span>
         </h1>
       </header>
+      <MatchStories stories={stories} today={parisDay(now)} now={now.toISOString()} />
       <BilanCard home={home} />
       <FeaturedHero m={f} colors={colors} glance={f ? glance[f.id] : undefined} now={now} />
       {n > 0 && (

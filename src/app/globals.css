@@ -465,3 +465,9 @@ html:not(.opening-done) .login-rise {
     animation-delay: 0s !important;
   }
 }
+
+/* stories du jour : barre de progression d'un écran */
+@keyframes story-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
