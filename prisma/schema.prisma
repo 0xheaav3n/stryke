@@ -39,6 +39,8 @@ model Team {
   aliases   String?
   /// Écusson publié par la source (URL https), affiché tel quel
   crestUrl  String?
+  /// Couleurs principales tirées de l'écusson (« #rrggbb,#rrggbb ») ; "" = écusson illisible, null = pas encore lu
+  colors    String?
 }
 
 model Match {

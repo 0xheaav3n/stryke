@@ -2,27 +2,28 @@
 
 /* Stryke — Football Intelligence System · charte « sport-tech » */
 @theme inline {
-  /* Palette officielle : Obsidian, Graphite, Stryke Lime, Titanium, Off White */
-  --color-bg: #090b0d;
-  --color-surface: #151a1d;
-  --color-surface-2: #1b2125;
-  --color-surface-3: #222a2f;
-  --color-line: #20272b;
-  --color-line-strong: #303a40;
-  --color-ink: #f3f5f4;
-  --color-ink-2: #a3adb4;
-  --color-ink-3: #77818a;
+  /* Palette sobre : noir neutre, surfaces graphite, une seule couleur de marque (Stryke Lime) */
+  --color-bg: #0a0a0b;
+  --color-surface: #151617;
+  --color-surface-2: #1c1d1f;
+  --color-surface-3: #242528;
+  --color-line: #1d1e21;
+  --color-line-strong: #2b2c30;
+  --color-ink: #f4f4f5;
+  --color-ink-2: #a1a3a8;
+  --color-ink-3: #6e7176;
   --color-accent: #c5f368;
   /* Couleurs d'état (réservées, distinctes du lime de marque, toujours avec signe ou icône) */
-  --color-pos: #3dd68c;
-  --color-pos-fill: #1fa866;
-  --color-neg: #f2696b;
-  --color-neg-fill: #dc3c3d;
+  --color-pos: #3ccf7a;
+  --color-pos-fill: #26a85e;
+  --color-neg: #ff5d5d;
+  --color-neg-fill: #d93d3d;
   --color-warn: #e8b13a;
-  /* Typographies : Inter (interface), Space Grotesk (titres & logo), IBM Plex Mono (données) */
-  --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
+  /* Typographies : Inter partout (titres serrés, chiffres tabulaires) ; Space Grotesk réservé au logo */
+  --font-sans: "Inter Variable", "Inter", -apple-system, system-ui, sans-serif;
   --font-display: "Space Grotesk Variable", "Space Grotesk", "Inter Variable", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-mono: "Inter Variable", "Inter", -apple-system, system-ui, sans-serif;
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root {
@@ -48,28 +49,35 @@ body {
   overflow-x: clip;
 }
 
+/* Titres : Inter serré, comme une page de magazine */
 h1,
 h2,
 h3 {
-  font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+h1 {
+  letter-spacing: -0.035em;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* Données brutes (cotes, horaires, scores, tableaux) : IBM Plex Mono */
+/* Données (cotes, horaires, scores, tableaux) : chiffres tabulaires, alignés en colonne */
 .data {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }
 
-/* Grands chiffres (KPI, score) : Space Grotesk */
+/* Grands chiffres (KPI, score) : serrés et gras */
 .figure {
-  font-family: var(--font-display);
-  letter-spacing: -0.025em;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
 }
 
 ::selection {
@@ -114,10 +122,7 @@ html.app-away .launch-cover {
 
 /* Surface de carte : reflet discret sur le bord haut, profondeur douce */
 .sheen {
-  background-image: linear-gradient(180deg, color-mix(in oklab, var(--color-ink) 2.5%, transparent), transparent 55%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, var(--color-ink) 5%, transparent),
-    0 1px 2px rgb(0 0 0 / 0.25);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-ink) 3%, transparent);
 }
 
 /* Verre dépoli des barres de navigation */

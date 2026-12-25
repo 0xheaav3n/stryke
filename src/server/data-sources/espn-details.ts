@@ -126,6 +126,9 @@ export async function espnDetailsStep(now = new Date()): Promise<DetailsStepResu
         ...(lineupCount === 0 && p.lineups.length ? [db.lineupPlayer.createMany({ data: p.lineups.map((l) => ({ ...l, matchId: target.id })) })] : []),
         ...(cardCount === 0 && p.cards.length ? [db.matchEvent.createMany({ data: p.cards.map((c) => ({ matchId: target.id, minute: c.minute, type: c.type, side: c.side, player: c.player })) })] : []),
         db.match.update({ where: { id: target.id }, data: { detailsAt: now, homeFormation: p.formations.home, awayFormation: p.formations.away } }),
+        // couleurs officielles des clubs (en-tête de la fiche du match), plus justes que celles lues sur l'écusson
+        ...(p.colors.home.length ? [db.team.update({ where: { id: target.homeTeamId }, data: { colors: p.colors.home.join(",") } })] : []),
+        ...(p.colors.away.length ? [db.team.update({ where: { id: target.awayTeamId }, data: { colors: p.colors.away.join(",") } })] : []),
       ]);
       delete st.tries[target.id];
       delete st.ids[target.id];

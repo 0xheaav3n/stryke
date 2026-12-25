@@ -22,6 +22,12 @@ import { MatchContext } from "@/features/matches/match-context";
 import { MatchNews } from "@/features/news/match-news";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
+import { getMatchInsights } from "@/server/services/match-insights";
+import { displayColors } from "@/features/matches/crest-colors";
+import { MatchTabs } from "@/features/matches/match-tabs";
+import { LabPickCard, ScenarioCard } from "@/features/matches/match-overview";
+import { SeriesCard } from "@/features/matches/series-card";
+import { FaceOff } from "@/features/matches/face-off";
 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -63,12 +69,26 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   const h2h = await headToHead(m.id).catch(() => []);
   const ctx = await getMatchContext({ id: m.id, competitionId: m.competitionId, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, kickoff: m.kickoff, source: m.source });
   const showOdds = m.odds.length > 0 || (m.status === "SCHEDULED" && m.kickoff > now);
+  const ins = await getMatchInsights(m);
+  const colors = displayColors(ins.colors.home, ins.colors.away);
+  const teamOf = (t: typeof m.homeTeam, color: string) => ({ name: t.name, shortName: t.shortName, crestUrl: t.crestUrl, color });
+  const homeT = teamOf(m.homeTeam, colors.home);
+  const awayT = teamOf(m.awayTeam, colors.away);
 
   return (
     <div className="space-y-4 lg:space-y-5">
       <FadeIn>
-        <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5 sm:px-5">
+        <Card className="relative overflow-hidden">
+          {/* en-tête aux couleurs des deux clubs : halo de chaque côté et trame de points */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `radial-gradient(90% 120% at 0% 0%, color-mix(in oklab, ${colors.home} 42%, transparent), transparent 62%), radial-gradient(90% 120% at 100% 0%, color-mix(in oklab, ${colors.away} 42%, transparent), transparent 62%)`,
+            }}
+          />
+          <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.18] [background-image:radial-gradient(circle_at_center,rgb(255_255_255/0.5)_1px,transparent_1.2px)] [background-size:9px_9px] [mask-image:linear-gradient(180deg,black,transparent_85%)]" />
+          <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-line/60 px-4 py-2.5 sm:px-5">
             <p className="text-xs text-ink-2">{m.competition.name}{m.round ? ` · ${m.round}` : ""}</p>
             <div className="flex items-center gap-1.5">
               {m.isDemo && <DemoBadge />}
@@ -77,7 +97,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
               </Badge>
             </div>
           </div>
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-6 sm:px-8">
+          <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-7 sm:px-8">
             <TeamBlock name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} />
             <div className="text-center">
               {hasScore ? (
@@ -85,7 +105,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
                   {m.homeScore}<span className="mx-2 text-ink-3">–</span>{m.awayScore}
                 </p>
               ) : (
-                <p className="tabular text-2xl font-semibold text-ink-2">vs</p>
+                <p className="figure text-4xl sm:text-5xl">{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(m.kickoff)}</p>
               )}
               <p className="mt-1 text-xs text-ink-3">{formatDateTime(m.kickoff)}</p>
               {m.htHome != null && m.htAway != null && (finished || isLive) && <p className="data mt-0.5 text-[11px] text-ink-3">MT {m.htHome}–{m.htAway}</p>}
@@ -93,7 +113,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
             <TeamBlock name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} />
           </div>
-          <div className="flex flex-col gap-3 border-t border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="relative flex flex-col gap-3 border-t border-line/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <Provenance source={m.source.toUpperCase()} fetchedAt={m.fetchedAt} isDemo={m.isDemo} />
             <div className="flex gap-2">
               <Link href="/lab" className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-xs text-ink-2 hover:text-ink sm:flex-none">
@@ -104,99 +124,143 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
         </Card>
       </FadeIn>
 
-      <FadeIn index={1}>
-        <Suspense fallback={<Skeleton className="h-40" />}>
-          <MatchNews matchId={m.id} homeId={m.homeTeamId} awayId={m.awayTeamId} />
-        </Suspense>
-      </FadeIn>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
-        {m.stats.length > 0 && (
-        <FadeIn index={1}>
-          <Card className="h-full">
-            <CardHeader title="Statistiques collectives" />
-            <div className="space-y-4 p-4 sm:p-5">
-              {m.stats.map((s) => <StatBar key={s.id} label={s.label} home={s.home} away={s.away} unit={s.unit} />)}
-            </div>
-          </Card>
-        </FadeIn>
-        )}
-
-        {m.events.length > 0 && (
-        <FadeIn index={2}>
-          <Card className="h-full">
-            <CardHeader title="Événements" />
-            <div className="p-4 sm:p-5">
-              {(
-                <ol className="relative space-y-2.5">
-                  {m.events.map((e) => (
-                    <li key={e.id} className={cn("flex items-center gap-2.5 text-sm", e.side === "AWAY" && "flex-row-reverse text-right")}>
-                      <span className="data w-8 shrink-0 text-center text-xs text-ink-3">{e.minute}&apos;</span>
-                      <EventIcon type={e.type} />
-                      <span className="min-w-0">
-                        <span className="block truncate">{e.player}</span>
-                        {e.detail && <span className="block truncate text-[11px] text-ink-3">{e.detail}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </Card>
-        </FadeIn>
-        )}
-
-        {m.lineups.length > 0 && (
-        <FadeIn index={3}>
-          <Card className="h-full">
-            <CardHeader title="Compositions" />
-            <div className="p-4 sm:p-5">
-              {(
-                <div className="grid grid-cols-2 gap-4">
-                  {[{ team: m.homeTeam, list: home }, { team: m.awayTeam, list: away }].map(({ team, list }) => (
-                    <div key={team.id}>
-                      <p className="mb-2 truncate text-xs font-medium text-ink-2">{team.name}</p>
-                      <ul className="space-y-1.5">
-                        {list.map((p) => (
-                          <li key={p.id} className={cn("flex items-center gap-2 text-xs", !p.starter && "text-ink-3")}>
-                            <span className="tabular w-5 text-right text-ink-3">{p.number}</span>
-                            <span className="w-6 text-[10px] text-ink-3">{p.position}</span>
-                            <span className="truncate">{p.name}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+      <MatchTabs
+        tabs={[
+          {
+            id: "apercu",
+            label: "Aperçu",
+            content: (
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
+                {ins.scenario && <ScenarioCard s={ins.scenario} home={homeT} away={awayT} colors={colors} />}
+                <LabPickCard picks={ins.picks} />
+                <MatchContext ctx={ctx} h2h={h2h} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
+                <div className="lg:col-span-2">
+                  <Suspense fallback={<Skeleton className="h-40" />}>
+                    <MatchNews matchId={m.id} homeId={m.homeTeamId} awayId={m.awayTeamId} />
+                  </Suspense>
                 </div>
-              )}
-            </div>
-          </Card>
-        </FadeIn>
-        )}
-
-        {showOdds && (
-        <FadeIn index={4}>
-          <Card className="h-full">
-            <CardHeader title="Cotes" hint={m.odds[0] ? <Provenance source={m.odds[0].isDemo ? m.odds[0].bookmaker : "The Odds API · meilleure cote"} fetchedAt={m.odds[0].fetchedAt} isDemo={m.odds[0].isDemo} /> : undefined} />
-            <div className="p-4 sm:p-5">
-              {m.odds.length === 0 ? (
-                <EmptyState icon={<CircleDot className="size-4" />} title="Cotes pas encore publiées">Les bookmakers n&apos;ont pas encore ouvert ce match ; elles apparaîtront automatiquement.</EmptyState>
-              ) : (
-                <OddsPicker
-                  matchId={m.id}
-                  matchLabel={`${m.homeTeam.name} – ${m.awayTeam.name}`}
-                  competition={m.competition.name}
-                  quotes={m.odds.filter((o) => o.market === "1X2" || o.market === "Plus/Moins 2,5").map((o) => ({ id: o.id, market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice, winamax: o.winamax }))}
-                  disabled={m.status !== "SCHEDULED" || m.kickoff < now}
-                />
-              )}
-            </div>
-          </Card>
-        </FadeIn>
-        )}
-
-        <MatchContext ctx={ctx} h2h={h2h} home={m.homeTeam} away={m.awayTeam} competition={m.competition.name} />
-      </div>
+              </div>
+            ),
+          },
+          {
+            id: "series",
+            label: "Séries",
+            content: <SeriesCard home={homeT} away={awayT} data={{ home: ins.home, away: ins.away }} />,
+          },
+          {
+            id: "duel",
+            label: "Face-à-face",
+            content: (
+              <FaceOff
+                home={homeT}
+                away={awayT}
+                games={{ home: ins.home.games, away: ins.away.games }}
+                players={{ home: ins.home.players.map((p) => p.profile), away: ins.away.players.map((p) => p.profile) }}
+                averages={ins.averages}
+              />
+            ),
+          },
+          ...(m.stats.length > 0 || m.events.length > 0
+            ? [
+                {
+                  id: "stats",
+                  label: finished || isLive ? "Stats du match" : "Stats",
+                  content: (
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
+                      {m.stats.length > 0 && (
+                        <Card>
+                          <CardHeader title="Statistiques collectives" />
+                          <div className="space-y-4 p-4 sm:p-5">
+                            {m.stats.map((s) => <StatBar key={s.id} label={s.label} home={s.home} away={s.away} unit={s.unit} colors={colors} />)}
+                          </div>
+                        </Card>
+                      )}
+                      {m.events.length > 0 && (
+                        <Card>
+                          <CardHeader title="Événements" />
+                          <ol className="relative space-y-2.5 p-4 sm:p-5">
+                            {m.events.map((e) => (
+                              <li key={e.id} className={cn("flex items-center gap-2.5 text-sm", e.side === "AWAY" && "flex-row-reverse text-right")}>
+                                <span className="data w-8 shrink-0 text-center text-xs text-ink-3">{e.minute}&apos;</span>
+                                <EventIcon type={e.type} />
+                                <span className="min-w-0">
+                                  <span className="block truncate">{e.player}</span>
+                                  {e.detail && <span className="block truncate text-[11px] text-ink-3">{e.detail}</span>}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        </Card>
+                      )}
+                    </div>
+                  ),
+                },
+              ]
+            : []),
+          ...(m.lineups.length > 0
+            ? [
+                {
+                  id: "compos",
+                  label: "Compos",
+                  content: (
+                    <Card>
+                      <CardHeader title="Compositions" />
+                      <div className="grid grid-cols-2 gap-4 p-4 sm:p-5">
+                        {[
+                          { team: m.homeTeam, list: home, formation: m.homeFormation, color: colors.home },
+                          { team: m.awayTeam, list: away, formation: m.awayFormation, color: colors.away },
+                        ].map(({ team, list, formation, color }) => (
+                          <div key={team.id} className="min-w-0">
+                            <p className="mb-1 flex items-center gap-1.5 truncate text-xs font-medium text-ink-2">
+                              <i className="size-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
+                              {team.name}
+                            </p>
+                            {formation && <p className="data mb-2 text-[11px] text-ink-3">{formation}</p>}
+                            <ul className="space-y-1.5">
+                              {list.map((p, i) => (
+                                <li key={p.id} className={cn("flex items-center gap-2 text-xs", !p.starter && "text-ink-3", !p.starter && list[i - 1]?.starter && "mt-3 border-t border-line pt-3")}>
+                                  <span className="tabular w-5 text-right text-ink-3">{p.number}</span>
+                                  <span className="w-7 text-[10px] text-ink-3">{p.position === "SUB" ? "" : p.position}</span>
+                                  <span className="truncate">{p.name}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </Card>
+                  ),
+                },
+              ]
+            : []),
+          ...(showOdds
+            ? [
+                {
+                  id: "cotes",
+                  label: "Cotes",
+                  content: (
+                    <Card>
+                      <CardHeader title="Cotes" hint={m.odds[0] ? <Provenance source={m.odds[0].isDemo ? m.odds[0].bookmaker : "The Odds API · meilleure cote"} fetchedAt={m.odds[0].fetchedAt} isDemo={m.odds[0].isDemo} /> : undefined} />
+                      <div className="p-4 sm:p-5">
+                        {m.odds.length === 0 ? (
+                          <EmptyState icon={<CircleDot className="size-4" />} title="Cotes pas encore publiées">Les bookmakers n&apos;ont pas encore ouvert ce match ; elles apparaîtront automatiquement.</EmptyState>
+                        ) : (
+                          <OddsPicker
+                            matchId={m.id}
+                            matchLabel={`${m.homeTeam.name} – ${m.awayTeam.name}`}
+                            competition={m.competition.name}
+                            quotes={m.odds.filter((o) => o.market === "1X2" || o.market === "Plus/Moins 2,5").map((o) => ({ id: o.id, market: o.market, selection: o.selection, price: o.price, bookmaker: o.bookmaker, avgPrice: o.avgPrice, winamax: o.winamax }))}
+                            disabled={m.status !== "SCHEDULED" || m.kickoff < now}
+                          />
+                        )}
+                      </div>
+                    </Card>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
     </div>
   );
 }
@@ -210,7 +274,7 @@ function TeamBlock({ name, short, crest }: { name: string; short: string; crest:
   );
 }
 
-function StatBar({ label, home, away, unit }: { label: string; home: number; away: number; unit: string | null }) {
+function StatBar({ label, home, away, unit, colors }: { label: string; home: number; away: number; unit: string | null; colors: { home: string; away: string } }) {
   const total = home + away || 1;
   const hp = (home / total) * 100;
   const fmt = (v: number) => `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(v)}${unit ?? ""}`;
@@ -223,10 +287,10 @@ function StatBar({ label, home, away, unit }: { label: string; home: number; awa
       </div>
       <div className="flex h-1.5 gap-0.5">
         <div className="flex flex-1 justify-end overflow-hidden rounded-l-full bg-surface-3">
-          <div className={cn("h-full rounded-l-full", home >= away ? "bg-ink" : "bg-ink-3")} style={{ width: `${hp}%` }} />
+          <div className="h-full rounded-l-full" style={{ width: `${hp}%`, background: home >= away ? colors.home : "var(--color-line-strong)" }} />
         </div>
         <div className="flex-1 overflow-hidden rounded-r-full bg-surface-3">
-          <div className={cn("h-full rounded-r-full", away >= home ? "bg-ink" : "bg-ink-3")} style={{ width: `${100 - hp}%` }} />
+          <div className="h-full rounded-r-full" style={{ width: `${100 - hp}%`, background: away >= home ? colors.away : "var(--color-line-strong)" }} />
         </div>
       </div>
     </div>

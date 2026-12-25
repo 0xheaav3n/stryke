@@ -6,7 +6,7 @@
  */
 
 export interface EspnSummary {
-  header?: { id?: string; competitions?: { date?: string; competitors?: { homeAway?: string; score?: string | null; team?: { id?: string; displayName?: string } }[] }[] };
+  header?: { id?: string; competitions?: { date?: string; competitors?: { homeAway?: string; score?: string | null; team?: { id?: string; displayName?: string; color?: string | null; alternateColor?: string | null } }[] }[] };
   boxscore?: { teams?: { homeAway?: string; team?: { id?: string }; statistics?: { name?: string; displayValue?: string | null }[] }[] };
   rosters?: {
     homeAway?: string;
@@ -67,6 +67,8 @@ export interface ParsedSummary {
   lineups: { side: Side; name: string; number: number; position: string; starter: boolean }[];
   formations: { home: string | null; away: string | null };
   cards: CardEvent[];
+  /** couleurs officielles des deux clubs (« #rrggbb »), principale puis secondaire */
+  colors: { home: string[]; away: string[] };
 }
 
 /** Statistiques d'équipe gardées, mêmes clés que celles de Flashscore (fiche du match, Lab). */
@@ -106,6 +108,9 @@ export const minuteOf = (clock: string | null | undefined) => {
   const m = /^(\d+)/.exec(clock ?? "");
   return m ? Number(m[1]) : null;
 };
+
+const hexColor = (c: string | null | undefined) => (c && /^[0-9a-f]{6}$/i.test(c) ? `#${c.toLowerCase()}` : null);
+const teamColorsOf = (t?: { color?: string | null; alternateColor?: string | null }) => [hexColor(t?.color), hexColor(t?.alternateColor)].filter((c): c is string => !!c);
 
 export function parseSummary(s: EspnSummary): ParsedSummary | null {
   const comp = s.header?.competitions?.[0];
@@ -183,5 +188,9 @@ export function parseSummary(s: EspnSummary): ParsedSummary | null {
     const player = e.participants?.[0]?.athlete?.displayName?.trim();
     if (type && side && minute !== null && player) cards.push({ minute, side, type, player });
   }
-  return { stats, players, lineups, formations, cards };
+  const colors = {
+    home: teamColorsOf(comp?.competitors?.find((c) => c.homeAway === "home")?.team),
+    away: teamColorsOf(comp?.competitors?.find((c) => c.homeAway === "away")?.team),
+  };
+  return { stats, players, lineups, formations, cards, colors };
 }

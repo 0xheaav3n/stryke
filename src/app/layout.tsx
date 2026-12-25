@@ -3,9 +3,6 @@ import { APP_NAME, APP_TAGLINE } from "@/lib/config";
 // Polices auto-hébergées (aucune requête externe : l'app reste locale et privée)
 import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/500.css";
-import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
 import { OPENING_GATE, Opening } from "@/components/brand/opening";
 import { LaunchCover } from "@/components/brand/launch-cover";

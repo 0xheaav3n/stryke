@@ -2,6 +2,7 @@
 ALTER TABLE "Match" ADD COLUMN "detailsAt" DATETIME;
 ALTER TABLE "Match" ADD COLUMN "homeFormation" TEXT;
 ALTER TABLE "Match" ADD COLUMN "awayFormation" TEXT;
+ALTER TABLE "Team" ADD COLUMN "colors" TEXT;
 
 -- CreateTable
 CREATE TABLE "PlayerMatchStat" (

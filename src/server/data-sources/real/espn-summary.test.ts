@@ -35,6 +35,10 @@ describe("parseSummary (fiche ESPN d'un match terminé)", () => {
     expect(p.cards.filter((c) => c.side === "AWAY")).toHaveLength(3);
   });
 
+  it("couleurs officielles des clubs", () => {
+    expect(p.colors).toEqual({ home: ["#6cace4", "#004996"], away: ["#ca3624", "#000000"] });
+  });
+
   it("refuse une fiche sans équipes", () => {
     expect(parseSummary({})).toBeNull();
   });
