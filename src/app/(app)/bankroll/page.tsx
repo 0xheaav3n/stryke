@@ -171,6 +171,7 @@ async function BankrollContent() {
                         <p className={cn("data text-xs font-medium", p > 0 ? "text-pos" : p < 0 ? "text-neg" : "text-ink-3")}>
                           {b.status === "PENDING" ? "—" : formatMoney(p, currency, true)}
                         </p>
+                        {b.status === "VOID" && b.notes?.startsWith("Cashout") ? <p className="text-[10px] text-ink-3">{b.notes}</p> : null}
                         {b.status === "WON" && b.bonus ? <p className="data text-[10px] text-ink-3" title="Boost du bookmaker et arrondi de la cote">dont bonus {formatMoney(b.bonus, currency, true)}</p> : null}
                         <div className="flex items-center gap-1">
                           {b.kind === "COMBO" ? (

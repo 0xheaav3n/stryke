@@ -97,7 +97,8 @@ export async function createBetAction(_prev: ActionState, form: FormData): Promi
 /** Recalcule le statut d'un pari à partir de ses sélections (sauf s'il est annulé). */
 async function recomputeBet(betId: string) {
   const bet = await db.bet.findUnique({ where: { id: betId }, include: { legs: true } });
-  if (!bet || bet.status === "CANCELLED") return;
+  // annulé, ou clos par cashout : le résultat des sélections ne change plus le pari
+  if (!bet || bet.status === "CANCELLED" || bet.notes?.startsWith("Cashout")) return;
   const r = resolveLegs(bet.legs);
   await db.bet.update({
     where: { id: betId },
@@ -231,7 +232,7 @@ export async function importTicketsAction(_prev: ActionState, form: FormData): P
           settledOdds: t.settledOdds,
           bonus: t.bonus,
           freebet: t.freebet,
-          notes: t.payout !== null ? `Ticket importé${t.freebet ? " · freebet" : ""} · gains affichés ${t.payout.toFixed(2).replace(".", ",")} €` : "Ticket importé",
+          notes: t.cashout ? `Cashout · ${t.payout!.toFixed(2).replace(".", ",")} € récupérés` : t.payout !== null ? `Ticket importé${t.freebet ? " · freebet" : ""} · gains affichés ${t.payout.toFixed(2).replace(".", ",")} €` : "Ticket importé",
           placedAt: t.placedAt,
           settledAt: t.status === "PENDING" ? null : t.placedAt,
           legs: { create: legs.map((l, i) => ({ ...l, position: i })) },

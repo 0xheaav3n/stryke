@@ -15,6 +15,8 @@ import { resolveLegs, totalOdds, type LegStatus } from "./combo";
  * remboursé ; rien = en attente). Les séparateurs « · » et « | » sont acceptés.
  * Freebet : « Freebet » dans l'en-tête (« Combiné freebet · … » ou « Freebet · … ») ; les gains sont alors ceux du
  * bookmaker sans la mise offerte (mise × (cote − 1)).
+ * Cashout : « Cashout » dans l'en-tête (« Combiné cashout · … · gains 2,12 ») : le ticket est clos au montant
+ * récupéré, quel que soit ensuite le résultat des sélections (résultat compté : gains − mise).
  * Les paris courants sont traduits dans les noms de l'application (Résultat → 1X2, Nombre de buts → Plus/Moins…),
  * pour que le bilan du Lab reconnaisse un pronostic joué.
  */
@@ -40,8 +42,11 @@ export interface Ticket {
   settledOdds: number | null;
   /** mise offerte par le bookmaker */
   freebet: boolean;
-  /** complément au gain (boost du bookmaker, arrondi de la cote) pour retrouver exactement ses gains */
+  /** complément au gain (boost du bookmaker, arrondi de la cote) pour retrouver exactement ses gains ;
+   *  pour un cashout, montant récupéré moins la mise */
   bonus: number | null;
+  /** ticket clos avant la fin au montant proposé par le bookmaker */
+  cashout: boolean;
 }
 export interface ImportResult {
   tickets: Ticket[];
@@ -131,6 +136,7 @@ function parseBlock(lines: string[], now: Date, n: number): { ticket: Ticket | n
   const header = lines[0]!;
   if (!/^(combin|simple|freebet|free bet)/i.test(norm(header))) return { ticket: null, error: `${where} : la première ligne doit commencer par « Combiné », « Simple » ou « Freebet ».` };
   const freebet = /\bfree ?bet\b/.test(norm(header));
+  const cashout = /\bcash ?out\b/.test(norm(header));
   const placedAt = parseDate(header, now);
   if (!placedAt) return { ticket: null, error: `${where} : date introuvable (ex. 17/12 16:39).` };
   const stakeM = /mise\s*:?\s*([\d\s]+(?:[.,]\d+)?)/i.exec(header);
@@ -156,8 +162,13 @@ function parseBlock(lines: string[], now: Date, n: number): { ticket: Ticket | n
   if (!legs.length) return { ticket: null, error: `${where} : aucune sélection sous l'en-tête.` };
   if (/^simple/i.test(norm(header)) && legs.length > 1) return { ticket: null, error: `${where} : un « Simple » n'a qu'une sélection.` };
 
-  const r = resolveLegs(legs);
   const odds = totalOdds(legs);
+  if (cashout) {
+    if (payout === null) return { ticket: null, error: `${where} : indiquez le montant récupéré au cashout (ex. gains 2,12).` };
+    if (freebet) return { ticket: null, error: `${where} : cashout d'un freebet non pris en charge.` };
+    return { ticket: { placedAt, stake, payout, legs, odds, status: "VOID", settledOdds: 1, freebet, bonus: round2(payout - stake), cashout }, error: null };
+  }
+  const r = resolveLegs(legs);
   let bonus: number | null = null;
   if (r.status === "WON" && payout !== null && r.effectiveOdds) {
     // freebet : le bookmaker ne rend pas la mise offerte
@@ -170,7 +181,7 @@ function parseBlock(lines: string[], now: Date, n: number): { ticket: Ticket | n
   }
   if (r.status === "LOST" && payout !== null && payout > 0)
     return { ticket: null, error: `${where} : une sélection est perdue mais les gains ne sont pas nuls.` };
-  return { ticket: { placedAt, stake, payout, legs, odds, status: r.status, settledOdds: r.effectiveOdds, freebet, bonus }, error: null };
+  return { ticket: { placedAt, stake, payout, legs, odds, status: r.status, settledOdds: r.effectiveOdds, freebet, bonus, cashout }, error: null };
 }
 
 export function parseTickets(text: string, now = new Date()): ImportResult {

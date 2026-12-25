@@ -25,6 +25,8 @@ export interface BetLike {
 export function betProfit(b: Pick<BetLike, "odds" | "stake" | "status" | "settledOdds" | "bonus" | "freebet">): number {
   if (b.status === "WON") return round2(b.stake * ((b.settledOdds ?? b.odds) - 1) + (b.bonus ?? 0));
   if (b.status === "LOST") return b.freebet ? 0 : -b.stake;
+  // ticket clos par cashout : enregistré « remboursé », avec l'écart entre montant récupéré et mise
+  if (b.status === "VOID") return round2(b.bonus ?? 0);
   return 0;
 }
 

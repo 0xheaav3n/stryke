@@ -24,7 +24,8 @@ export async function settleFromResults(db: PrismaClient) {
   }
   for (const betId of touched) {
     const bet = await db.bet.findUnique({ where: { id: betId }, include: { legs: true } });
-    if (!bet) continue;
+    // clos par cashout : le résultat des sélections ne change plus le pari
+    if (!bet || bet.notes?.startsWith("Cashout")) continue;
     const r = resolveLegs(bet.legs);
     await db.bet.update({
       where: { id: betId },

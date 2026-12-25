@@ -96,3 +96,20 @@ Pontarlier – Saint-Étienne · Saint-Étienne + plus de 1,5 · Oui · 1,59 · 
     expect(parseTickets(TEXT, now).tickets.every((t) => !t.freebet)).toBe(true);
   });
 });
+
+describe("cashout", () => {
+  it("ticket clos au montant récupéré, quel que soit le résultat des sélections", () => {
+    const text = `Combiné cashout · 20/12 14:43 · mise 2,75 · gains 2,12
+Equipe A – Equipe B · Résultat · Match nul · 4,90 · perdu
+Equipe C – Equipe D · Résultat · Match nul · 7,50 · perdu`;
+    const { tickets, errors } = parseTickets(text, new Date("2026-12-25T12:00:00Z"));
+    expect(errors).toEqual([]);
+    const t = tickets[0]!;
+    expect(t).toMatchObject({ cashout: true, status: "VOID", bonus: -0.63 });
+    expect(betProfit({ ...t })).toBe(-0.63);
+  });
+  it("cashout sans montant : refusé", () => {
+    expect(parseTickets("Combiné cashout · 20/12 · mise 2\nA – B · Résultat · A · 2 · perdu").errors.length).toBe(1);
+  });
+});
+
