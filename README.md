@@ -129,7 +129,7 @@ pour les mettre à jour (nouvelle saison, promus, changement de logo) :
 npx tsx scripts/fetch-logos.ts
 ```
 
-Le crédit « Logos : football-logos.cc » est obligatoire : il est affiché dans l'application (ligne des sources, classement)
+Le crédit « Logos : football-logos.cc » est obligatoire : il est affiché dans l'application (Bankroll, en bas : « Sources, crédits et mentions »)
 et doit y rester. Les logos sont la propriété de leurs clubs, ligues et fédérations ; ils sont utilisés ici à titre
 informatif, sans usage commercial ni lien avec ces organisations.
 

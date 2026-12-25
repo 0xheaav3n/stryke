@@ -1,7 +1,6 @@
 import { Database } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { LogoCredit } from "./logo-credit";
 
 /** Ligne de traçabilité : d'où vient la donnée et quand elle a été récupérée. */
 export function Provenance({ source, fetchedAt, isDemo, className }: { source: string; fetchedAt: Date | null; isDemo: boolean; className?: string }) {
@@ -13,8 +12,6 @@ export function Provenance({ source, fetchedAt, isDemo, className }: { source: s
       </span>
       <span aria-hidden>·</span>
       <span>récupéré {fetchedAt ? `le ${formatDateTime(fetchedAt)}` : "— jamais"}</span>
-      <span aria-hidden>·</span>
-      <LogoCredit />
     </p>
   );
 }

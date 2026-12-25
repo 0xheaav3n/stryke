@@ -24,6 +24,7 @@ import { cn } from "@/lib/cn";
 import { BankrollSetup } from "@/features/bankroll/bankroll-setup";
 import { getBankroll } from "@/server/services/bankroll";
 import { waitReason } from "@/features/bankroll/settle-extra";
+import { CreditsPanel } from "@/features/bankroll/credits-panel";
 import { AddTicketsButton } from "@/features/bankroll/add-tickets-button";
 import { settleFromResults } from "@/server/data-sources/settle";
 import { BANKROLL_TAG, invalidateTag } from "@/server/cache";
@@ -301,6 +302,12 @@ async function BankrollContent() {
               <p className="mt-2 text-[11px] text-ink-3">Le capital actuel est recalculé à partir du capital initial et des paris réglés.</p>
             </div>
           </details>
+        </Card>
+      </FadeIn>
+
+      <FadeIn index={8}>
+        <Card>
+          <CreditsPanel />
         </Card>
       </FadeIn>
     </div>

@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
-import { LogoCredit } from "@/components/ui/logo-credit";
 import { LeaguePicker } from "@/features/matches/league-picker";
 import { leagueInfo } from "@/features/matches/league-logos";
 import { getTable, listTables, seasonStart } from "@/server/services/standings";
@@ -101,7 +100,6 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
         </table>
       </div>
       <p className="mt-3 text-xs text-ink-3">Touche un club pour voir sa fiche : derniers matchs, bilan de la saison, buteurs.</p>
-      <LogoCredit className="mt-1 block" />
     </div>
   );
 }

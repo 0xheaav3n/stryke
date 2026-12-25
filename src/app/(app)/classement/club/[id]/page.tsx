@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { ChevronRight } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
-import { LogoCredit } from "@/components/ui/logo-credit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
@@ -153,7 +152,6 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
           <p className="mt-2 text-[11px] text-ink-3">Matchs dont la fiche détaillée existe.</p>
         </>
       )}
-      <LogoCredit className="mt-6 block" />
     </div>
   );
 }
