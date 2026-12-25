@@ -140,13 +140,13 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
           <Title>Buteurs et passeurs</Title>
           <div className="overflow-hidden rounded-2xl border border-line bg-surface">
             {scorers.map((s, i) => (
-              <div key={s.name} className="flex items-center gap-3 border-t border-line px-3.5 py-2.5 first:border-t-0">
+              <Link key={s.playerRef} href={`/classement/joueur/${encodeURIComponent(s.playerRef)}`} className="flex items-center gap-3 border-t border-line px-3.5 py-2.5 first:border-t-0 hover:bg-surface-2">
                 <span className="data w-4 text-xs text-ink-3">{i + 1}</span>
                 <p className="min-w-0 flex-1 truncate text-sm">{s.name}</p>
                 <span className="data text-xs text-ink-3">{s.games} m.</span>
                 <span className="data w-10 text-right text-sm font-semibold" style={{ color: ink }}>{s.goals} b</span>
                 <span className="data w-10 text-right text-sm text-ink-2">{s.assists} p</span>
-              </div>
+              </Link>
             ))}
           </div>
           <p className="mt-2 text-[11px] text-ink-3">Matchs dont la fiche détaillée existe.</p>

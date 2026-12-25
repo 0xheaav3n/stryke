@@ -11,6 +11,8 @@ import { LeaguePicker } from "@/features/matches/league-picker";
 import { leagueInfo } from "@/features/matches/league-logos";
 import { fetchMissingTables, getTable, listTables, seasonStart } from "@/server/services/standings";
 import { invalidateFootball } from "@/server/cache";
+import { PlayersView } from "@/features/players/players-view";
+import { statOf } from "@/features/players/logic";
 
 export const metadata = { title: "Classement" };
 
@@ -39,12 +41,11 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
   const current = tables.find((t) => t.id === sp.c) ?? tables[0]!;
   const { rows } = await getTable(current.id);
   const info = leagueInfo(current);
+  const stat = statOf(typeof sp.s === "string" ? sp.s : undefined).key;
   const y = seasonStart(new Date()).getUTCFullYear() % 100;
 
-  return (
-    <div>
-
-      <div className="overflow-hidden rounded-3xl border border-line bg-surface">
+  const players = sp.v === "joueurs";
+  const header = (
         <div className="flex items-center gap-2 px-4 pb-2 pt-3 sm:px-5">
           {info.logo && (
             // eslint-disable-next-line @next/next/no-img-element -- logo distant
@@ -55,9 +56,33 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
           <LeaguePicker
             className="ml-auto"
             active={current.id}
-            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, dark: i.dark, href: `/classement?c=${encodeURIComponent(t.id)}` }; })}
+            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, dark: i.dark, href: `/classement?c=${encodeURIComponent(t.id)}${players ? `&v=joueurs&s=${stat}` : ""}` }; })}
           />
         </div>
+  );
+  const tabs = (
+    <nav className="mb-4 flex gap-6 border-b border-line" aria-label="Vue">
+      {[["Équipes", `/classement?c=${encodeURIComponent(current.id)}`, !players], ["Joueurs", `/classement?c=${encodeURIComponent(current.id)}&v=joueurs`, players]].map(([label, href, on]) => (
+        <Link key={label as string} href={href as string} scroll={false} aria-current={on ? "page" : undefined} className={cn("relative pb-2.5 text-[15px]", on ? "font-semibold text-ink" : "text-ink-3 hover:text-ink-2")}>
+          {label}
+          {on && <span className="absolute inset-x-1 -bottom-px h-[3px] rounded-full bg-ink" />}
+        </Link>
+      ))}
+    </nav>
+  );
+  if (players)
+    return (
+      <div>
+        {tabs}
+        <PlayersView competition={current} stat={stat} q={typeof sp.q === "string" ? sp.q : ""} header={header} />
+      </div>
+    );
+
+  return (
+    <div>
+      {tabs}
+      <div className="overflow-hidden rounded-3xl border border-line bg-surface">
+        {header}
         <table className="w-full text-[15px]">
           <thead>
             <tr className="text-[12px] text-ink-3">

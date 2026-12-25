@@ -27,7 +27,7 @@ describe("ESPN", () => {
   it("convertit un match terminé, à venir et en direct", () => {
     const done = espnMatch(ev({ name: "STATUS_FULL_TIME", state: "post", completed: true, hs: "0", as: "2" }), "BE1", [])!;
     expect(done.match).toMatchObject({ ref: "es-401878924", status: "FINISHED", homeScore: 0, awayScore: 2, competitionRef: "fd-c-BE1", homeTeamRef: "es-t-938" });
-    expect(done.competition.name).toBe("Pro League (Belgique)");
+    expect(done.competition.name).toBe("Pro League");
     const pre = espnMatch(ev({}), "BE1", [])!;
     expect(pre.match).toMatchObject({ status: "SCHEDULED", homeScore: null });
     const live = espnMatch(ev({ name: "STATUS_SECOND_HALF", state: "in", clock: "90'+5'", hs: "1", as: "1" }), "BE1", [])!;

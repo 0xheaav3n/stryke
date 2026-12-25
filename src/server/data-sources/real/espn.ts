@@ -69,9 +69,9 @@ export const espnMatchRef = (id: string) => `es-${id}`;
 /** Nom en français des compétitions suivies via ESPN. */
 const NAMES: Record<string, string> = {
   FL2: "Ligue 2",
-  BE1: "Pro League (Belgique)",
-  DSL: "Superliga (Danemark)",
-  SPFL: "Premiership (Écosse)",
+  BE1: "Pro League",
+  DSL: "Superliga",
+  SPFL: "Premiership",
   SAU: "Saudi Pro League",
   EL: "Ligue Europa",
   ECL: "Ligue Conférence",

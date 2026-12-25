@@ -102,7 +102,7 @@ export async function getTeamPage(teamId: string, now: Date) {
     upcoming,
     scorers: scorers
       .filter((s) => (s._sum.goals ?? 0) + (s._sum.assists ?? 0) > 0)
-      .map((s) => ({ name: names.get(s.playerRef) ?? "?", goals: s._sum.goals ?? 0, assists: s._sum.assists ?? 0, games: s._count._all }))
+      .map((s) => ({ playerRef: s.playerRef, name: names.get(s.playerRef) ?? "?", goals: s._sum.goals ?? 0, assists: s._sum.assists ?? 0, games: s._count._all }))
       .sort((a, b) => b.goals - a.goals || b.assists - a.assists)
       .slice(0, 6),
   };

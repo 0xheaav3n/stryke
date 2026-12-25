@@ -13,7 +13,8 @@ import { parseSummary, type EspnSummary } from "./real/espn-summary";
  * Chaque appel fait au plus UNE requête externe :
  *  - soit le tableau ESPN d'un jour d'une compétition, pour retrouver l'identifiant ESPN de ses matchs ;
  *  - soit la fiche d'un match retrouvé, enregistrée en base.
- * Les matchs les plus récents d'abord, sur les 150 derniers jours : les séries de la journée suivante se remplissent vite.
+ * Les matchs les plus récents d'abord, sur toute la saison : les séries de la journée suivante se remplissent vite,
+ * puis le reste de la saison (stats des joueurs, alimentées en continu).
  */
 
 const KEY = "espn-details";
@@ -37,6 +38,12 @@ export interface DetailsStepResult {
   did: string;
   changed: boolean;
   error?: string;
+}
+
+/** Début de la fenêtre : toute la saison (depuis le 1er juillet), et au moins les 150 derniers jours. */
+export function windowStart(now: Date) {
+  const y = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  return new Date(Math.min(Date.UTC(y, 6, 1), now.getTime() - WINDOW_DAYS * 86400_000));
 }
 
 const ageMs = (iso: string | undefined, now: Date) => (iso ? now.getTime() - new Date(iso).getTime() : Infinity);
@@ -71,7 +78,7 @@ export async function espnDetailsStep(now = new Date()): Promise<DetailsStepResu
       ...followedMatchWhere(),
       status: "FINISHED",
       detailsAt: null,
-      kickoff: { gte: new Date(now.getTime() - WINDOW_DAYS * 86400_000), lte: new Date(now.getTime() - AFTER_FULL_TIME_MS) },
+      kickoff: { gte: windowStart(now), lte: new Date(now.getTime() - AFTER_FULL_TIME_MS) },
     },
     select: {
       id: true,
