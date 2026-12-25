@@ -29,7 +29,7 @@ export function espnLeagues(spec = process.env.ESPN_LEAGUES?.trim() || "FL2:fra.
     .split(",")
     .map((p) => p.trim().split(":"))
     .filter((p) => p.length === 2 && /^[A-Z0-9]{2,5}$/.test(p[0]!.toUpperCase()) && /^[a-z0-9._]+$/.test(p[1]!))
-    .map(([code, slug]) => ({ code: code!.toUpperCase(), slug: slug!, cup: slug!.startsWith("uefa.") || slug! in DOMESTIC_CUPS, area: DOMESTIC_CUPS[slug!] ?? null }));
+    .map(([code, slug]) => ({ code: code!.toUpperCase(), slug: slug!, cup: slug!.startsWith("uefa.") || slug! in DOMESTIC_CUPS, table: !(slug! in DOMESTIC_CUPS), area: DOMESTIC_CUPS[slug!] ?? null }));
 }
 
 export interface EspnTeam {
@@ -188,7 +188,7 @@ export function espnMatch(e: EspnEvent, code: string, known: KnownTeam[]): { mat
   };
 }
 
-/** Classement ESPN au format interne (championnats seulement). */
+/** Classement ESPN au format interne (championnats et phase de ligue des coupes d'Europe ; pas les coupes nationales). */
 export function espnStandingRows(data: EspnStandings, code: string) {
   const comp = espnCompetition(code);
   const entries = data.children?.[0]?.standings?.entries ?? data.standings?.entries ?? [];

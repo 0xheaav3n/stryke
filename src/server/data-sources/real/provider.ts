@@ -104,7 +104,7 @@ export async function fetchEspnMonth(cfg: RealConfig, code: string, month: strin
 /** Classement d'un championnat suivi via ESPN. */
 export async function fetchEspnStandings(cfg: RealConfig, code: string) {
   const league = cfg.espnLeagues.find((l) => l.code === code);
-  if (!league || league.cup) throw new SourceError(`Pas de classement ESPN pour ${code}.`);
+  if (!league || !league.table) throw new SourceError(`Pas de classement ESPN pour ${code}.`);
   const { data } = await getJson<EspnStandings>(`${ESPN_BASE}/v2/sports/soccer/${league.slug}/standings`, { source: "ESPN", noWait: true });
   return espnStandingRows(data, code);
 }

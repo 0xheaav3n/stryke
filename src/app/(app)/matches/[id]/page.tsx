@@ -93,7 +93,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </div>
           <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pb-9 pt-7 sm:px-8">
-            <TeamBlock name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} rank={rankLabel(ctx.home)} />
+            <TeamBlock id={m.homeTeamId} name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} rank={rankLabel(ctx.home)} />
             <div className="text-center">
               {hasScore ? (
                 <p className={cn("figure text-5xl font-semibold tracking-tight", isLive && "text-accent")}>
@@ -106,7 +106,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
               {m.htHome != null && m.htAway != null && (finished || isLive) && <p className="data mt-0.5 text-[11px] text-ink/70">MT {m.htHome}–{m.htAway}</p>}
               {watch && <LiveRefresher matchId={m.id} signature={liveSignature(m)} />}
             </div>
-            <TeamBlock name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} rank={rankLabel(ctx.away)} />
+            <TeamBlock id={m.awayTeamId} name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} rank={rankLabel(ctx.away)} />
           </div>
           <div className="relative flex items-center justify-between gap-3 px-4 pb-3 sm:px-5">
             <Provenance source={m.source.toUpperCase()} fetchedAt={m.fetchedAt} isDemo={m.isDemo} />
@@ -272,13 +272,13 @@ function rankLabel(s: { position: number; points: number } | null) {
   return s ? `${s.position}${s.position === 1 ? "er" : "e"} · ${s.points} pts` : null;
 }
 
-function TeamBlock({ name, short, crest, rank }: { name: string; short: string; crest: string | null; rank: string | null }) {
+function TeamBlock({ id, name, short, crest, rank }: { id: string; name: string; short: string; crest: string | null; rank: string | null }) {
   return (
-    <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+    <Link href={`/classement/club/${encodeURIComponent(id)}`} className="flex min-w-0 flex-col items-center gap-2 text-center">
       <TeamCrest src={crest} short={short} name={name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
       <span className="line-clamp-2 text-[15px] font-semibold leading-tight">{name}</span>
       {rank && <span className="data -mt-1 text-[11px] text-ink/65">{rank}</span>}
-    </div>
+    </Link>
   );
 }
 

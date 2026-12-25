@@ -19,9 +19,9 @@ const ev = (over: Partial<EspnEvent["status"]["type"]> & { clock?: string; hs?: 
 describe("ESPN", () => {
   it("lit la liste des compétitions suivies", () => {
     expect(espnLeagues("FL2:fra.2,BE1:bel.1,ECL:uefa.europa.conf")).toEqual([
-      { code: "FL2", slug: "fra.2", cup: false, area: null },
-      { code: "BE1", slug: "bel.1", cup: false, area: null },
-      { code: "ECL", slug: "uefa.europa.conf", cup: true, area: null },
+      { code: "FL2", slug: "fra.2", cup: false, table: true, area: null },
+      { code: "BE1", slug: "bel.1", cup: false, table: true, area: null },
+      { code: "ECL", slug: "uefa.europa.conf", cup: true, table: true, area: null },
     ]);
   });
   it("convertit un match terminé, à venir et en direct", () => {

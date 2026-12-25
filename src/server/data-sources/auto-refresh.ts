@@ -128,7 +128,7 @@ async function nextEspnStep(st: RefreshState, now: Date): Promise<{ step: SyncSt
       const key = `${l.code}|${m}`;
       if (age(es.at[key], now) > ESPN_MONTH_MS) return { step: { kind: "espn-month", code: l.code, month: m }, key, hot: false };
     }
-  for (const l of leagues.filter((x) => !x.cup)) {
+  for (const l of leagues.filter((x) => x.table)) {
     const key = `table|${l.code}`;
     if (age(es.at[key], now) > ESPN_TABLE_MS) return { step: { kind: "espn-standings", code: l.code }, key, hot: false };
   }
