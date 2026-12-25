@@ -13,7 +13,10 @@ import { cn } from "@/lib/cn";
 import { getDataFreshness, listCompetitions, listMatches, parisDay } from "@/server/services/matches";
 import { Reveal } from "@/components/ui/reveal";
 import { matchGlance } from "@/server/services/glance";
-import { LeagueRail } from "@/features/matches/league-rail";
+import { LeaguePicker } from "@/features/matches/league-picker";
+import { leagueInfo } from "@/features/matches/league-logos";
+
+const pick = (i: { code: string; logo: string | null }) => ({ code: i.code, logo: i.logo });
 import { sortCompetitions } from "@/features/standings/logic";
 import { db } from "@/server/db";
 
@@ -101,12 +104,19 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
         <Provenance source={freshness.provider.name} fetchedAt={freshness.lastSync?.finishedAt ?? null} isDemo={freshness.provider.isFictional} />
       </div>
 
-      <form action="/matches" className="relative" role="search">
+      <div className="flex gap-2">
+      <form action="/matches" className="relative min-w-0 flex-1" role="search">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
         <input name="q" defaultValue={q} placeholder="Rechercher une équipe…" className="field pl-9" autoComplete="off" enterKeyHint="search" />
         {competition && <input type="hidden" name="competition" value={competition} />}
         {q && <input type="hidden" name="day" value="all" />}
       </form>
+        <LeaguePicker
+          active={competition ?? null}
+          all={{ href: href({ competition: undefined }), count: day ? dayAll.length : undefined }}
+          items={sortCompetitions(competitions).map((c) => ({ id: c.id, name: c.name, ...pick(leagueInfo(c)), href: href({ competition: c.id }), count: day ? (counts.get(c.id) ?? 0) : undefined }))}
+        />
+      </div>
 
       {/* Dates */}
       <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -121,13 +131,6 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
         })}
         <Chip href={href({ day: "all" })} active={!day} strong>Toutes dates</Chip>
       </div>
-
-      {/* Championnats */}
-      <LeagueRail
-        active={competition ?? null}
-        all={{ href: href({ competition: undefined }), count: day ? dayAll.length : undefined }}
-        items={sortCompetitions(competitions).map((c) => ({ id: c.id, name: c.name, href: href({ competition: c.id }), count: day ? (counts.get(c.id) ?? 0) : undefined }))}
-      />
 
       {/* Filtres */}
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">

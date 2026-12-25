@@ -7,7 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TeamCrest } from "@/components/ui/team-crest";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
-import { LeagueRail } from "@/features/matches/league-rail";
+import { LeaguePicker } from "@/features/matches/league-picker";
+import { leagueInfo } from "@/features/matches/league-logos";
 import { getTable, listTables, seasonStart } from "@/server/services/standings";
 
 export const metadata = { title: "Classement" };
@@ -34,18 +35,25 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
   if (!tables.length) return <EmptyState icon={<Trophy className="size-5" />} title="Pas encore de classement">Les classements arrivent avec la prochaine mise à jour des données.</EmptyState>;
   const current = tables.find((t) => t.id === sp.c) ?? tables[0]!;
   const { rows } = await getTable(current.id);
+  const info = leagueInfo(current);
   const y = seasonStart(new Date()).getUTCFullYear() % 100;
 
   return (
     <div>
-      <div className="mb-4">
-        <LeagueRail active={current.id} items={tables.map((t) => ({ id: t.id, name: t.name, href: `/classement?c=${encodeURIComponent(t.id)}` }))} />
-      </div>
 
       <div className="overflow-hidden rounded-3xl border border-line bg-surface">
-        <div className="flex items-baseline gap-2 px-4 pb-2 pt-4 sm:px-5">
-          <h2 className="text-lg font-semibold tracking-tight">{current.name}</h2>
-          <span className="data text-sm text-ink-3">{y}/{y + 1}</span>
+        <div className="flex items-center gap-2 px-4 pb-2 pt-3 sm:px-5">
+          {info.logo && (
+            // eslint-disable-next-line @next/next/no-img-element -- logo distant
+            <img src={info.logo} alt="" className="size-6 object-contain" />
+          )}
+          <h2 className="truncate text-lg font-semibold tracking-tight">{current.name}</h2>
+          <span className="data shrink-0 text-sm text-ink-3">{y}/{y + 1}</span>
+          <LeaguePicker
+            className="ml-auto"
+            active={current.id}
+            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, href: `/classement?c=${encodeURIComponent(t.id)}` }; })}
+          />
         </div>
         <table className="w-full text-[15px]">
           <thead>

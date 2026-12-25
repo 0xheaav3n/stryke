@@ -6,28 +6,28 @@ import { compCode } from "@/features/standings/logic";
  */
 const ESPN = (id: number, dark = true) => `https://a.espncdn.com/i/leaguelogos/soccer/${dark ? "500-dark" : "500"}/${id}.png`;
 
-const LEAGUES: Record<string, { logo: string | null; short: string }> = {
-  FL1: { logo: ESPN(9), short: "Ligue 1" },
-  PL: { logo: ESPN(23), short: "Premier L." },
-  PD: { logo: ESPN(15), short: "LaLiga" },
-  SA: { logo: ESPN(12), short: "Serie A" },
-  BL1: { logo: ESPN(10), short: "Bundesliga" },
-  FL2: { logo: ESPN(96), short: "Ligue 2" },
-  ELC: { logo: ESPN(24), short: "Champ." },
-  PPL: { logo: ESPN(14), short: "Portugal" },
-  DED: { logo: ESPN(11), short: "Eredivisie" },
-  BE1: { logo: ESPN(6), short: "Belgique" },
-  CL: { logo: ESPN(2), short: "C1" },
-  EL: { logo: ESPN(2310), short: "C3" },
-  ECL: { logo: ESPN(20296), short: "C4" },
-  CDF: { logo: ESPN(182), short: "Coupe Fr." },
-  FAC: { logo: ESPN(40), short: "FA Cup" },
-  EFL: { logo: ESPN(41), short: "EFL Cup" },
-  CDR: { logo: ESPN(80), short: "Copa Rey" },
-  CIT: { logo: ESPN(2192, false), short: "Coppa It." },
-  DFB: { logo: ESPN(2061), short: "DFB" },
-  KNVB: { logo: ESPN(2196), short: "KNVB" },
-  TCP: { logo: null, short: "Taça" },
+const LEAGUES: Record<string, { logo: string | null; short: string; code: string }> = {
+  FL1: { logo: ESPN(9), short: "Ligue 1", code: "L1" },
+  PL: { logo: ESPN(23), short: "Premier L.", code: "PL" },
+  PD: { logo: ESPN(15), short: "LaLiga", code: "Liga" },
+  SA: { logo: ESPN(12), short: "Serie A", code: "SA" },
+  BL1: { logo: ESPN(10), short: "Bundesliga", code: "BL" },
+  FL2: { logo: ESPN(96), short: "Ligue 2", code: "L2" },
+  ELC: { logo: ESPN(24), short: "Champ.", code: "Champ" },
+  PPL: { logo: ESPN(14), short: "Portugal", code: "POR" },
+  DED: { logo: ESPN(11), short: "Eredivisie", code: "NED" },
+  BE1: { logo: ESPN(6), short: "Belgique", code: "BEL" },
+  CL: { logo: ESPN(2), short: "C1", code: "C1" },
+  EL: { logo: ESPN(2310), short: "C3", code: "C3" },
+  ECL: { logo: ESPN(20296), short: "C4", code: "C4" },
+  CDF: { logo: ESPN(182), short: "Coupe Fr.", code: "CdF" },
+  FAC: { logo: ESPN(40), short: "FA Cup", code: "FA" },
+  EFL: { logo: ESPN(41), short: "EFL Cup", code: "EFL" },
+  CDR: { logo: ESPN(80), short: "Copa Rey", code: "Copa" },
+  CIT: { logo: ESPN(2192, false), short: "Coppa It.", code: "Coppa" },
+  DFB: { logo: ESPN(2061), short: "DFB", code: "DFB" },
+  KNVB: { logo: ESPN(2196), short: "KNVB", code: "KNVB" },
+  TCP: { logo: null, short: "Taça", code: "Taça" },
 };
 
 export function leagueInfo(c: { id: string; name: string }) {
@@ -38,5 +38,5 @@ export function leagueInfo(c: { id: string; name: string }) {
     .map((w) => w[0]!.toUpperCase())
     .join("")
     .slice(0, 3);
-  return { logo: known?.logo ?? null, short: known?.short ?? (c.name.length <= 11 ? c.name : initials), initials };
+  return { logo: known?.logo ?? null, short: known?.short ?? (c.name.length <= 11 ? c.name : initials), code: known?.code ?? initials, initials };
 }
