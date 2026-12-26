@@ -7,6 +7,8 @@ import { AddPick } from "@/features/ai-room/add-pick";
 import { Price } from "@/features/home/lab-advice";
 import { cn } from "@/lib/cn";
 import { playerBets } from "./player-bets";
+import { whyPoints } from "@/features/ai-room/why-points";
+import { WhyList } from "@/features/ai-room/why-list";
 import { readable } from "./summary";
 import { CONSULTANTS, labForMatch } from "@/server/services/lab-advice";
 import { knownPhotos, photosFor } from "@/server/services/player-photos";
@@ -56,7 +58,11 @@ export async function LabAdviceCard({ match, home, away, ins, now }: Props) {
         {t && <span className={cn("ml-auto rounded-full px-2.5 py-0.5 text-[11px] font-semibold", CONF[t.confiance])}>confiance {t.confiance}</span>}
       </div>
       {headline && <p className="px-4 pt-1.5 text-[20px] font-bold leading-tight tracking-tight">{headline}</p>}
-      {why && <p className="line-clamp-4 px-4 pt-1 text-[13px] leading-snug text-ink-2">{why}</p>}
+      {t ? (
+        <WhyList points={whyPoints(t)} className="space-y-1.5 px-4 pt-2" />
+      ) : (
+        why && <p className="line-clamp-4 px-4 pt-1 text-[13px] leading-snug text-ink-2">{why}</p>
+      )}
 
       {outcome && (
         <div className="grid grid-cols-3 gap-2 px-4 pt-3 text-center">

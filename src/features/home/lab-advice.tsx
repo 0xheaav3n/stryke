@@ -8,6 +8,10 @@ import { AddPick, type PickLeg } from "@/features/ai-room/add-pick";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
 import { splitBillet } from "@/features/ai-room/billet-select";
 import { AddAllPicks } from "./add-all-picks";
+import { AddCombo } from "@/features/ai-room/add-combo";
+import { dailyCombos, type Combo } from "@/features/ai-room/combos";
+import { whyPoints } from "@/features/ai-room/why-points";
+import { WhyList } from "@/features/ai-room/why-list";
 import { cn } from "@/lib/cn";
 import { db } from "@/server/db";
 import { getLabToday, labPlayerBets } from "@/server/services/lab-advice";
@@ -52,12 +56,13 @@ export function Price({ odds, value }: { odds: string; value: number | null }) {
 }
 
 /** Une ligne du billet : logos, pari, match et heure, valeur, cote, bouton d'ajout. */
-function PickRow({ m, crests, now }: { m: TableMatch; crests: Crests; now: number }) {
+function PickRow({ m, crests, now, why = false }: { m: TableMatch; crests: Crests; now: number; why?: boolean }) {
   const b = m.pick!;
   const teams = crests.get(m.matchId) ?? { home: { ...m.home, crestUrl: m.home.crest }, away: { ...m.away, crestUrl: m.away.crest } };
   const started = new Date(m.kickoff).getTime() <= now;
   return (
-    <li className={cn("flex items-center gap-3 px-4 py-3", started && "opacity-55")}>
+    <li className={cn("px-4 py-3", started && "opacity-55")}>
+      <div className="flex items-center gap-3">
       <CrestPair home={teams.home} away={teams.away} />
       <Link href={`/matches/${encodeURIComponent(m.matchId)}`} className="min-w-0 flex-1">
         <span className="block line-clamp-2 text-[15px] font-semibold leading-tight">{b.label}</span>
@@ -68,7 +73,36 @@ function PickRow({ m, crests, now }: { m: TableMatch; crests: Crests; now: numbe
       </Link>
       <Price odds={b.unpriced ? `≥ ${n2(b.odds)}` : n2(b.odds)} value={b.unpriced ? null : b.ev} />
       <AddPick disabled={started} leg={legOf(m, b)} />
+      </div>
+      {why && <WhyList points={whyPoints(m)} className="mt-2.5 space-y-1.5 rounded-2xl bg-surface-2/60 p-3" />}
     </li>
+  );
+}
+
+/** Combinés du jour : un prudent et un audacieux, assemblés à partir du billet. */
+function CombosBlock({ combos }: { combos: Combo[] }) {
+  if (!combos.length) return null;
+  return (
+    <div className="border-t border-line">
+      <p className="px-4 pt-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink-3">Combinés du jour</p>
+      <ul className="divide-y divide-line">
+        {combos.map((c) => (
+          <li key={c.kind} className="flex items-center gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <span className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold", c.kind === "prudent" ? "bg-pos/15 text-pos" : "bg-warn/15 text-warn")}>{c.kind === "prudent" ? "Prudent" : "Audacieux"}</span>
+              <p className="mt-1 text-[13px] font-medium leading-snug">{c.legs.map((l) => l.label).join(" · ")}</p>
+              <p className="text-xs text-ink-3">
+                Chance que tout passe : <b className="text-ink-2">{Math.round(c.p * 100)} %</b>
+                {c.value >= 0.02 && <> · la cote paie <b className="text-accent">{Math.round(c.value * 100)} %</b> de plus</>}
+                {c.kind === "audacieux" && " · petite mise"}
+              </p>
+            </div>
+            <OddsBox>{n2(c.odds)}</OddsBox>
+            <AddCombo odds={c.odds} legs={c.legs.map((l) => ({ matchId: l.matchId, matchLabel: l.matchLabel, competition: l.competition, market: l.market, selection: l.selection, odds: l.odds }))} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -124,14 +158,15 @@ export async function LabAdviceCard({ now }: { now: Date }) {
       </p>
       {withPick(best).length > 0 && (
         <ul className="divide-y divide-line border-t border-line">
-          {withPick(best).map((m) => (
-            <PickRow key={m.ref} m={m} crests={crests} now={t} />
+          {withPick(best).map((m, i) => (
+            <PickRow key={m.ref} m={m} crests={crests} now={t} why={i === 0} />
           ))}
         </ul>
       )}
       <Suspense fallback={null}>
         <LabPlayerRows matches={withPick(best).slice(0, 5)} crests={crests} now={t} />
       </Suspense>
+      <CombosBlock combos={dailyCombos(lab.matches, now)} />
       {playable.length > 1 && (
         <div className="border-t border-line px-4 py-3">
           <AddAllPicks legs={playable.map((m) => legOf(m, m.pick!))} />
