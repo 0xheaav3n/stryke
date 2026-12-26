@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LiveRefresher } from "@/features/live/live-refresher";
 import { liveLabel, liveSignature } from "@/features/live/labels";
-import { BrainCircuit, CircleDot, Repeat2, Square } from "lucide-react";
+import { CircleDot, Repeat2, Square } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,7 +23,8 @@ import { Reveal } from "@/components/ui/reveal";
 import { getMatchInsights } from "@/server/services/match-insights";
 import { displayColors } from "@/features/matches/crest-colors";
 import { MatchTabs } from "@/features/matches/match-tabs";
-import { LabPickCard, ScenarioCard } from "@/features/matches/match-overview";
+import { ScenarioCard } from "@/features/matches/match-overview";
+import { LabAdviceCard } from "@/features/matches/lab-advice-card";
 import { SeriesCard } from "@/features/matches/series-card";
 import { FaceOff } from "@/features/matches/face-off";
 import { DuoBackdrop } from "@/features/matches/duo-backdrop";
@@ -109,9 +110,6 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
           </div>
           <div className="relative flex items-center justify-between gap-3 px-4 pb-3 sm:px-5">
             <Provenance source={m.source.toUpperCase()} fetchedAt={m.fetchedAt} isDemo={m.isDemo} />
-            <Link href="/lab" className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/35 px-3 py-1.5 text-xs text-ink backdrop-blur-sm hover:bg-black/50">
-              <BrainCircuit className="size-3.5" /> Lab
-            </Link>
           </div>
         </header>
       </FadeIn>
@@ -124,6 +122,15 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             content: (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
                 <div className="lg:col-span-2">
+                  <LabAdviceCard
+                    match={{ id: m.id, label: `${m.homeTeam.name} – ${m.awayTeam.name}`, competition: m.competition.name, kickoff: m.kickoff, status: m.status }}
+                    home={homeT}
+                    away={awayT}
+                    ins={ins}
+                    now={now}
+                  />
+                </div>
+                <div className="lg:col-span-2">
                   <MatchSummary
                     home={homeT}
                     away={awayT}
@@ -132,10 +139,9 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
                     expectedGoals={m.status === "SCHEDULED" ? (ins.scenario?.expectedGoals ?? null) : null}
                     pick={ins.picks[0] ? { pick: ins.picks[0].pick, probability: ins.picks[0].probability, odds: ins.picks[0].odds, value: ins.picks[0].value, expectedValue: ins.picks[0].expectedValue } : null}
                   />
-                  <p className="mb-1 mt-8 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">Le Lab · scénario</p>
+                  <p className="mb-1 mt-8 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">Scénario</p>
                 </div>
                 {ins.scenario && <ScenarioCard s={ins.scenario} home={homeT} away={awayT} colors={colors} />}
-                <LabPickCard picks={ins.picks} />
                 <HeadToHead h2h={h2h} home={{ ...m.homeTeam, color: colors.home }} away={{ ...m.awayTeam, color: colors.away }} />
               </div>
             ),

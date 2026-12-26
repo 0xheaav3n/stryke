@@ -31,6 +31,11 @@ import { BANKROLL_TAG, invalidateTag } from "@/server/cache";
 import { db } from "@/server/db";
 import { clearDemoBetsAction, deleteBetAction } from "@/server/actions/bankroll";
 import { Reveal } from "@/components/ui/reveal";
+import { SlipBoard } from "@/features/ai-room/lab-billet";
+import { poolOf } from "@/features/ai-room/pool";
+import { LabBilanCard } from "@/features/bankroll/lab-bilan-card";
+import { labBilan, seasonStartOf } from "@/features/bankroll/lab-bilan";
+import { labSettledLegs, labTodayMatches } from "@/server/services/lab-advice";
 
 export const metadata = { title: "Bankroll" };
 
@@ -50,8 +55,17 @@ async function BankrollContent() {
   // règle tout de suite ce qui peut l'être (matchs terminés depuis la dernière mise à jour des données)
   const changed = await settleFromResults(db).catch(() => 0);
   if (changed) invalidateTag(BANKROLL_TAG);
-  const bankroll = await getBankroll();
   const now = new Date();
+  const [bankroll, labToday, labLegs] = await Promise.all([getBankroll(), labTodayMatches(now).catch(() => []), labSettledLegs(now).catch(() => [])]);
+  const bilan = labBilan(labLegs, now);
+  const seasonBets = bankroll.bets.filter((b) => (b.status === "WON" || b.status === "LOST") && !b.isDemo && b.placedAt >= seasonStartOf(now));
+  const seasonStaked = seasonBets.reduce((a, b) => a + (b.freebet ? 0 : b.stake), 0);
+  const mine = {
+    n: seasonBets.length,
+    won: seasonBets.filter((b) => b.status === "WON").length,
+    rate: seasonBets.length ? seasonBets.filter((b) => b.status === "WON").length / seasonBets.length : null,
+    roi: seasonStaked ? seasonBets.reduce((a, b) => a + betProfit(b), 0) / seasonStaked : null,
+  };
   const dups = duplicateIds(bankroll.bets);
   const s = bankroll.summary;
   const currency = bankroll.settings.currency;
@@ -200,6 +214,12 @@ async function BankrollContent() {
         </details>
       </FadeIn>
 
+      <FadeIn index={2}>
+        <section aria-labelledby="paris-titre">
+          <h2 id="paris-titre" className="mb-3 scroll-mt-20 text-lg font-semibold">Mes paris</h2>
+          <SlipBoard pool={poolOf(labToday)} capital={s.currentCapital} />
+        </section>
+      </FadeIn>
 
       {bankroll.exposures.length > 0 && (
         <FadeIn index={3}>
@@ -284,6 +304,10 @@ async function BankrollContent() {
             )}
           </div>
         </Card>
+      </FadeIn>
+
+      <FadeIn index={7}>
+        <LabBilanCard bilan={bilan} mine={mine} />
       </FadeIn>
 
       <FadeIn index={7}>

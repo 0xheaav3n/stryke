@@ -15,7 +15,7 @@ export const dailyPending = (d: { ready: boolean; debateId?: string }) => d.read
 
 /**
  * À l'arrivée dans l'application (ou au retour sur elle), prévient que le billet du jour est disponible, une fois
- * par billet. « Voir la table » ouvre la discussion des consultants sur tous les matchs.
+ * par billet. « Voir le billet » mène à l'Avis du Lab de l'accueil.
  */
 export function DailyNotice() {
   const router = useRouter();
@@ -53,7 +53,9 @@ export function DailyNotice() {
     const id = daily.debateId;
     seen();
     if (window.location.pathname === "/lab") openTable(id);
-    else router.push("/lab?table=1");
+    // le billet s'affiche sur l'accueil (Avis du Lab)
+    else if (window.location.pathname === "/") document.getElementById("avis-lab")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else router.push("/#avis-lab");
   };
 
   // affichée au-dessus de toute l'application (en dehors du contenu de la page)
@@ -79,7 +81,7 @@ export function DailyNotice() {
                 {daily.matches} match{daily.matches > 1 ? "s" : ""} à la table · {daily.picks} pronostic{daily.picks > 1 ? "s" : ""}
                 {daily.strong ? ` dont ${daily.strong} en confiance forte` : ""}
               </span>
-              <span className="mt-0.5 block text-xs font-semibold text-accent">Voir la table ›</span>
+              <span className="mt-0.5 block text-xs font-semibold text-accent">Voir le billet ›</span>
             </button>
             <button type="button" onClick={seen} className="inline-flex size-11 shrink-0 items-center justify-center text-ink-3" aria-label="Fermer la notification">
               <X className="size-4" />

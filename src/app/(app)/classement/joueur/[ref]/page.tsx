@@ -44,7 +44,7 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
   const photo = (await knownPhotos([p.playerRef])).get(p.playerRef);
   if (!photo) after(() => photosFor([wanted], 1, 8000).catch(() => {}));
   const s = p.season;
-  const back = typeof sp.c === "string" ? `/classement?c=${encodeURIComponent(sp.c)}&v=joueurs` : "/classement?v=joueurs";
+  const back = typeof sp.c === "string" ? `/joueurs?c=${encodeURIComponent(sp.c)}` : "/joueurs";
   const per = (v: number) => (s.played ? fr1.format(v / s.played) : "–");
 
   return (

@@ -13,24 +13,23 @@ import { ACTIVE_PROVIDER_ID } from "@/server/data-sources/registry";
 
 const fmt = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: n < 10 && n % 1 ? 2 : 0 });
 
-/** Onglet Joueurs du Classement : classement d'une statistique dans la compétition choisie, et recherche. */
+/** Onglet Joueurs : classement d'une statistique dans la compétition choisie, et recherche. */
 export async function PlayersView({ competition, stat, q, header }: { competition: { id: string; name: string }; stat: StatKey; q: string; header: React.ReactNode }) {
   const now = new Date();
   const base = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams({ v: "joueurs", c: competition.id, s: stat, ...(q ? { q } : {}) });
+    const p = new URLSearchParams({ c: competition.id, s: stat, ...(q ? { q } : {}) });
     for (const [k, v] of Object.entries(patch)) {
       if (v) p.set(k, v);
       else p.delete(k);
     }
-    return `/classement?${p}`;
+    return `/joueurs?${p}`;
   };
   const playerHref = (ref: string) => `/classement/joueur/${encodeURIComponent(ref)}?c=${encodeURIComponent(competition.id)}`;
 
   const search = (
-    <form action="/classement" className="relative mb-3" role="search">
+    <form action="/joueurs" className="relative mb-3" role="search">
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
       <input name="q" defaultValue={q} placeholder="Rechercher un joueur…" className="field pl-9" autoComplete="off" enterKeyHint="search" />
-      <input type="hidden" name="v" value="joueurs" />
       <input type="hidden" name="c" value={competition.id} />
       <input type="hidden" name="s" value={stat} />
     </form>

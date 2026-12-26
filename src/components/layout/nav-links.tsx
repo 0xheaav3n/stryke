@@ -52,11 +52,11 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
                 <span className="absolute inset-y-2.5 left-0 w-0.5 rounded-full bg-accent shadow-[0_0_10px_var(--color-accent)]" />
               </motion.span>
             )}
-            <span className="relative inline-flex" data-slip-target={item.href === "/lab" ? "" : undefined}>
+            <span className="relative inline-flex" data-slip-target={item.href === "/bankroll" ? "" : undefined}>
               <Icon className={cn("size-[18px] transition-colors", active && "text-accent")} strokeWidth={1.75} />
             </span>
             <span className="relative">{item.label}</span>
-            {item.href === "/lab" && <SlipCount className="relative ml-auto" />}
+            {item.href === "/bankroll" && <SlipCount className="relative ml-auto" />}
           </Link>
         );
       })}
@@ -93,9 +93,9 @@ export function BottomTabs({ pathname }: { pathname: string }) {
                 transition={{ type: "spring", stiffness: 520, damping: 38 }}
               />
             )}
-            <span className="relative transition-transform duration-200 group-active:scale-90" data-slip-target={item.href === "/lab" ? "" : undefined}>
+            <span className="relative transition-transform duration-200 group-active:scale-90" data-slip-target={item.href === "/bankroll" ? "" : undefined}>
               <Icon className="size-[21px]" strokeWidth={active ? 2.1 : 1.7} />
-              {item.href === "/lab" && <SlipCount className={cn("absolute -right-2.5 -top-1.5", active && "bg-bg text-accent")} />}
+              {item.href === "/bankroll" && <SlipCount className={cn("absolute -right-2.5 -top-1.5", active && "bg-bg text-accent")} />}
             </span>
             {active && <span className="relative">{item.short}</span>}
           </Link>

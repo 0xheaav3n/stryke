@@ -66,7 +66,7 @@ export function OddsPicker({ matchId, matchLabel, competition, quotes, disabled 
               <Layers className="size-3.5 text-accent" />
               Mes paris : {count} sélection{count > 1 ? "s" : ""}{count > 1 ? " · combiné" : ""}
             </p>
-            <Link href="/lab#paris-titre" className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-medium text-bg font-semibold">Voir mes paris</Link>
+            <Link href="/bankroll#paris-titre" className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-medium text-bg font-semibold">Voir mes paris</Link>
           </motion.div>
         )}
       </AnimatePresence>

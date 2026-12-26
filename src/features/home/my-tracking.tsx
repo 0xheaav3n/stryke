@@ -77,8 +77,8 @@ export function MyTracking({ home }: { home: Home }) {
         ) : (
           <p className="px-3.5 py-4 text-sm text-ink-2">
             Aucun pari en cours.{" "}
-            <Link href="/lab" className="font-medium text-accent">
-              Voir l&apos;analyse du jour ›
+            <Link href="#avis-lab" className="font-medium text-accent">
+              Voir l&apos;avis du Lab ›
             </Link>
           </p>
         )}

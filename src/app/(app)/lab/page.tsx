@@ -19,8 +19,7 @@ import { ANALYST_MODE } from "@/server/agents/analyst";
 import { readReport, type TableMatch } from "@/server/agents/analyst-report";
 import { TableWindow } from "@/features/ai-room/table-window";
 import { StadiumBackdrop } from "@/features/ai-room/stadium-backdrop";
-import { DayBillet, OpenTableButton, SlipBoard } from "@/features/ai-room/lab-billet";
-import { poolOf } from "@/features/ai-room/pool";
+import { DayBillet, OpenTableButton } from "@/features/ai-room/lab-billet";
 import { AddPick } from "@/features/ai-room/add-pick";
 import { TableThinking } from "@/features/ai-room/lab-motion";
 import { DailyLauncher } from "@/features/ai-room/daily-launcher";
@@ -33,7 +32,7 @@ import { getDayReview } from "@/server/services/day-review";
 import { DebateChat } from "@/features/ai-room/debate-chat";
 import { ScanSection } from "@/features/ai-room/scan-section";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
-import { currentCapital, dailyInfo, parisDayBounds } from "@/server/agents/orchestrator";
+import { dailyInfo, parisDayBounds } from "@/server/agents/orchestrator";
 import { tidy } from "@/features/ai-room/chat-text";
 import { formatDay } from "@/lib/format";
 import { Reveal } from "@/components/ui/reveal";
@@ -112,7 +111,7 @@ function tableProgress(d: Debate): TableMatch[] | null {
 async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?: string; table?: string; vue?: string }> }) {
   await connection();
   const now = new Date();
-  const [{ agents, debates, engine, record }, { debateId: dailyId, held }, analyzable, params, capital, review] = await Promise.all([getAiRoom(), dailyInfo(now), getAnalyzableMatches(), searchParams, currentCapital(), getDayReview(now).catch(() => null)]);
+  const [{ agents, debates, engine, record }, { debateId: dailyId, held }, analyzable, params, review] = await Promise.all([getAiRoom(), dailyInfo(now), getAnalyzableMatches(), searchParams, getDayReview(now).catch(() => null)]);
   const running = debates.find((d) => d.status === "RUNNING");
   const runningTable = running ? tableProgress(running) : null;
   const launchBlocked = !engine.ready
@@ -127,9 +126,6 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
   const dayStart = parisDayBounds(now, 0).start;
   // analyses d'un match demandées aujourd'hui
   const matchAnalyses = debates.filter((d) => d.mode === ANALYST_MODE && d.status === "CLOSED" && d.matchLinks.length === 1 && d.id !== dailyId && d.versions.length === 0 && d.createdAt >= dayStart && d.state?.includes('"match"') && reportOf(d)?.v === 3);
-  // pronostics du jour (billet + analyses d'un match), pour les conseils sur mes paris
-  const tableMatches = [held ? null : dailyReport, ...matchAnalyses.map(reportOf)].flatMap((r) => (r?.v === 3 ? r.matches : []));
-  const pool = poolOf(tableMatches);
   // le billet du jour préparé le matin reste caché jusqu'à midi ; sa préparation avance en silence
   const dailyHidden = held && (!running || running.id === dailyId);
   const runningDaily = running && running.id === dailyId;
@@ -316,10 +312,9 @@ async function AiRoomContent({ searchParams }: { searchParams: Promise<{ match?:
         )}
       </section>
 
-      <section aria-labelledby="paris-titre">
-        <h2 id="paris-titre" className="mb-3 scroll-mt-20 text-lg font-semibold">Mes paris</h2>
-        <SlipBoard pool={pool} capital={capital} />
-      </section>
+      <Link href="/bankroll#paris-titre" className="flex min-h-12 items-center justify-between rounded-2xl border border-line bg-surface px-4 text-sm font-medium">
+        Mes paris sont dans la Bankroll <ChevronDown className="size-4 -rotate-90 text-ink-3" aria-hidden />
+      </Link>
 
       <details id="analyser" open={!!params.match || matchAnalyses.length > 0} className="group scroll-mt-20 rounded-2xl border border-line bg-surface">
         <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4">

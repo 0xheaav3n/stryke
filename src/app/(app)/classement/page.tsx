@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { Trophy } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +12,6 @@ import { LeaguePicker } from "@/features/matches/league-picker";
 import { leagueInfo } from "@/features/matches/league-logos";
 import { fetchMissingTables, getTable, listTables, seasonStart } from "@/server/services/standings";
 import { invalidateFootball } from "@/server/cache";
-import { PlayersView } from "@/features/players/players-view";
 import { statOf } from "@/features/players/logic";
 
 export const metadata = { title: "Classement" };
@@ -44,7 +44,8 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
   const stat = statOf(typeof sp.s === "string" ? sp.s : undefined).key;
   const y = seasonStart(new Date()).getUTCFullYear() % 100;
 
-  const players = sp.v === "joueurs";
+  // ancienne adresse de l'onglet Joueurs : il a sa propre page
+  if (sp.v === "joueurs") redirect(`/joueurs?c=${encodeURIComponent(current.id)}&s=${stat}${typeof sp.q === "string" ? `&q=${encodeURIComponent(sp.q)}` : ""}`);
   const header = (
         <div className="flex items-center gap-2 px-4 pb-2 pt-3 sm:px-5">
           {info.logo && (
@@ -56,13 +57,13 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
           <LeaguePicker
             className="ml-auto"
             active={current.id}
-            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, dark: i.dark, href: `/classement?c=${encodeURIComponent(t.id)}${players ? `&v=joueurs&s=${stat}` : ""}` }; })}
+            items={tables.map((t) => { const i = leagueInfo(t); return { id: t.id, name: t.name, code: i.code, logo: i.logo, dark: i.dark, href: `/classement?c=${encodeURIComponent(t.id)}` }; })}
           />
         </div>
   );
   const tabs = (
     <nav className="mb-4 flex gap-6 border-b border-line" aria-label="Vue">
-      {[["Équipes", `/classement?c=${encodeURIComponent(current.id)}`, !players], ["Joueurs", `/classement?c=${encodeURIComponent(current.id)}&v=joueurs`, players]].map(([label, href, on]) => (
+      {[["Équipes", `/classement?c=${encodeURIComponent(current.id)}`, true], ["Joueurs", `/joueurs?c=${encodeURIComponent(current.id)}`, false]].map(([label, href, on]) => (
         <Link key={label as string} href={href as string} scroll={false} aria-current={on ? "page" : undefined} className={cn("relative pb-2.5 text-[15px]", on ? "font-semibold text-ink" : "text-ink-3 hover:text-ink-2")}>
           {label}
           {on && <span className="absolute inset-x-1 -bottom-px h-[3px] rounded-full bg-ink" />}
@@ -70,13 +71,6 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
       ))}
     </nav>
   );
-  if (players)
-    return (
-      <div>
-        {tabs}
-        <PlayersView competition={current} stat={stat} q={typeof sp.q === "string" ? sp.q : ""} header={header} />
-      </div>
-    );
 
   return (
     <div>
