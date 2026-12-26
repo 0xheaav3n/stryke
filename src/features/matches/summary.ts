@@ -161,6 +161,8 @@ export function readable(hex: string) {
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (lum >= 0.12) return hex;
-  return `color-mix(in oklab, ${hex} ${lum < 0.04 ? 45 : 65}%, white)`;
+  const dark = lum >= 0.12 ? hex : `color-mix(in oklab, ${hex} ${lum < 0.04 ? 45 : 65}%, white)`;
+  // thème clair : les couleurs claires (jaune, ciel) sont foncées pour rester lisibles sur fond blanc
+  const light = lum <= 0.25 ? hex : `color-mix(in oklab, ${hex} ${lum > 0.6 ? 45 : 62}%, black)`;
+  return light === dark ? hex : `light-dark(${light}, ${dark})`;
 }

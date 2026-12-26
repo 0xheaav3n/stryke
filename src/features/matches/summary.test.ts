@@ -48,7 +48,8 @@ describe("résumé du match", () => {
   });
 
   it("couleur trop sombre éclaircie pour le texte", () => {
-    expect(readable("#d3a90a")).toBe("#d3a90a");
+    expect(readable("#d3a90a")).toBe("light-dark(color-mix(in oklab, #d3a90a 62%, black), #d3a90a)");
+    expect(readable("#c8102e")).toBe("#c8102e");
     expect(readable("#0b1f4b")).toContain("white");
   });
 });

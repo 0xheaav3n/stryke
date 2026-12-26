@@ -83,5 +83,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261226090000_favorite",
     "sql": "-- CreateTable\nCREATE TABLE \"Favorite\" (\n    \"kind\" TEXT NOT NULL,\n    \"refId\" TEXT NOT NULL,\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\n    PRIMARY KEY (\"kind\", \"refId\")\n);\n"
+  },
+  {
+    "name": "20261226140000_push",
+    "sql": "-- CreateTable\nCREATE TABLE \"PushSubscription\" (\n    \"endpoint\" TEXT NOT NULL PRIMARY KEY,\n    \"p256dh\" TEXT NOT NULL,\n    \"auth\" TEXT NOT NULL,\n    \"prefs\" TEXT NOT NULL DEFAULT '{}',\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n);\n"
   }
 ];

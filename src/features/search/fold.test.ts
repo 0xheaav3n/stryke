@@ -12,4 +12,9 @@ describe("recherche", () => {
     const r = rankByName(["Real Madrid", "Real Sociedad", "Stade de Reims", "Monterreal"], "real", (x) => x, 10);
     expect(r).toEqual(["Real Madrid", "Real Sociedad", "Monterreal"]);
   });
+  it("surnoms des clubs", () => {
+    expect(matchScore("FC Barcelona", "Barca")).toBe(1);
+    expect(matchScore("Paris Saint-Germain", "psg")).toBe(0);
+    expect(matchScore("Manchester United", "man utd")).toBe(0);
+  });
 });

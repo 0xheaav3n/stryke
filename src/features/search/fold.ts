@@ -1,8 +1,25 @@
 /** Texte sans accents ni majuscules, pour chercher « atletico » et trouver « Atlético ». */
 export const fold = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
+/** Surnoms courants : « barca » trouve Barcelona, « psg » trouve Paris Saint-Germain. */
+const ALIASES: Record<string, string[]> = {
+  barca: ["barcelona"], psg: ["paris saint-germain", "paris sg"], om: ["marseille"], ol: ["lyon"], asse: ["saint-etienne"], losc: ["lille"],
+  atleti: ["atletico"], juve: ["juventus"], inter: ["internazionale", "inter"], milan: ["milan"], bayern: ["bayern"], bvb: ["dortmund"], gladbach: ["monchengladbach"],
+  "man utd": ["manchester united"], "man united": ["manchester united"], "man city": ["manchester city"], spurs: ["tottenham"], wolves: ["wolverhampton"],
+};
+
 /** Score d'une correspondance : 0 = début du nom, 1 = début d'un mot, 2 = ailleurs, null = absent. */
 export function matchScore(name: string, q: string): number | null {
+  const w = fold(q);
+  const alias = ALIASES[w];
+  if (alias) {
+    const s = alias.map((a) => baseScore(name, a)).filter((x): x is number => x !== null);
+    if (s.length) return Math.min(...s);
+  }
+  return baseScore(name, q);
+}
+
+function baseScore(name: string, q: string): number | null {
   const n = fold(name), w = fold(q);
   if (!w) return null;
   if (n.startsWith(w)) return 0;

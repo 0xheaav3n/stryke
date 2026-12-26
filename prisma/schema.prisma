@@ -634,3 +634,12 @@ model Favorite {
 
   @@id([kind, refId])
 }
+
+/// Abonnement aux notifications (un par appareil) et ce qu'il veut recevoir.
+model PushSubscription {
+  endpoint  String   @id
+  p256dh    String
+  auth      String
+  prefs     String   @default("{}")
+  createdAt DateTime @default(now())
+}

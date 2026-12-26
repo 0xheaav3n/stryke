@@ -32,6 +32,8 @@ import { db } from "@/server/db";
 import { clearDemoBetsAction, deleteBetAction } from "@/server/actions/bankroll";
 import { Reveal } from "@/components/ui/reveal";
 import { ThemePicker } from "@/components/theme/theme-picker";
+import { NotifySettings } from "@/features/notify/notify-settings";
+import { vapidPublicKey } from "@/server/services/push";
 import { SlipBoard } from "@/features/ai-room/lab-billet";
 import { poolOf } from "@/features/ai-room/pool";
 import { LabBilanCard } from "@/features/bankroll/lab-bilan-card";
@@ -318,13 +320,16 @@ async function BankrollContent() {
               <Settings2 className="size-4 text-ink-2" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">Réglages</span>
-                <span className="block text-[11px] text-ink-3">Apparence · capital initial : {formatMoney(s.initialCapital, currency)}</span>
+                <span className="block text-[11px] text-ink-3">Apparence, notifications · capital initial : {formatMoney(s.initialCapital, currency)}</span>
               </span>
               <ChevronDown className="size-4 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
             </summary>
             <div className="border-t border-line p-4 sm:p-5">
               <div className="mb-4 border-b border-line pb-4">
                 <ThemePicker />
+              </div>
+              <div className="mb-4 border-b border-line pb-4">
+                <NotifySettings vapidKey={vapidPublicKey()} />
               </div>
               <SettingsForm initialCapital={s.initialCapital} />
               <p className="mt-2 text-[11px] text-ink-3">Le capital actuel est recalculé à partir du capital initial et des paris réglés.</p>
