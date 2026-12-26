@@ -72,7 +72,7 @@ export function SettledCelebration({ bets }: { bets: SettledBet[] }) {
             onClick={(e) => e.stopPropagation()}
           >
             <p className="text-xs text-ink-3">{show.bet.kind === "COMBO" ? `Combiné · ${show.bet.legs.length} sélections` : "Pari simple"}</p>
-            <ul className="mt-3 space-y-1.5 pr-24">
+            <ul className="mt-3 space-y-1.5 pr-28">
               {show.bet.legs.map((l, i) => (
                 <li key={i} className="flex items-start gap-2 text-[15px] leading-snug">
                   {l.status === "WON" ? <Check className="mt-0.5 size-4 shrink-0 text-pos" /> : l.status === "LOST" ? <X className="mt-0.5 size-4 shrink-0 text-neg" /> : <span className="size-4 shrink-0" />}
@@ -90,7 +90,7 @@ export function SettledCelebration({ bets }: { bets: SettledBet[] }) {
               <b className={cn("data text-xl", won ? "text-pos" : "text-ink-2")}>{money(show.bet.profit)}</b>
             </div>
             <motion.span
-              className={cn("pointer-events-none absolute right-4 top-6 select-none rounded-lg border-[3px] px-3 py-1 text-2xl font-black uppercase tracking-[0.12em]", won ? "border-pos text-pos" : "border-neg/70 text-neg/80")}
+              className={cn("pointer-events-none absolute right-3 top-4 select-none rounded-lg border-[3px] px-2.5 py-0.5 text-xl font-black uppercase tracking-[0.12em]", won ? "border-pos text-pos" : "border-neg/70 text-neg/80")}
               style={{ rotate: -14 }}
               initial={reduce ? false : { opacity: 0, scale: 2.6 }}
               animate={{ opacity: 1, scale: 1 }}
