@@ -23,3 +23,13 @@ describe("paris en direct", () => {
     expect(betLiveState([{ status: "LOST", live: null }, { status: "PENDING", live: { state: "winning", chance: 0.8 } }])).toBe("lost");
   });
 });
+
+import { goalsNeeded } from "./live-progress";
+describe("buts manquants", () => {
+  it("plus de, les deux marquent", () => {
+    expect(goalsNeeded("Plus/Moins 2.5 buts", "Plus de 2,5", 2, 0)).toBe(1);
+    expect(goalsNeeded("Plus/Moins 2.5 buts", "Plus de 2,5", 2, 1)).toBe(0);
+    expect(goalsNeeded("Les deux équipes marquent", "Oui", 0, 0)).toBe(2);
+    expect(goalsNeeded("1X2", "1", 0, 0)).toBeNull();
+  });
+});

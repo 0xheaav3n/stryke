@@ -27,6 +27,8 @@ export function LiveBetsCard({ bets }: { bets: LiveBet[] }) {
       </div>
       <ul className="divide-y divide-line border-t border-line">
         {bets.map((b) => {
+          const open = b.legs.filter((l) => l.need != null && l.need > 0);
+          const need = open.length === 1 && b.legs.every((l) => l.status !== "PENDING" || l === open[0] || l.live?.state === "won") ? open[0]!.need : null;
           const chance = b.legs.reduce((a, l) => a * (l.status === "WON" || l.status === "VOID" ? 1 : l.status === "LOST" ? 0 : (l.live?.chance ?? 0.5)), 1);
           return (
             <li key={b.id} className="px-4 py-3">
@@ -51,12 +53,12 @@ export function LiveBetsCard({ bets }: { bets: LiveBet[] }) {
                   ))}
                 </div>
                 <div className="shrink-0 text-right">
-                  <span className={cn("inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold", TONE[b.state].tag)}>{LIVE_LABEL[b.state]}</span>
+                  <span className={cn("inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold", TONE[b.state].tag, b.state === "won" && "animate-pulse")}>{need ? `encore ${need} but${need > 1 ? "s" : ""}` : LIVE_LABEL[b.state]}</span>
                   <p className="data mt-1 text-xs text-ink-3">{b.kind === "COMBO" ? "combiné · " : ""}cote {n2(b.odds)}</p>
                 </div>
               </div>
               <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                <div className={cn("h-full rounded-full transition-[width] duration-700", TONE[b.state].bar)} style={{ width: `${Math.round(Math.max(0.04, Math.min(1, chance)) * 100)}%` }} />
+                <div className={cn("h-full rounded-full transition-[width] duration-1000 ease-out", TONE[b.state].bar, b.state === "won" && "shadow-[0_0_12px_var(--color-pos)]")} style={{ width: `${Math.round(Math.max(0.04, Math.min(1, chance)) * 100)}%` }} />
               </div>
             </li>
           );

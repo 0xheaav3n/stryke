@@ -45,3 +45,11 @@ export function betLiveState(legs: { status: string; live: LiveProgress | null }
 }
 
 export const LIVE_LABEL: Record<LiveState, string> = { won: "gagné", lost: "perdu", winning: "en bonne voie", losing: "à suivre", unknown: "en cours" };
+
+/** Buts qu'il manque pour qu'une sélection « buts » passe (« Plus de 2,5 », « les deux marquent : oui »), sinon null. */
+export function goalsNeeded(market: string, selection: string, home: number, away: number): number | null {
+  const over = /^Plus de (\d+)[.,]5$/.exec(selection);
+  if (over && market.startsWith("Plus/Moins")) return Math.max(0, Number(over[1]) + 1 - home - away);
+  if (market === "Les deux équipes marquent" && selection === "Oui") return Number(home === 0) + Number(away === 0);
+  return null;
+}

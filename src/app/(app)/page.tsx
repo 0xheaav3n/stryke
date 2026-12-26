@@ -18,7 +18,8 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LabAdviceCard } from "@/features/home/lab-advice";
 import { LiveBetsCard } from "@/features/home/live-bets-card";
-import { getLiveBets } from "@/server/services/live-bets";
+import { getLiveBets, getRecentSettled } from "@/server/services/live-bets";
+import { SettledCelebration } from "@/features/home/settled-celebration";
 
 export default function HomePage() {
   return (
@@ -31,7 +32,7 @@ export default function HomePage() {
 async function HomeContent() {
   await connection();
   const now = new Date();
-  const [home, live, stories, liveBets] = await Promise.all([getHome(now), getLiveBoard(), getStories(now), getLiveBets().catch(() => [])]);
+  const [home, live, stories, liveBets, settled] = await Promise.all([getHome(now), getLiveBoard(), getStories(now), getLiveBets().catch(() => []), getRecentSettled(now).catch(() => [])]);
   const f = home.featured;
   const [glance, palette] = await Promise.all([
     matchGlance([...live.matches.map((m) => ({ id: m.id, homeTeam: { name: m.home.name }, awayTeam: { name: m.away.name } })), ...(f ? [f] : [])]),
@@ -58,6 +59,7 @@ async function HomeContent() {
       <MatchStories stories={stories} today={parisDay(now)} now={now.toISOString()} />
       <BilanCard home={home} />
       <LiveBetsCard bets={liveBets} />
+      <SettledCelebration bets={settled} />
       <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
         <LabAdviceCard now={now} />
       </Suspense>

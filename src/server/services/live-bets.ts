@@ -1,8 +1,9 @@
 import "server-only";
 import { db } from "@/server/db";
-import { betLiveState, liveProgress, type LiveProgress, type LiveState } from "@/features/bankroll/live-progress";
+import { betLiveState, goalsNeeded, liveProgress, type LiveProgress, type LiveState } from "@/features/bankroll/live-progress";
 import { liveLabel } from "@/features/live/labels";
 import { legPick } from "@/features/bankroll/combo";
+import { betProfit } from "@/features/bankroll/calc";
 
 const TEAM = { name: true, shortName: true, crestUrl: true } as const;
 
@@ -17,6 +18,8 @@ export interface LiveBet {
     matchLabel: string;
     status: string;
     live: LiveProgress | null;
+    /** buts qu'il manque (sélection « buts » en cours), sinon null */
+    need: number | null;
     match: { id: string; clock: string | null; homeScore: number | null; awayScore: number | null; home: { name: string; shortName: string; crestUrl: string | null }; away: { name: string; shortName: string; crestUrl: string | null } } | null;
   }[];
 }
@@ -53,6 +56,7 @@ export async function getLiveBets(): Promise<LiveBet[]> {
         matchLabel: l.matchLabel,
         status: l.status,
         live,
+        need: live && live.state !== "won" && live.state !== "lost" && scored ? goalsNeeded(l.market, l.selection, m!.homeScore!, m!.awayScore!) : null,
         match: m ? { id: m.id, clock: m.status === "LIVE" ? liveLabel(m) : m.status === "FINISHED" ? "terminé" : null, homeScore: m.homeScore, awayScore: m.awayScore, home: m.homeTeam, away: m.awayTeam } : null,
       };
     });
@@ -60,3 +64,42 @@ export async function getLiveBets(): Promise<LiveBet[]> {
   });
 }
 
+
+export interface SettledBet {
+  id: string;
+  status: "WON" | "LOST";
+  kind: string;
+  odds: number;
+  stake: number;
+  profit: number;
+  legs: { label: string; status: string; score: string | null }[];
+}
+
+/** Paris réglés depuis 36 h (pour l'animation « gagné » / « perdu » à l'ouverture de l'app). */
+export async function getRecentSettled(now = new Date()): Promise<SettledBet[]> {
+  const bets = await db.bet.findMany({
+    where: { status: { in: ["WON", "LOST"] }, isDemo: false, settledAt: { gte: new Date(now.getTime() - 36 * 3600_000) } },
+    orderBy: { settledAt: "desc" },
+    take: 10,
+    select: {
+      id: true,
+      status: true,
+      kind: true,
+      odds: true,
+      settledOdds: true,
+      stake: true,
+      bonus: true,
+      freebet: true,
+      legs: { orderBy: { position: "asc" }, select: { matchLabel: true, market: true, selection: true, status: true, match: { select: { homeScore: true, awayScore: true } } } },
+    },
+  });
+  return bets.map((b) => ({
+    id: b.id,
+    status: b.status as "WON" | "LOST",
+    kind: b.kind,
+    odds: b.settledOdds ?? b.odds,
+    stake: b.stake,
+    profit: Math.round(betProfit(b) * 100) / 100,
+    legs: b.legs.map((l) => ({ label: legPick(l.matchLabel, l.market, l.selection), status: l.status, score: l.match && l.match.homeScore != null ? `${l.match.homeScore}-${l.match.awayScore}` : null })),
+  }));
+}
