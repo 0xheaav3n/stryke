@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after, connection } from "next/server";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ArrowLeftRight } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TeamCrest } from "@/components/ui/team-crest";
@@ -68,6 +68,9 @@ async function PlayerContent({ params, searchParams }: { params: Params; searchP
                   {p.team.name} ›
                 </Link>
               )}
+              <Link href={`/joueurs/comparer?a=${encodeURIComponent(p.playerRef)}`} className="mt-2 flex w-fit min-h-9 items-center gap-1.5 rounded-full border border-line-strong px-3 text-[13px] font-semibold text-ink-2 hover:text-ink">
+                <ArrowLeftRight className="size-3.5" aria-hidden /> Comparer
+              </Link>
             </div>
           </div>
         </div>
