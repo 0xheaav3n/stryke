@@ -126,7 +126,6 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
                     match={{ id: m.id, label: `${m.homeTeam.name} – ${m.awayTeam.name}`, competition: m.competition.name, kickoff: m.kickoff, status: m.status }}
                     home={homeT}
                     away={awayT}
-                    ins={ins}
                     now={now}
                   />
                 </div>

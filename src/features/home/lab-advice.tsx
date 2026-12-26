@@ -1,23 +1,18 @@
-import { Suspense } from "react";
 import Link from "next/link";
-import { after } from "next/server";
 import { ChevronRight, Sparkles } from "lucide-react";
 import { TeamCrest } from "@/components/ui/team-crest";
-import { PlayerPhoto } from "@/components/ui/player-photo";
 import { AddPick, type PickLeg } from "@/features/ai-room/add-pick";
 import { AutoDaily } from "@/features/ai-room/auto-daily";
-import { splitBillet } from "@/features/ai-room/billet-select";
 import { AddAllPicks } from "./add-all-picks";
 import { AddCombo } from "@/features/ai-room/add-combo";
 import { dailyCombos, type Combo } from "@/features/ai-room/combos";
-import { whyPoints } from "@/features/ai-room/why-points";
-import { WhyList } from "@/features/ai-room/why-list";
 import { cn } from "@/lib/cn";
 import { db } from "@/server/db";
-import { getLabToday, labPlayerBets } from "@/server/services/lab-advice";
-import { scorerLine } from "@/features/matches/player-bets";
-import { knownPhotos, photosFor } from "@/server/services/player-photos";
-import type { ReportBet, TableMatch } from "@/server/agents/analyst-report";
+import { getLabToday } from "@/server/services/lab-advice";
+import { labPicksFor } from "@/server/services/lab-picks";
+import { PickPrice } from "@/features/matches/lab-advice-card";
+import type { LabPick } from "@/server/agents/lab-picks";
+import type { TableMatch } from "@/server/agents/analyst-report";
 
 const HM = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
 const n2 = (x: number) => x.toFixed(2).replace(".", ",");
@@ -26,7 +21,6 @@ const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 100)} %`;
 type Crests = Map<string, { home: Team; away: Team }>;
 type Team = { name: string; shortName: string; crestUrl: string | null };
 
-const legOf = (m: TableMatch, b: ReportBet): PickLeg => ({ matchId: m.matchId, matchLabel: m.label, competition: m.competition, market: b.market, selection: b.selection, odds: b.odds, check: b.unpriced });
 
 /** Logos des deux clubs, l'un sur l'autre. */
 export function CrestPair({ home, away }: { home: Team; away: Team }) {
@@ -53,30 +47,6 @@ export function Price({ odds, value }: { odds: string; value: number | null }) {
       <OddsBox>{odds}</OddsBox>
       {value != null && value >= 0.02 && <ValueTag v={value} />}
     </span>
-  );
-}
-
-/** Une ligne du billet : logos, pari, match et heure, valeur, cote, bouton d'ajout. */
-function PickRow({ m, crests, now, why = false }: { m: TableMatch; crests: Crests; now: number; why?: boolean }) {
-  const b = m.pick!;
-  const teams = crests.get(m.matchId) ?? { home: { ...m.home, crestUrl: m.home.crest }, away: { ...m.away, crestUrl: m.away.crest } };
-  const started = new Date(m.kickoff).getTime() <= now;
-  return (
-    <li className={cn("px-4 py-3", started && "opacity-55")}>
-      <div className="flex items-center gap-3">
-      <CrestPair home={teams.home} away={teams.away} />
-      <Link href={`/matches/${encodeURIComponent(m.matchId)}`} className="min-w-0 flex-1">
-        <span className="block line-clamp-2 text-[15px] font-semibold leading-tight">{b.label}</span>
-        <span className="block truncate text-xs text-ink-3">
-          {m.label} · {HM.format(new Date(m.kickoff))}
-          {m.confiance === "forte" && <span className="text-pos"> · confiance forte</span>}
-        </span>
-      </Link>
-      <Price odds={b.unpriced ? `≥ ${n2(b.odds)}` : n2(b.odds)} value={b.unpriced ? null : b.ev} />
-      <AddPick disabled={started} leg={legOf(m, b)} />
-      </div>
-      {why && <WhyList points={whyPoints(m)} className="mt-2.5 space-y-1.5 rounded-2xl bg-surface-2/60 p-3" />}
-    </li>
   );
 }
 
@@ -119,7 +89,7 @@ export async function LabAdviceCard({ now }: { now: Date }) {
       <div className="flex items-center gap-2 px-4 pb-1.5 pt-4">
         <Sparkles className="size-3.5 text-accent" aria-hidden />
         <h2 id="avis-lab" className="scroll-mt-24 text-[11px] font-bold uppercase tracking-[0.14em] text-accent">Avis du Lab · billet de midi</h2>
-        {lab.state === "ready" && <span className="ml-auto text-xs text-ink-3">{lab.matches.filter((m) => m.pick).length} paris</span>}
+        {lab.state === "ready" && <span className="ml-auto text-xs text-ink-3">{lab.matches.length} matchs</span>}
       </div>
       {body}
       {lab.canAutoLaunch && (lab.state === "preparing" || lab.state === "failed") && (
@@ -145,43 +115,63 @@ export async function LabAdviceCard({ now }: { now: Date }) {
     );
   }
 
-  const { best, rest } = splitBillet(lab.matches);
-  const withPick = (list: TableMatch[]) => list.filter((m) => m.pick);
   const ids = lab.matches.map((m) => m.matchId);
   const rows = await db.match.findMany({ where: { id: { in: ids } }, select: { id: true, homeTeam: { select: { name: true, shortName: true, crestUrl: true } }, awayTeam: { select: { name: true, shortName: true, crestUrl: true } } } });
   const crests: Crests = new Map(rows.map((r) => [r.id, { home: r.homeTeam, away: r.awayTeam }]));
-  const playable = withPick(best).filter((m) => new Date(m.kickoff).getTime() > t);
+  // les pronos du Lab, match par match (à venir d'abord, 16 au plus)
+  const hour = now.toISOString().slice(0, 13);
+  const order = lab.matches.slice().sort((a, b) => Number(new Date(a.kickoff).getTime() <= t) - Number(new Date(b.kickoff).getTime() <= t) || a.kickoff.localeCompare(b.kickoff)).slice(0, 16);
+  const all = (await Promise.all(order.map((m) => labPicksFor(m.matchId, hour).then((r) => (r ? r.picks.map((p) => ({ p, m })) : [])).catch(() => [])))).flat();
+  const safe = all.filter((x) => x.p.kind === "sûr").sort((a, b) => b.p.p - a.p.p);
+  const firstSafe = safe.filter((x, i) => safe.findIndex((y) => y.m.matchId === x.m.matchId) === i);
+  const topSafe = firstSafe.slice(0, 5);
+  const surprises = all
+    .filter((x) => x.p.kind === "surprise")
+    .sort((a, b) => Math.max(0, b.p.value ?? 0) - Math.max(0, a.p.value ?? 0) || b.p.p - a.p.p)
+    .slice(0, 3);
+  const players = all
+    .filter((x) => x.p.kind === "joueur")
+    .sort((a, b) => Math.max(0, b.p.value ?? 0) - Math.max(0, a.p.value ?? 0) || b.p.p - a.p.p)
+    .slice(0, 2);
+  const others = firstSafe.slice(5);
+  const playable = topSafe.filter((x) => new Date(x.m.kickoff).getTime() > t);
+  const block = (title: string, list: Item[]) =>
+    list.length > 0 && (
+      <>
+        <p className="border-t border-line px-4 pb-1 pt-3 text-[11px] font-bold uppercase tracking-[0.14em] text-accent">✦ {title}</p>
+        <ul className="divide-y divide-line">
+          {list.map((x) => (
+            <LabPickRow key={x.m.matchId + x.p.market + x.p.selection} x={x} crests={crests} now={t} />
+          ))}
+        </ul>
+      </>
+    );
 
   return shell(
     <>
       <p className="px-4 pb-2 text-[13px] leading-snug text-ink-2">
-        {best.length ? `Les paris retenus après l'analyse des ${lab.matches.length} matchs du jour. « +11 % » : la cote paie 11 % de plus que le risque estimé.` : "Aucun pari assez sûr aujourd'hui. Tous les matchs restent consultables ci-dessous."}
+        {all.length
+          ? `${topSafe.length} pronos sûrs et ${surprises.length} belles surprises sur les ${lab.matches.length} matchs du jour. « Valeur » : la cote paie plus que la chance du Lab ; « ≥ » : cote minimale à trouver.`
+          : "Pas assez de données sur les matchs du jour pour un prono."}
       </p>
-      {withPick(best).length > 0 && (
-        <ul className="divide-y divide-line border-t border-line">
-          {withPick(best).map((m, i) => (
-            <PickRow key={m.ref} m={m} crests={crests} now={t} why={i === 0} />
-          ))}
-        </ul>
-      )}
-      <Suspense fallback={null}>
-        <LabPlayerRows matches={withPick(best).slice(0, 5)} crests={crests} now={t} />
-      </Suspense>
+      {block("Pronos sûrs", topSafe)}
+      {block("Belles surprises", surprises)}
+      {block("Joueurs", players)}
       <CombosBlock combos={dailyCombos(lab.matches, now)} />
       {playable.length > 1 && (
         <div className="border-t border-line px-4 py-3">
-          <AddAllPicks legs={playable.map((m) => legOf(m, m.pick!))} />
+          <AddAllPicks legs={playable.map((x) => pickLeg(x))} />
         </div>
       )}
-      {withPick(rest).length > 0 && (
+      {others.length > 0 && (
         <details className="group border-t border-line">
           <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-ink-2">
-            Les autres matchs <span className="text-ink-3">({withPick(rest).length})</span>
+            Les autres matchs <span className="text-ink-3">({others.length})</span>
             <ChevronRight className="ml-auto size-4 text-ink-3 transition-transform group-open:rotate-90" aria-hidden />
           </summary>
           <ul className="divide-y divide-line border-t border-line">
-            {withPick(rest).map((m) => (
-              <PickRow key={m.ref} m={m} crests={crests} now={t} />
+            {others.map((x) => (
+              <LabPickRow key={x.m.matchId} x={x} crests={crests} now={t} />
             ))}
           </ul>
         </details>
@@ -196,40 +186,25 @@ export async function LabAdviceCard({ now }: { now: Date }) {
   );
 }
 
-/** Paris joueurs du Lab sur les matchs du billet (photo du joueur, logo de son club). */
-async function LabPlayerRows({ matches, crests, now }: { matches: TableMatch[]; crests: Crests; now: number }) {
-  const lists = await Promise.all(matches.map((m) => labPlayerBets(m.matchId).then((bets) => bets.map((b) => ({ ...b, m }))).catch(() => [])));
-  const bets = lists
-    .flat()
-    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || b.p - a.p)
-    .slice(0, 2);
-  if (!bets.length) return null;
-  const photos = await knownPhotos(bets.map((b) => b.playerRef));
-  const missing = bets.filter((b) => !photos.has(b.playerRef));
-  if (missing.length) after(() => photosFor(missing.map((b) => ({ playerRef: b.playerRef, name: b.name, team: b.side === "home" ? b.m.home.name : b.m.away.name })), 2, 6000).catch(() => {}));
+type Item = { p: LabPick; m: TableMatch };
+const pickLeg = (x: Item): PickLeg => ({ matchId: x.m.matchId, matchLabel: x.m.label, competition: x.m.competition, market: x.p.market, selection: x.p.selection, odds: x.p.odds ?? x.p.minOdds, check: !x.p.odds });
+
+/** Un prono du Lab sur l'accueil : logos, pari, match, heure et chance du Lab, cote, ajout. */
+function LabPickRow({ x, crests, now }: { x: Item; crests: Crests; now: number }) {
+  const { p, m } = x;
+  const teams = crests.get(m.matchId) ?? { home: { ...m.home, crestUrl: m.home.crest }, away: { ...m.away, crestUrl: m.away.crest } };
+  const started = new Date(m.kickoff).getTime() <= now;
   return (
-    <ul className="divide-y divide-line border-t border-line">
-      {bets.map((b) => {
-        const teams = crests.get(b.m.matchId);
-        const club = teams ? (b.side === "home" ? teams.home : teams.away) : null;
-        const started = new Date(b.m.kickoff).getTime() <= now;
-        return (
-          <li key={`${b.m.matchId}-${b.playerRef}`} className={cn("flex items-center gap-3 px-4 py-3", started && "opacity-55")}>
-            <span className="relative shrink-0">
-              <PlayerPhoto src={photos.get(b.playerRef)} name={b.name} />
-              {club && <TeamCrest src={club.crestUrl} short={club.shortName} name={club.name} size="xs" className="absolute -bottom-0.5 -right-1" />}
-            </span>
-            <Link href={`/classement/joueur/${encodeURIComponent(b.playerRef)}`} className="min-w-0 flex-1">
-              <span className="block line-clamp-2 text-[15px] font-semibold leading-tight">{b.name} buteur</span>
-              <span className="block truncate text-xs text-ink-3">
-                {b.m.label} · <span className="text-pos">✓</span> {scorerLine(b)}
-              </span>
-            </Link>
-            <Price odds={n2(b.odds)} value={b.value} />
-            <AddPick disabled={started} leg={{ matchId: b.m.matchId, matchLabel: b.m.label, competition: b.m.competition, market: "Buteur", selection: b.name, odds: b.odds }} />
-          </li>
-        );
-      })}
-    </ul>
+    <li className={cn("flex items-center gap-3 px-4 py-3", started && "opacity-55")}>
+      <CrestPair home={teams.home} away={teams.away} />
+      <Link href={`/matches/${encodeURIComponent(m.matchId)}`} className="min-w-0 flex-1">
+        <span className="block line-clamp-2 text-[15px] font-semibold leading-tight">{p.label}</span>
+        <span className="block truncate text-xs text-ink-3">
+          {HM.format(new Date(m.kickoff))} · Lab {Math.round(p.p * 100)}&nbsp;% · {m.label}
+        </span>
+      </Link>
+      <PickPrice p={p} />
+      <AddPick disabled={started} leg={pickLeg(x)} />
+    </li>
   );
 }

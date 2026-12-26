@@ -3,12 +3,7 @@ import { db } from "@/server/db";
 import { AGENTS } from "@/server/agents/definitions";
 import { ANALYST_MODE } from "@/server/agents/analyst";
 import { readReport, type TableMatch } from "@/server/agents/analyst-report";
-import { dailyInfo, loadTable, parisDayBounds } from "@/server/agents/orchestrator";
-import { pickProno, playRefusal, pronoRefusal } from "@/server/agents/analyst-core";
-import { devig, modelProbability } from "@/server/agents/quant-engine";
-import { calibrate } from "@/server/agents/calibration";
-import { legPick } from "@/features/bankroll/combo";
-import { rankBets, type Outcome, type VerdictBet } from "@/features/matches/match-verdict";
+import { dailyInfo, parisDayBounds } from "@/server/agents/orchestrator";
 import { activeEngineStatus } from "@/server/agents/engines";
 import { cacheLife, cacheTag } from "next/cache";
 import { LAB_TAG } from "@/server/cache";
@@ -137,51 +132,4 @@ export async function labSettledLegs(now = new Date()): Promise<LabLeg[]> {
     select: { market: true, odds: true, result: true, suggestion: { select: { createdAt: true, support: true } } },
   });
   return rows.map((r) => ({ market: r.market, odds: r.odds, result: r.result as "WON" | "LOST", createdAt: r.suggestion.createdAt, unpriced: /"unpriced":true/.test(r.suggestion.support ?? "") }));
-}
-
-export interface LabEngine {
-  /** paris retenus (de valeur, plus le prono s'il est défendable), du plus sûr au plus risqué ; vide = pas de pari */
-  bets: VerdictBet[];
-  noBet: boolean;
-  /** 1N2 du modèle (corrigé par le calibrage) et des bookmakers (marge retirée) */
-  lab: Outcome | null;
-  market: Outcome | null;
-  winOdds: { home: number | null; away: number | null };
-}
-
-/**
- * Avis du Lab sans attendre le billet : le même moteur que la table (cotes, modèle de buts calibré, règles de valeur et
- * de prono), sans les consultants. Gardé une heure par match (`hour` : AAAA-MM-JJTHH en UTC).
- */
-export async function labEngineFor(matchId: string, hour: string): Promise<LabEngine | null> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag(LAB_TAG);
-  const now = new Date(`${hour}:00:00.000Z`);
-  const { candidates, matchesIn, curves } = await loadTable([{ ref: "M1", matchId }], now);
-  const m = matchesIn[0];
-  if (!m) return null;
-  const mine = candidates.filter((c) => c.matchId === matchId && c.market !== "Buteur");
-  const value = mine.filter((c) => !playRefusal(c)).sort((a, b) => b.ev - a.ev);
-  const prono = pickProno(mine);
-  const chosen = [...value];
-  if (prono && !pronoRefusal(prono) && !chosen.includes(prono)) chosen.push(prono);
-  const bets = value.length ? rankBets(chosen.map((c) => ({ label: legPick(m.label, c.market, c.selection), market: c.market, selection: c.selection, p: c.pFinal, odds: c.odds, ev: c.ev }))) : [];
-  const q = (sel: string) => m.odds.find((o) => o.market === "1X2" && o.selection === sel);
-  const q1 = q("1"), qx = q("X"), q2 = q("2");
-  const mk = q1 && qx && q2 ? devig([q1.avgPrice ?? q1.price, qx.avgPrice ?? qx.price, q2.avgPrice ?? q2.price]).probs : null;
-  let lab: Outcome | null = null;
-  if (m.model) {
-    const raw = ["1", "X", "2"].map((s) => modelProbability(m.model!, "1X2", s) ?? 0);
-    const fixed = raw.map((p) => (curves ? calibrate(p, curves.model) : p));
-    const sum = fixed.reduce((a, b) => a + b, 0) || 1;
-    lab = { home: fixed[0]! / sum, draw: fixed[1]! / sum, away: fixed[2]! / sum };
-  }
-  return {
-    bets,
-    noBet: value.length === 0,
-    lab,
-    market: mk ? { home: mk[0]!, draw: mk[1]!, away: mk[2]! } : null,
-    winOdds: { home: q1?.price ?? null, away: q2?.price ?? null },
-  };
 }
