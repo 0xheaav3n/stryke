@@ -29,6 +29,8 @@ export interface PlayerProps {
   appear: number;
   /** titulaire dans la plupart des derniers matchs */
   regular: boolean;
+  /** part des derniers matchs commencés comme titulaire (les trois derniers comptent double) */
+  startRate: number;
   /** part des buts de l'équipe quand il joue (rapprochée de son poste) */
   goalShare: number;
   score: number;
@@ -74,7 +76,8 @@ export function playerProps(
   const missedLastTwo = n >= 3 && !games[n - 1]!.line && !games[n - 2]!.line;
   if (missedLastTwo) appear /= 2;
   const played = games.filter((g) => g.line);
-  if (!played.length) return { appear, regular: false, goalShare: prior.goal, score: 0, shotOnTarget: 0, assist: 0, played: 0, games: n };
+  const startRate = startW / w;
+  if (!played.length) return { appear, regular: false, startRate, goalShare: prior.goal, score: 0, shotOnTarget: 0, assist: 0, played: 0, games: n };
 
   const teamGoals = played.reduce((a, g) => a + g.teamGoals, 0);
   const goals = played.reduce((a, g) => a + g.line!.goals, 0);
@@ -87,7 +90,8 @@ export function playerProps(
 
   return {
     appear,
-    regular: startW / w >= 0.6,
+    regular: startRate >= 0.6,
+    startRate,
     goalShare,
     score: appear * (1 - Math.exp(-teamLambda * goalShare)),
     shotOnTarget: appear * (1 - Math.exp(-sotRate * context)),

@@ -391,7 +391,10 @@ export async function loadTable(source: string | { ref: string; matchId: string 
       oddsFetchedAt: m.oddsFetchedAt,
     });
   }
-  const candidates = buildCandidates(matchesIn, now);
+  // calibrage de la semaine (historique + pronos réels réglés) : corrige le modèle de buts, trop sûr de lui
+  const cal = await import("@/server/services/calibration").then((m) => m.getCalibration(now)).catch(() => null);
+  const curves = cal ? { market: cal.market, model: cal.model } : undefined;
+  const candidates = buildCandidates(matchesIn, now, curves);
   for (const p of scanPosts) {
     const mk = pickMarket(p.pick.kind);
     p.candidate = (mk && candidates.find((c) => c.matchId === p.matchId && c.market === mk.market && c.selection === mk.selection)?.ref) ?? null;
@@ -405,6 +408,7 @@ export async function loadTable(source: string | { ref: string; matchId: string 
   const watch = decisivePlayers(matchesIn, candidates);
   return {
     candidates,
+    curves,
     watch,
     scanPosts,
     matchesIn,

@@ -15,6 +15,8 @@
 
 import type { CrossReport } from "./cross-league";
 
+import { calibrate, type CalPoint } from "./calibration";
+
 export const MARKET_WEIGHT = 1;
 export const VALUE_MIN_EV = 0.03;
 export const ODDS_FRESH_MS = 6 * 3600_000;
@@ -344,7 +346,7 @@ export interface Candidate {
  * Candidats d'un ensemble de matchs : toutes les sélections d'un marché complet, avec probabilités et espérance.
  * Les sélections trop improbables (< 18 %) ou trop peu payantes (< 1,15) sont écartées pour garder une table lisible.
  */
-export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
+export function buildCandidates(matches: MatchIn[], now: Date, cal?: Curves): Candidate[] {
   const out: Omit<Candidate, "ref">[] = [];
   for (const m of matches) {
     const byMarket = new Map<string, QuoteIn[]>();
@@ -362,7 +364,9 @@ export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
       const margin = market === "Double chance" ? qs.reduce((a, q) => a + 1 / (q.avgPrice ?? q.price), 0) / 2 - 1 : dv.margin;
       qs.forEach((q, k) => {
         const pMarket = probs[k]!;
-        const pModel = m.model ? modelProbability(m.model, market, q.selection) : null;
+        const raw = m.model ? modelProbability(m.model, market, q.selection) : null;
+        // modèle de buts trop sûr de lui sur l'historique : probabilité corrigée par le calibrage
+        const pModel = raw !== null && cal ? calibrate(raw, cal.model) : raw;
         const pFinal = pModel === null ? pMarket : MARKET_WEIGHT * pMarket + (1 - MARKET_WEIGHT) * pModel;
         const ev = pFinal * q.price - 1;
         const fresh = !!q.fetchedAt && now.getTime() - q.fetchedAt.getTime() <= ODDS_FRESH_MS;
@@ -393,6 +397,12 @@ export function buildCandidates(matches: MatchIn[], now: Date): Candidate[] {
   return out.map((c, i) => ({ ...c, ref: `C${i + 1}` }));
 }
 
+/** Courbes de calibrage (voir calibration.ts) : probabilités tirées des cotes, et du modèle de buts seul. */
+export interface Curves {
+  market: CalPoint[];
+  model: CalPoint[];
+}
+
 const MAX_SCORER_CANDIDATES = 4;
 /**
  * Marge estimée d'une cote « buteur » : le marché n'est pas complet (une cote par joueur), sa marge ne peut pas être
@@ -400,6 +410,8 @@ const MAX_SCORER_CANDIDATES = 4;
  * environ 15 %. Sans ce retrait, 1 / cote surestime la chance du joueur et fabrique de la fausse valeur.
  */
 export const SCORER_MARGIN = 0.15;
+/** chance de marquer retenue au plus pour un joueur (voir features/matches/player-bets.ts) */
+export const SCORER_CAP = 0.35;
 
 /**
  * Candidats « Buteur » : p_marché = (1 / cote moyenne) / (1 + marge estimée). Modèle : buts attendus de l'équipe ×
@@ -410,7 +422,8 @@ function scorerCandidates(m: MatchIn, qs: QuoteIn[], now: Date): Omit<Candidate,
     .map((q) => {
       const pMarket = 1 / (q.avgPrice ?? q.price) / (1 + SCORER_MARGIN);
       const player = m.scorers ? findPlayer(q.selection, m.scorers) : null;
-      const pModel = player && m.model ? scorerProbability(m.model, player) : null;
+      // plafonnée : sur les buteurs, un modèle seul surestime les gros chiffres
+      const pModel = player && m.model ? Math.min(SCORER_CAP, scorerProbability(m.model, player)) : null;
       const pFinal = pModel === null ? pMarket : MARKET_WEIGHT * pMarket + (1 - MARKET_WEIGHT) * pModel;
       const ev = pFinal * q.price - 1;
       const fresh = !!q.fetchedAt && now.getTime() - q.fetchedAt.getTime() <= ODDS_FRESH_MS;

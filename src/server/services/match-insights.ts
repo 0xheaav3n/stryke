@@ -1,4 +1,6 @@
 import "server-only";
+import { calibrate } from "@/server/agents/calibration";
+import { getCalibration } from "./calibration";
 import { db } from "@/server/db";
 import { blendShots, devig, leagueBase, scoreModel, shotRates, teamRates, type ShotMatch } from "@/server/agents/quant-engine";
 import { legPick } from "@/features/bankroll/combo";
@@ -109,14 +111,20 @@ async function scenario(m: MatchLite) {
   const q = (s: string) => m.odds.find((o) => o.market === "1X2" && o.selection === s);
   const q1 = q("1"), qx = q("X"), q2 = q("2");
   const market = q1 && qx && q2 ? devig([q1.avgPrice ?? q1.price, qx.avgPrice ?? qx.price, q2.avgPrice ?? q2.price]).probs : null;
-  const outcome = market ? { home: market[0]!, draw: market[1]!, away: market[2]! } : model ? outcomeOf(model.matrix) : null;
+  // modèle de buts seul : trop sûr de lui sur l'historique, ses probabilités passent par le calibrage
+  const curve = model ? (await getCalibration(new Date()).catch(() => null))?.model ?? [] : [];
+  const fix = (p: number) => calibrate(p, curve);
+  const raw = !market && model ? outcomeOf(model.matrix) : null;
+  const fixed = raw ? [fix(raw.home), fix(raw.draw), fix(raw.away)] : null;
+  const sum = fixed ? fixed[0]! + fixed[1]! + fixed[2]! : 1;
+  const outcome = market ? { home: market[0]!, draw: market[1]!, away: market[2]! } : fixed ? { home: fixed[0]! / sum, draw: fixed[1]! / sum, away: fixed[2]! / sum } : null;
   if (!outcome) return null;
   return {
     outcome,
     source: market ? ("marché" as const) : ("modèle" as const),
     scores: model ? topScores(model.matrix, 3) : [],
-    over25: model ? matrixShare(model.matrix, (h, a) => h + a > 2) : null,
-    btts: model ? matrixShare(model.matrix, (h, a) => h > 0 && a > 0) : null,
+    over25: model ? fix(matrixShare(model.matrix, (h, a) => h + a > 2)) : null,
+    btts: model ? fix(matrixShare(model.matrix, (h, a) => h > 0 && a > 0)) : null,
     expectedGoals: model ? { home: model.lambdaHome, away: model.lambdaAway } : null,
     // grille des scores (arrondie) : combiné d'un même match, calculé sur l'appareil
     matrix: model ? model.matrix.slice(0, 9).map((row) => row.slice(0, 9).map((v) => Math.round(v * 1e5) / 1e5)) : null,

@@ -105,7 +105,7 @@ async function tableBatch(
   state: TableState,
   now: Date,
 ): Promise<{ matches: TableMatch[]; notes: string[] } | { wait: true }> {
-  const { candidates, matchesIn } = await loadTable(batch, now);
+  const { candidates, matchesIn, curves } = await loadTable(batch, now);
   const ordered = batch.map((b) => matchesIn.find((m) => m.ref === b.ref)).filter((m): m is NonNullable<typeof m> => !!m);
   const menus = new Map(ordered.map((m) => [m.ref, menuOf(candidates, m.ref)]));
   // idée de l'utilisateur (analyse d'un match) : toujours présentée à la table
@@ -117,7 +117,7 @@ async function tableBatch(
   let nextRef = Math.max(0, ...candidates.map((c) => Number(c.ref.slice(1)) || 0)) + 1;
   const cats = new Map<string, ReturnType<typeof catalogueOf>>();
   for (const m of ordered) {
-    const cat = catalogueOf(m, candidates, nextRef);
+    const cat = catalogueOf(m, candidates, nextRef, curves);
     if (cat) {
       nextRef += cat.options.length;
       menus.get(m.ref)!.push(...cat.options);

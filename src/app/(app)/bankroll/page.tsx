@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { duplicateIds } from "@/features/bankroll/duplicates";
 import { ChevronDown, ClipboardPaste, History, Settings2, Trash2, Wallet } from "lucide-react";
@@ -37,6 +38,7 @@ import { vapidPublicKey } from "@/server/services/push";
 import { SlipBoard } from "@/features/ai-room/lab-billet";
 import { poolOf } from "@/features/ai-room/pool";
 import { LabBilanCard } from "@/features/bankroll/lab-bilan-card";
+import { CalibrationCard } from "@/features/bankroll/calibration-card";
 import { labBilan, seasonStartOf } from "@/features/bankroll/lab-bilan";
 import { labSettledLegs, labTodayMatches } from "@/server/services/lab-advice";
 
@@ -311,6 +313,12 @@ async function BankrollContent() {
 
       <FadeIn index={7}>
         <LabBilanCard bilan={bilan} mine={mine} />
+      </FadeIn>
+
+      <FadeIn index={7}>
+        <Suspense fallback={null}>
+          <CalibrationCard />
+        </Suspense>
       </FadeIn>
 
       <FadeIn index={7}>

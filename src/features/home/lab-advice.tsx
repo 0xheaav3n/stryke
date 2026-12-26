@@ -15,6 +15,7 @@ import { WhyList } from "@/features/ai-room/why-list";
 import { cn } from "@/lib/cn";
 import { db } from "@/server/db";
 import { getLabToday, labPlayerBets } from "@/server/services/lab-advice";
+import { scorerLine } from "@/features/matches/player-bets";
 import { knownPhotos, photosFor } from "@/server/services/player-photos";
 import type { ReportBet, TableMatch } from "@/server/agents/analyst-report";
 
@@ -221,11 +222,11 @@ async function LabPlayerRows({ matches, crests, now }: { matches: TableMatch[]; 
             <Link href={`/classement/joueur/${encodeURIComponent(b.playerRef)}`} className="min-w-0 flex-1">
               <span className="block line-clamp-2 text-[15px] font-semibold leading-tight">{b.name} buteur</span>
               <span className="block truncate text-xs text-ink-3">
-                {b.m.label} · pari joueur · Lab {Math.round(b.p * 100)} %{b.odds ? "" : ` · cote juste ${n2(b.fair)}`}
+                {b.m.label} · <span className="text-pos">✓</span> {scorerLine(b)}
               </span>
             </Link>
-            <Price odds={b.odds ? n2(b.odds) : `≥ ${n2(b.fair)}`} value={b.value} />
-            <AddPick disabled={started} leg={{ matchId: b.m.matchId, matchLabel: b.m.label, competition: b.m.competition, market: "Buteur", selection: b.name, odds: b.odds ?? b.fair, check: !b.odds }} />
+            <Price odds={n2(b.odds)} value={b.value} />
+            <AddPick disabled={started} leg={{ matchId: b.m.matchId, matchLabel: b.m.label, competition: b.m.competition, market: "Buteur", selection: b.name, odds: b.odds }} />
           </li>
         );
       })}

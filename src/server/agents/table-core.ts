@@ -2,7 +2,8 @@ import { z } from "zod";
 import { isFrenchBook, unknownNumbers } from "./analyst-core";
 import { CONFIDENCE, type PriceTag, type TableVoice, type VoiceId } from "./analyst-report";
 import { plainPick } from "./plain";
-import type { Candidate, MatchIn } from "./quant-engine";
+import type { Candidate, Curves, MatchIn } from "./quant-engine";
+import { calibrate } from "./calibration";
 import { byFamily, catalogue, fitLambdas, keyOf, marketTargets, unpricedOptions, type CatEntry } from "./catalogue";
 import type { CatalogueFamily } from "./analyst-report";
 import { legPick } from "@/features/bankroll/combo";
@@ -183,11 +184,13 @@ export function checkTable(out: TableOutput, menus: Map<string, Candidate[]>, ct
  * Catalogue d'un match : toutes les probabilités d'avant-match (grille de scores calée sur les cotes, sinon sur le
  * modèle de buts), les options sans cote à présenter à la table, et un résumé lisible pour le dossier.
  */
-export function catalogueOf(m: MatchIn, cands: Candidate[], firstRef: number) {
+export function catalogueOf(m: MatchIn, cands: Candidate[], firstRef: number, cal?: Curves) {
   const t = marketTargets(m.odds);
   const lambdas = t ? { ...fitLambdas(t), source: "marché" as const } : m.model ? { home: m.model.lambdaHome, away: m.model.lambdaAway, source: "modèle" as const } : null;
   if (!lambdas) return null;
-  const entries = catalogue(lambdas.home, lambdas.away);
+  // probabilités corrigées par le calibrage (courbe « modèle » si la grille vient du modèle de buts seul)
+  const curve = cal ? (lambdas.source === "marché" ? cal.market : cal.model) : null;
+  const entries = curve ? catalogue(lambdas.home, lambdas.away).map((e) => ({ ...e, p: calibrate(e.p, curve) })) : catalogue(lambdas.home, lambdas.away);
   const mine = cands.filter((c) => c.matchRef === m.ref && isFrenchBook(c.bookmaker));
   const priced = new Map(mine.map((c) => [keyOf(c), c]));
   const options: Candidate[] = unpricedOptions(entries, new Set(priced.keys()), UNPRICED_SIZE).map((e, i) => {
