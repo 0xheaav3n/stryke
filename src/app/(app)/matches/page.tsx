@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { CalendarDays, Search, SearchX } from "lucide-react";
+import { CalendarDays, Search, SearchX, Star } from "lucide-react";
+import { getFavorites } from "@/server/services/favorites";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -61,11 +62,13 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
   // Par défaut : aujourd'hui. "all" = toutes les dates.
   const day = dayParam === "all" ? undefined : isDay(dayParam) ?? (q ? undefined : today);
 
-  const [dayAll, competitions, freshness] = await Promise.all([
+  const [dayAll, competitions, freshness, favs] = await Promise.all([
     listMatches({ q, day }),
     listCompetitions(),
     getDataFreshness(),
+    getFavorites(),
   ]);
+  const favMatch = (m: { homeTeamId: string; awayTeamId: string }) => favs.teams.has(m.homeTeamId) || favs.teams.has(m.awayTeamId);
   // logos : nombre de matchs du jour par compétition ; la liste n'affiche que la compétition choisie
   const counts = new Map<string, number>();
   for (const m of dayAll) counts.set(m.competitionId, (counts.get(m.competitionId) ?? 0) + 1);
@@ -163,14 +166,22 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
       ) : (
         orderedGroups.map(([d, list], gi) => {
           // dans un jour : un bloc par compétition
+          // mes équipes, puis mes ligues, en premier
           const byComp = new Map<string, typeof list>();
           for (const m of list) byComp.set(m.competition.name, [...(byComp.get(m.competition.name) ?? []), m]);
+          const rank = (rows: typeof list) => (rows.some(favMatch) ? 0 : favs.competitions.has(rows[0]!.competitionId) ? 1 : 2);
+          const blocks = [...byComp.entries()].map(([c, rows]) => [c, [...rows].sort((a, b) => Number(!favMatch(a)) - Number(!favMatch(b)))] as const).sort((a, b) => rank(a[1]) - rank(b[1]));
           return (
             <FadeIn key={d} index={gi} className="space-y-2">
               {orderedGroups.length > 1 && <p className="px-1 pt-2 text-sm font-semibold capitalize">{d === today ? "Aujourd'hui" : formatDay(new Date(`${d}T12:00:00Z`))}</p>}
-              {[...byComp.entries()].map(([comp, rows]) => (
+              {blocks.map(([comp, rows]) => (
                 <section key={comp}>
-                  {!selected && <p className="mb-2 mt-3 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">{comp}</p>}
+                  {!selected && (
+                    <p className="mb-2 mt-3 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
+                      {rank(rows) < 2 && <Star className="size-3 fill-warn text-warn" aria-label="Suivie" />}
+                      {comp}
+                    </p>
+                  )}
                   <Card className="overflow-hidden">
                     <div className="divide-y divide-line">
                       {rows.map((m) => <MatchRow key={m.id} match={m} now={now} glance={glance[m.id]} />)}

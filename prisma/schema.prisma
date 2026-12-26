@@ -625,3 +625,12 @@ model PlayerPhoto {
   url       String?
   checkedAt DateTime
 }
+
+/// Équipes et ligues suivies (étoile) : en premier dans les listes, rappels avant leurs matchs
+model Favorite {
+  kind      String // TEAM | COMPETITION
+  refId     String
+  createdAt DateTime @default(now())
+
+  @@id([kind, refId])
+}

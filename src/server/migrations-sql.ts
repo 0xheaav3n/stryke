@@ -79,5 +79,9 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
   {
     "name": "20261225090000_player_photo",
     "sql": "-- CreateTable\nCREATE TABLE \"PlayerPhoto\" (\n    \"playerRef\" TEXT NOT NULL PRIMARY KEY,\n    \"url\" TEXT,\n    \"checkedAt\" DATETIME NOT NULL\n);\n"
+  },
+  {
+    "name": "20261226090000_favorite",
+    "sql": "-- CreateTable\nCREATE TABLE \"Favorite\" (\n    \"kind\" TEXT NOT NULL,\n    \"refId\" TEXT NOT NULL,\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n\n    PRIMARY KEY (\"kind\", \"refId\")\n);\n"
   }
 ];

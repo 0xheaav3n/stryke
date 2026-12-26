@@ -5,6 +5,8 @@ import { ChevronRight } from "lucide-react";
 import { BackButton } from "@/components/layout/back-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TeamCrest } from "@/components/ui/team-crest";
+import { FavoriteStar } from "@/components/ui/favorite-star";
+import { getFavorites } from "@/server/services/favorites";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
 import { formOf, ordinal, resultOf, seasonRecord } from "@/features/standings/logic";
@@ -35,7 +37,7 @@ const pct = (a: number, n: number) => (n ? `${Math.round((a / n) * 100)} %` : "â
 async function ClubContent({ params, searchParams }: { params: Params; searchParams: SP }) {
   await connection();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const data = await getTeamPage(decodeURIComponent(id), new Date());
+  const [data, favs] = await Promise.all([getTeamPage(decodeURIComponent(id), new Date()), getFavorites()]);
   if (!data) notFound();
   const { team, color, standings, games, upcoming, scorers } = data;
   const ink = readable(color);
@@ -56,6 +58,7 @@ async function ClubContent({ params, searchParams }: { params: Params; searchPar
             <TeamCrest src={team.crestUrl} short={team.shortName} name={team.name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
             <div className="min-w-0">
               <h1 className="text-[30px] font-semibold leading-[1.05] tracking-tight">{team.name}</h1>
+              <FavoriteStar kind="TEAM" refId={team.id} on={favs.teams.has(team.id)} label={team.name} className="mt-2" />
               {team.country && <p className="mt-1 text-sm text-ink-2">{team.country}</p>}
               {form && (
                 <span className="mt-2 flex gap-[3px]" aria-label={`Forme : ${form}`}>

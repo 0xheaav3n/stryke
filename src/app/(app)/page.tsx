@@ -17,6 +17,7 @@ import { APP_TIMEZONE } from "@/lib/config";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LabAdviceCard } from "@/features/home/lab-advice";
+import { MyTeams } from "@/features/home/my-teams";
 import { LiveBetsCard } from "@/features/home/live-bets-card";
 import { getLiveBets, getRecentSettled } from "@/server/services/live-bets";
 import { SettledCelebration } from "@/features/home/settled-celebration";
@@ -62,6 +63,9 @@ async function HomeContent() {
       <SettledCelebration bets={settled} />
       <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
         <LabAdviceCard now={now} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <MyTeams now={now} />
       </Suspense>
       <FeaturedHero m={f} colors={colors} glance={f ? glance[f.id] : undefined} now={now} />
       {n > 0 && (

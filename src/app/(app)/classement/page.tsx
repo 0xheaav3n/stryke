@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TeamCrest } from "@/components/ui/team-crest";
+import { FavoriteStar } from "@/components/ui/favorite-star";
+import { getFavorites } from "@/server/services/favorites";
 import { Reveal } from "@/components/ui/reveal";
 import { cn } from "@/lib/cn";
 import { LeaguePicker } from "@/features/matches/league-picker";
@@ -39,7 +41,7 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
   const tables = await listTables();
   if (!tables.length) return <EmptyState icon={<Trophy className="size-5" />} title="Pas encore de classement">Les classements arrivent avec la prochaine mise à jour des données.</EmptyState>;
   const current = tables.find((t) => t.id === sp.c) ?? tables[0]!;
-  const { rows } = await getTable(current.id);
+  const [{ rows }, favs] = await Promise.all([getTable(current.id), getFavorites()]);
   const info = leagueInfo(current);
   const stat = statOf(typeof sp.s === "string" ? sp.s : undefined).key;
   const y = seasonStart(new Date()).getUTCFullYear() % 100;
@@ -54,6 +56,7 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
           )}
           <h2 className="truncate text-lg font-semibold tracking-tight">{current.name}</h2>
           <span className="data shrink-0 text-sm text-ink-3">{y}/{y + 1}</span>
+          <FavoriteStar kind="COMPETITION" refId={current.id} on={favs.competitions.has(current.id)} label={current.name} size="sm" />
           <LeaguePicker
             className="ml-auto"
             active={current.id}
