@@ -17,6 +17,8 @@ import { APP_TIMEZONE } from "@/lib/config";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LabAdviceCard } from "@/features/home/lab-advice";
+import { LabDayReview } from "@/features/home/lab-day-review";
+import { getDayReview } from "@/server/services/day-review";
 import { MyTeams } from "@/features/home/my-teams";
 import { WeekTeaser } from "@/features/week/week-teaser";
 import { LiveBetsCard } from "@/features/home/live-bets-card";
@@ -66,7 +68,7 @@ async function HomeContent() {
       </Suspense>
       <SettledCelebration bets={settled} />
       <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
-        <LabAdviceCard now={now} />
+        <LabOrReview now={now} />
       </Suspense>
       <Suspense fallback={null}>
         <MyTeams now={now} />
@@ -90,4 +92,11 @@ async function HomeContent() {
       </div>
     </div>
   );
+}
+
+/** Du dernier match du jour jusqu'au billet de midi : le bilan du Lab ; sinon, l'avis du Lab. */
+async function LabOrReview({ now }: { now: Date }) {
+  const review = await getDayReview(now).catch(() => null);
+  if (review?.complete) return <LabDayReview review={review} />;
+  return <LabAdviceCard now={now} />;
 }

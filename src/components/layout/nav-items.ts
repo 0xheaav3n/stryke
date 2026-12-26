@@ -10,9 +10,9 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Accueil", short: "Accueil", icon: LayoutDashboard },
   { href: "/live", label: "Direct", short: "Direct", icon: Radio },
-  { href: "/classement", label: "Classement", short: "Classement", icon: Trophy },
   { href: "/matches", label: "Match Center", short: "Matchs", icon: CalendarDays },
   { href: "/joueurs", label: "Joueurs", short: "Joueurs", icon: Users },
+  { href: "/classement", label: "Classement", short: "Classement", icon: Trophy },
   { href: "/bankroll", label: "Bankroll", short: "Bankroll", icon: Banknote },
 ];
 

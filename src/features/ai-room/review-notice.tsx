@@ -53,8 +53,8 @@ export function ReviewNotice() {
   };
   const open = () => {
     seen();
-    if (window.location.pathname === "/lab") document.getElementById("bilan-jour-titre")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    else router.push("/lab#bilan-jour-titre");
+    if (window.location.pathname === "/") document.getElementById("bilan-jour-titre")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else router.push("/#bilan-jour-titre");
   };
 
   if (typeof document === "undefined" || !review) return null;
@@ -74,9 +74,9 @@ export function ReviewNotice() {
               <ClipboardCheck className="size-5" aria-hidden />
             </span>
             <button type="button" onClick={open} className="min-w-0 flex-1 text-left">
-              <span className="block text-sm font-semibold">Le bilan du jour est prêt</span>
+              <span className="block text-sm font-semibold">Le bilan du Lab est prêt</span>
               <span className="block text-xs text-ink-2">
-                Le Lab : {review.won}/{review.settled} juste{review.won > 1 ? "s" : ""}
+                {review.won}/{review.settled} prono{review.settled > 1 ? "s" : ""} du Lab passé{review.won > 1 ? "s" : ""}
                 {review.played ? ` · ${review.played} jouée${review.played > 1 ? "s" : ""}` : ""}
                 {review.missed ? ` · ${review.missed} gagnante${review.missed > 1 ? "s" : ""} non jouée${review.missed > 1 ? "s" : ""}` : ""}
               </span>

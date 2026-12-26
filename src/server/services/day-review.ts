@@ -12,9 +12,12 @@ export async function getDayReview(now = new Date()): Promise<DayReview | null> 
   const { start, end, day } = parisDayBounds(now, reviewOffset(parisMinutes(now), DAILY_RELEASE_MIN));
   const dayMatches = await db.match.findMany({ where: { kickoff: { gte: start, lt: end }, isDemo: false }, select: { id: true } });
   if (!dayMatches.length) return null;
+  const ids0 = dayMatches.map((m) => m.id);
+  // les pronos du Lab (prono sûr, belle surprise, joueur) ; à défaut, ceux du billet des consultants
+  const lab = await db.suggestion.count({ where: { risk: { startsWith: "LAB_" }, legs: { some: { matchId: { in: ids0 } } } } });
   const suggestions = await db.suggestion.findMany({
     where: {
-      risk: "PRONO",
+      ...(lab ? { risk: { startsWith: "LAB_" } } : { risk: "PRONO" }),
       // une analyse remplacée par une version plus récente ne compte plus
       debate: { status: "CLOSED", versions: { none: {} } },
       legs: { some: { matchId: { in: dayMatches.map((m) => m.id) } } },
@@ -30,7 +33,7 @@ export async function getDayReview(now = new Date()): Promise<DayReview | null> 
   const picks = suggestions.flatMap((s) => {
     const leg = s.legs[0];
     if (!leg?.matchId) return [];
-    let support: { extra?: boolean; unpriced?: boolean; confiance?: string } = {};
+    let support: { extra?: boolean; unpriced?: boolean; confiance?: string; kind?: string } = {};
     try {
       support = s.support ? JSON.parse(s.support) : {};
     } catch {
@@ -45,6 +48,7 @@ export async function getDayReview(now = new Date()): Promise<DayReview | null> 
         extra: !!support.extra,
         unpriced: !!support.unpriced,
         confiance: support.confiance ?? null,
+        kind: support.kind ?? null,
         result: leg.result ?? s.result,
         createdAt: s.createdAt,
         matchLabel: leg.matchLabel,

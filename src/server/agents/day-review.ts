@@ -17,6 +17,8 @@ export interface ReviewPickIn {
   /** aucune cote relevée : `odds` est la cote juste, pas un prix réel */
   unpriced: boolean;
   confiance: string | null;
+  /** pronos du Lab : prono sûr, belle surprise ou joueur */
+  kind?: string | null;
   /** résultat déjà réglé par le suivi « papier » */
   result: string | null;
   createdAt: Date;
@@ -48,6 +50,7 @@ export interface ReviewPick {
   confiance: string | null;
   outcome: PickOutcome;
   played: boolean;
+  kind?: string | null;
 }
 export interface ReviewMatch {
   id: string;
@@ -83,7 +86,11 @@ export interface DayReview {
   missed: { label: string; match: string; odds: number }[];
   unverifiable: number;
   pending: number;
+  /** pronos du Lab par type (prono sûr, belle surprise, joueur), vide pour les pronos des consultants */
+  byKind: { kind: string; t: ReviewTally }[];
 }
+
+const KIND_ORDER = ["sûr", "surprise", "joueur"];
 
 /** Après ce délai sans score final, le match ne bloque plus le bilan (données en retard ou match abandonné). */
 export const NO_RESULT_AFTER_MS = 5 * 3600_000;
@@ -154,7 +161,7 @@ export function buildDayReview({
       score: state === "FINISHED" ? `${m.homeScore}-${m.awayScore}` : null,
       state,
       picks: mine
-        .sort((a, b) => Number(a.extra) - Number(b.extra))
+        .sort((a, b) => Number(a.extra) - Number(b.extra) || KIND_ORDER.indexOf(a.kind ?? "") - KIND_ORDER.indexOf(b.kind ?? ""))
         .map((p) => ({
           label: legPick(m.label, p.market, p.selection),
           market: p.market,
@@ -164,6 +171,7 @@ export function buildDayReview({
           unpriced: p.unpriced,
           confiance: p.confiance,
           outcome: outcomeOf(p, m, state),
+          kind: p.kind ?? null,
           played: playedKeys.has(key(m.id, p.market, p.selection)),
         })),
     });
@@ -182,6 +190,7 @@ export function buildDayReview({
     missed,
     unverifiable: all.filter((p) => p.outcome === "UNVERIFIABLE").length,
     pending: all.filter((p) => p.outcome === "PENDING").length,
+    byKind: KIND_ORDER.map((kind) => ({ kind, t: tally(all.filter((p) => p.kind === kind)) })).filter((x) => x.t.total > 0),
   };
 }
 
