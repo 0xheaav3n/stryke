@@ -125,11 +125,17 @@ export async function labTodayMatches(now = new Date()): Promise<TableMatch[]> {
   return out;
 }
 
-/** Pronostics principaux du Lab réglés depuis le début de la saison, pour son bilan. */
+/**
+ * Pronostics du Lab réglés depuis le début de la saison, pour son bilan : ses pronos (prono sûr, belle surprise,
+ * joueur) dès qu'ils existent ; avant eux, les pronostics du billet des consultants.
+ */
 export async function labSettledLegs(now = new Date()): Promise<LabLeg[]> {
   const rows = await db.suggestionLeg.findMany({
     where: { result: { in: ["WON", "LOST"] }, suggestion: { risk: { not: null }, createdAt: { gte: seasonStartOf(now) } } },
-    select: { market: true, odds: true, result: true, suggestion: { select: { createdAt: true, support: true } } },
+    select: { market: true, odds: true, result: true, suggestion: { select: { createdAt: true, support: true, risk: true } } },
   });
-  return rows.map((r) => ({ market: r.market, odds: r.odds, result: r.result as "WON" | "LOST", createdAt: r.suggestion.createdAt, unpriced: /"unpriced":true/.test(r.suggestion.support ?? "") }));
+  const first = await db.suggestion.findFirst({ where: { risk: { startsWith: "LAB_" } }, orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  return rows
+    .filter((r) => (r.suggestion.risk ?? "").startsWith("LAB_") || !first || r.suggestion.createdAt < first.createdAt)
+    .map((r) => ({ market: r.market, odds: r.odds, result: r.result as "WON" | "LOST", createdAt: r.suggestion.createdAt, unpriced: /"unpriced":true/.test(r.suggestion.support ?? "") }));
 }

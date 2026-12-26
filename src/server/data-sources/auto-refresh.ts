@@ -496,6 +496,8 @@ export async function refreshTick(budgetMs = 18_000): Promise<TickResult> {
     invalidateTag(LAB_TAG); // suivi des options du Lab
   }
   if (newsChanged) invalidateNews();
+  // pronos du Lab enregistrés une fois le billet dévoilé, pour son bilan
+  await import("@/server/services/lab-picks").then((m) => m.recordLabPicks()).catch((e) => console.warn("[lab] pronos :", e instanceof Error ? e.message : e));
   // notifications (buts, coups d'envoi, paris réglés) : seulement si des appareils sont abonnés
   const sent = await import("@/server/services/push").then((m) => m.pushTick()).catch((e) => (console.warn("[push]", e instanceof Error ? e.message : e), 0));
   if (sent) ran.push(`push:${sent}`);

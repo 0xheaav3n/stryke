@@ -61,13 +61,13 @@ export async function getAiRoom() {
     }),
     // options du Lab des 30 derniers jours, pour le bilan « papier »
     db.suggestion.findMany({
-      where: { risk: { not: null }, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } },
+      where: { risk: { not: null }, NOT: { risk: { startsWith: "LAB_" } }, createdAt: { gte: new Date(Date.now() - 30 * 86400_000) } },
       select: { risk: true, odds: true, result: true, createdAt: true, support: true, legs: { orderBy: { position: "asc" }, select: { odds: true, closingOdds: true, result: true } } },
     }),
     getEngineStatus(),
     // pronos réglés de l'année, pour la justesse et le niveau de preuve
     db.suggestionLeg.findMany({
-      where: { result: { in: ["WON", "LOST"] }, suggestion: { risk: { not: null }, createdAt: { gte: new Date(Date.now() - 365 * 86400_000) } } },
+      where: { result: { in: ["WON", "LOST"] }, suggestion: { risk: { not: null }, NOT: { risk: { startsWith: "LAB_" } }, createdAt: { gte: new Date(Date.now() - 365 * 86400_000) } } },
       select: { matchId: true, market: true, selection: true, odds: true, result: true, estimatedProbability: true, marketProb: true, modelProb: true, closingOdds: true, suggestion: { select: { createdAt: true, support: true } } },
     }),
   ]);

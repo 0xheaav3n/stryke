@@ -1,3 +1,4 @@
+import { findPlayer } from "@/server/agents/quant-engine";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { resolveLegs, settleByScore } from "@/features/bankroll/combo";
 import { scorerResult, splitLabel } from "@/features/bankroll/settle-extra";
@@ -123,7 +124,7 @@ export async function settleLabOptions(db: PrismaClient) {
   for (const l of legs) {
     const m = byId.get(l.matchId!);
     if (!m || m.homeScore === null || m.awayScore === null) continue;
-    const result = settleByScore(l.market, l.selection, m.homeScore, m.awayScore, m.htHome !== null && m.htAway !== null ? { h: m.htHome, a: m.htAway } : null);
+    const result = settleByScore(l.market, l.selection, m.homeScore, m.awayScore, m.htHome !== null && m.htAway !== null ? { h: m.htHome, a: m.htAway } : null) ?? (await settlePlayerLeg(db, m.id, l.market, l.selection));
     if (!result) continue;
     const closing = l.closingOdds ?? m.odds.find((o) => o.market === l.market && o.selection === l.selection && isClosingQuote(o.fetchedAt, m.kickoff))?.price ?? null;
     await db.suggestionLeg.update({ where: { id: l.id }, data: { result, closingOdds: closing } });
@@ -135,4 +136,18 @@ export async function settleLabOptions(db: PrismaClient) {
     if (result) await db.suggestion.update({ where: { id }, data: { result, settledAt: new Date() } });
   }
   return touched.size;
+}
+
+/**
+ * Pronos joueur du Lab (buteur, tir cadré) réglés avec la fiche du match : null tant que la fiche n'est pas là ou si le
+ * joueur est introuvable. Un joueur absent de la fiche n'a pas joué : perdu (suivi papier, sans remboursement).
+ */
+async function settlePlayerLeg(db: PrismaClient, matchId: string, market: string, selection: string): Promise<"WON" | "LOST" | null> {
+  if (market !== "Buteur" && market !== "Tir cadré") return null;
+  const lines = await db.playerMatchStat.findMany({ where: { matchId }, select: { name: true, goals: true, shotsOnTarget: true } });
+  if (!lines.length) return null;
+  const hit = findPlayer(selection, lines.map((x) => ({ name: x.name, side: "home" as const, goals: x.goals, penalties: 0, share: 0 })));
+  const line = hit && lines.find((x) => x.name === hit.name);
+  if (!line) return "LOST";
+  return (market === "Buteur" ? line.goals : line.shotsOnTarget) >= 1 ? "WON" : "LOST";
 }

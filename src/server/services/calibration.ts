@@ -26,7 +26,7 @@ export const DISAGREE_GAP = 0.08;
 
 async function compute(week: string): Promise<Calibration> {
   const rows = await db.suggestionLeg.findMany({
-    where: { result: { in: ["WON", "LOST"] }, suggestion: { risk: { not: null } } },
+    where: { result: { in: ["WON", "LOST"] }, suggestion: { risk: { not: null }, NOT: { risk: { startsWith: "LAB_" } } } },
     select: { odds: true, result: true, estimatedProbability: true, marketProb: true, modelProb: true, suggestion: { select: { support: true } } },
   });
   const mk: { p: number; hit: boolean }[] = [], md: { p: number; hit: boolean }[] = [];
