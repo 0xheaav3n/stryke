@@ -8,11 +8,16 @@ import { OPENING_GATE, Opening } from "@/components/brand/opening";
 import { LaunchCover } from "@/components/brand/launch-cover";
 import { THEME_GATE } from "@/components/theme/theme";
 
+// écrans de lancement de l'app installée sur iPhone (largeur, hauteur en pixels, densité), générés par scripts/gen-icons.mjs
+const SPLASH: [number, number, number][] = [
+  [1320, 2868, 3], [1206, 2622, 3], [1290, 2796, 3], [1179, 2556, 3], [1284, 2778, 3], [1170, 2532, 3], [1125, 2436, 3], [1242, 2688, 3], [828, 1792, 2], [750, 1334, 2],
+];
+
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: `${APP_TAGLINE} — analyse football, IA multi-agents locale et bankroll fictive.`,
   applicationName: APP_NAME,
-  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "black-translucent", startupImage: SPLASH.map(([w, h, r]) => ({ url: `/icons/splash/${w}x${h}.png`, media: `(device-width: ${w / r}px) and (device-height: ${h / r}px) and (-webkit-device-pixel-ratio: ${r}) and (orientation: portrait)` })) },
   // Balise historique encore lue par iOS pour ouvrir l'app en plein écran depuis l'écran d'accueil.
   other: { "apple-mobile-web-app-capable": "yes" },
   robots: { index: false, follow: false },
