@@ -3,7 +3,7 @@ import Link from "next/link";
 import { StrykeLogo } from "@/components/brand/stryke-logo";
 import { APP_NAME, APP_SLOGAN } from "@/lib/config";
 import { BottomTabs, LiveBottomTabs, LiveSidebarLinks, SidebarLinks } from "./nav-links";
-import { LogOut } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
 import { logoutAction } from "@/server/actions/auth";
 import { InstallApp } from "@/features/install/install-app";
 import { AutoRefresh } from "@/features/data/auto-refresh";
@@ -37,7 +37,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Barre latérale — ordinateur */}
       <aside style={{ viewTransitionName: "frame-side" }} className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-[linear-gradient(180deg,var(--color-surface)_0%,var(--color-bg)_45%)] px-4 py-5 lg:flex">
         <Logo tagline />
-        <div className="mt-9">
+        <Link href="/recherche" className="mt-7 flex min-h-10 items-center gap-2.5 rounded-xl border border-line bg-surface-2/60 px-3 text-sm text-ink-3 hover:text-ink">
+          <Search className="size-4" /> Rechercher…
+        </Link>
+        <div className="mt-5">
           <Suspense fallback={<SidebarLinks pathname="" />}>
             <LiveSidebarLinks />
           </Suspense>
@@ -60,6 +63,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-3">
           <Logo />
           <div className="flex items-center">
+            <Link href="/recherche" aria-label="Rechercher" className="grid size-11 place-items-center rounded-full text-ink-2 hover:text-ink">
+              <Search className="size-5" strokeWidth={1.8} />
+            </Link>
             <InstallApp variant="icon" />
             <LogoutButton />
           </div>

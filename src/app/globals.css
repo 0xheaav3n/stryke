@@ -542,3 +542,10 @@ html[data-theme="light"] {
     --c-warn: #a86d0a;
   }
 }
+
+/* logos monochromes sombres : blancs sur le thème sombre, noirs sur le thème clair */
+.logo-mono { filter: brightness(0) invert(1); }
+html[data-theme="light"] .logo-mono { filter: brightness(0); }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .logo-mono { filter: brightness(0); }
+}

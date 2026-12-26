@@ -52,7 +52,7 @@ async function StandingsContent({ searchParams }: { searchParams: SP }) {
         <div className="flex items-center gap-2 px-4 pb-2 pt-3 sm:px-5">
           {info.logo && (
             // eslint-disable-next-line @next/next/no-img-element -- logo distant
-            <img src={info.logo} alt="" className={cn("size-6 object-contain", info.dark && "brightness-0 invert")} />
+            <img src={info.logo} alt="" className={cn("size-6 object-contain", info.dark && "logo-mono")} />
           )}
           <h2 className="truncate text-lg font-semibold tracking-tight">{current.name}</h2>
           <span className="data shrink-0 text-sm text-ink-3">{y}/{y + 1}</span>

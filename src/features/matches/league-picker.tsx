@@ -64,7 +64,7 @@ export function LeaguePicker({ items, active, all, className }: { items: PickerI
 function Logo({ item }: { item: PickerItem }) {
   return item.logo ? (
     // eslint-disable-next-line @next/next/no-img-element -- logo distant, petit
-    <img src={item.logo} alt="" className={cn("size-6 object-contain", item.dark && "brightness-0 invert")} />
+    <img src={item.logo} alt="" className={cn("size-6 object-contain", item.dark && "logo-mono")} />
   ) : (
     <span className="grid size-6 place-items-center text-[9px] font-bold text-ink-2">{item.code.slice(0, 3)}</span>
   );
