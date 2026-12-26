@@ -22,7 +22,8 @@ export function LabBilanCard({ bilan, mine }: { bilan: LabBilan; mine: BilanLine
       <div className="flex items-center gap-2 px-4 pt-4">
         <Sparkles className="size-3.5 text-accent" aria-hidden />
         <h2 id="bilan-lab" className="text-[11px] font-bold uppercase tracking-[0.14em] text-accent">Bilan du Lab</h2>
-        <Link href="/lab?vue=historique" className="ml-auto text-xs text-ink-3 hover:text-ink">Détails</Link>
+        <Link href="/bankroll/semaine" className="ml-auto text-xs font-medium text-accent">Bilan de la semaine ›</Link>
+        <Link href="/lab?vue=historique" className="text-xs text-ink-3 hover:text-ink">Détails</Link>
       </div>
       {bilan.season.n === 0 ? (
         <p className="px-4 pb-4 pt-2 text-sm leading-relaxed text-ink-2">Aucun pronostic du Lab réglé cette saison. Chacun est suivi automatiquement, sans mise, et réglé sur le score final.</p>

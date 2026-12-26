@@ -18,6 +18,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LabAdviceCard } from "@/features/home/lab-advice";
 import { MyTeams } from "@/features/home/my-teams";
+import { WeekTeaser } from "@/features/week/week-teaser";
 import { LiveBetsCard } from "@/features/home/live-bets-card";
 import { getLiveBets, getRecentSettled } from "@/server/services/live-bets";
 import { SettledCelebration } from "@/features/home/settled-celebration";
@@ -60,6 +61,9 @@ async function HomeContent() {
       <MatchStories stories={stories} today={parisDay(now)} now={now.toISOString()} />
       <BilanCard home={home} />
       <LiveBetsCard bets={liveBets} />
+      <Suspense fallback={null}>
+        <WeekTeaser now={now} />
+      </Suspense>
       <SettledCelebration bets={settled} />
       <Suspense fallback={<Skeleton className="h-56 rounded-3xl" />}>
         <LabAdviceCard now={now} />
