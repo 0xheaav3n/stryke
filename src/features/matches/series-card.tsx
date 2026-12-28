@@ -105,7 +105,8 @@ export function SeriesCard({ home, away, data }: { home: Team; away: Team; data:
   const d = data[side];
   // mesures d'équipe disponibles : celles qui ont au moins une valeur sur ces matchs
   const teamMetrics = TEAM_METRICS.filter((m) => d.games.some((g) => m.value(g) !== null));
-  const tm = teamMetrics.find((m) => m.key === teamMetric) ?? teamMetrics[0]!;
+  // aucune statistique d'équipe connue (matchs sans stats) : on garde la première mesure, les barres seront vides
+  const tm = teamMetrics.find((m) => m.key === teamMetric) ?? teamMetrics[0] ?? TEAM_METRICS[0]!;
   const pm = PLAYER_METRICS.find((m) => m.key === playerMetric)!;
   const chosen = d.players.find((p) => p.profile.playerRef === player[side]) ?? d.players[0];
   const metric = mode === "team" ? tm : pm;
