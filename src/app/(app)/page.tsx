@@ -60,7 +60,7 @@ async function HomeContent() {
           </span>
         </h1>
       </header>
-      <MatchStories stories={stories} today={parisDay(now)} now={now.toISOString()} />
+      <MatchStories stories={stories.stories} trio={stories.trio} today={parisDay(now)} now={now.toISOString()} />
       <BilanCard home={home} />
       <LiveBetsCard bets={liveBets} />
       <Suspense fallback={null}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countdown, edge, nextIndex, shouldAutoOpen, storyReasons } from "./stories-logic";
+import { countdown, edge, nextIndex, shouldAutoOpen, storyReasons, trioState } from "./stories-logic";
 
 describe("stories du jour", () => {
   it("s'ouvrent une fois par jour, seulement s'il y a des matchs", () => {
@@ -32,5 +32,14 @@ describe("stories du jour", () => {
     ]);
     expect(storyReasons({ home: team("A", "VDV"), away: team("B", "VNDD"), pick: null })).toEqual(["📉 B : 3 matchs sans victoire"]);
     expect(edge(pick)).toBeCloseTo(0.054, 3);
+  });
+});
+
+describe("trioState", () => {
+  it("validé quand les trois passent, perdu dès qu'un perd, en cours sinon", () => {
+    expect(trioState([{ result: "WON" }, { result: "WON" }, { result: "WON" }]).state).toBe("WON");
+    expect(trioState([{ result: "WON" }, { result: "LOST" }, { result: null }]).state).toBe("LOST");
+    const s = trioState([{ result: "WON" }, { result: "WON" }, { result: null }]);
+    expect(s).toEqual({ won: 2, lost: 0, pending: 1, state: "PENDING" });
   });
 });

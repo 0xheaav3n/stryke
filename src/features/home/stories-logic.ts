@@ -10,7 +10,44 @@ export interface MatchStory {
   home: StoryTeam;
   away: StoryTeam;
   probs: [number, number, number] | null;
-  pick: { label: string; probability: number | null; odds: number; why?: string | null } | null;
+  pick: { label: string; probability: number | null; odds: number; why?: string | null; result?: PickResult } | null;
+  /** autres pronos du Lab sur ce match (belle surprise, joueur), avec leur résultat */
+  others?: { label: string; odds: number; result: PickResult }[];
+}
+
+/** Résultat d'un prono : null tant qu'il n'est pas réglé */
+export type PickResult = "WON" | "LOST" | "VOID" | null;
+
+/** Le trio du Lab : les trois pronos sûrs les plus probables du billet de midi, en un combiné. */
+export interface TrioStory {
+  legs: {
+    matchId: string;
+    /** ISO */
+    kickoff: string;
+    matchLabel: string;
+    competition: string;
+    market: string;
+    selection: string;
+    label: string;
+    odds: number;
+    probability: number | null;
+    result: PickResult;
+    status: string;
+    minute: number | null;
+    score: [number, number] | null;
+    home: Pick<StoryTeam, "name" | "short" | "crest" | "color">;
+    away: Pick<StoryTeam, "name" | "short" | "crest" | "color">;
+  }[];
+  odds: number;
+  probability: number | null;
+}
+
+/** État du trio : perdu dès qu'un prono perd, validé quand tous passent (un remboursé ne compte pas). */
+export function trioState(legs: { result: PickResult }[]): { won: number; lost: number; pending: number; state: "WON" | "LOST" | "PENDING" } {
+  const won = legs.filter((l) => l.result === "WON").length;
+  const lost = legs.filter((l) => l.result === "LOST").length;
+  const pending = legs.filter((l) => l.result == null).length;
+  return { won, lost, pending, state: lost ? "LOST" : pending ? "PENDING" : "WON" };
 }
 
 export interface StoryTeam {
