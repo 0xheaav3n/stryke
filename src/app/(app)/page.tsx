@@ -23,6 +23,7 @@ import { MyTeams } from "@/features/home/my-teams";
 import { WeekTeaser } from "@/features/week/week-teaser";
 import { LiveBetsCard } from "@/features/home/live-bets-card";
 import { getLiveBets, getRecentSettled } from "@/server/services/live-bets";
+import { DayKpis } from "@/features/home/day-kpis";
 import { SettledCelebration } from "@/features/home/settled-celebration";
 
 export default function HomePage() {
@@ -45,22 +46,26 @@ async function HomeContent() {
   const colors = f ? displayColors(palette[f.homeTeam.id] ?? [], palette[f.awayTeam.id] ?? []) : { home: "#9aa0a6", away: "#5f6368" };
   const n = live.matches.length;
   const picks = live.matches.filter((m) => glance[m.id]?.pick).length;
+  // pronos du Lab du jour (ceux des stories) : passés sur réglés
+  const labPicks = stories.stories.filter((s) => s.pick);
+  const settledPicks = labPicks.filter((s) => s.pick!.result === "WON" || s.pick!.result === "LOST");
+  const lab = { won: settledPicks.filter((s) => s.pick!.result === "WON").length, settled: settledPicks.length, total: labPicks.length };
   const date = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: APP_TIMEZONE }).format(now);
 
   return (
     <div className="space-y-5">
       <header className="relative">
-        <div aria-hidden className="pointer-events-none absolute -inset-x-10 -top-24 h-72 bg-[radial-gradient(60%_70%_at_25%_10%,color-mix(in_oklab,var(--color-accent)_16%,transparent),transparent_70%)]" />
+        <div aria-hidden className="pointer-events-none absolute -inset-x-10 -top-24 h-60 bg-[radial-gradient(60%_70%_at_25%_10%,color-mix(in_oklab,var(--color-accent)_14%,transparent),transparent_70%)]" />
         <p className="relative text-[13px] font-medium text-ink-3 first-letter:uppercase">{date}</p>
-        <h1 className="relative mt-1.5 text-[40px] font-bold leading-[0.98] tracking-[-0.05em] sm:text-5xl">
-          Ton jour.
-          <br />
-          <span className="text-accent">
-            {n ? `${n} match${n > 1 ? "s" : ""}, ${picks} prono${picks > 1 ? "s" : ""}.` : "Jour de repos."}
-          </span>
+        <h1 className="relative mt-0.5 text-[30px] font-bold leading-none tracking-[-0.045em]">
+          Ton jour<span className="text-accent">.</span>
         </h1>
+        <p className="relative mt-1.5 text-[13px] font-medium text-accent">
+          {n ? `${n} match${n > 1 ? "s" : ""} aujourd'hui · ${picks} prono${picks > 1 ? "s" : ""} du Lab` : "Jour de repos."}
+        </p>
       </header>
       <MatchStories stories={stories.stories} trio={stories.trio} today={parisDay(now)} now={now.toISOString()} />
+      <DayKpis capital={home.summary.currentCapital} week={home.week} currency={home.currency} pending={home.pending.length} live={liveBets.length} lab={lab} />
       <BilanCard home={home} />
       <LiveBetsCard bets={liveBets} />
       <Suspense fallback={null}>

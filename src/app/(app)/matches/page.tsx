@@ -58,7 +58,9 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
   const q = str(sp.q);
   const competition = str(sp.competition);
   const dayParam = str(sp.day);
-  const withPick = sp.prono === "1";
+  // filtre : tout, à venir, en direct, avec prono du Lab (« prono=1 » : anciens liens)
+  const filter = sp.f === "upcoming" || sp.f === "live" || sp.f === "prono" ? sp.f : sp.prono === "1" ? "prono" : undefined;
+  const withPick = filter === "prono";
   // Par défaut : aujourd'hui. "all" = toutes les dates.
   const day = dayParam === "all" ? undefined : isDay(dayParam) ?? (q ? undefined : today);
 
@@ -82,11 +84,19 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
           .findFirst({ where: { competitionId: selected.id, kickoff: { gt: new Date(`${day}T23:00:00Z`) } }, orderBy: { kickoff: "asc" }, select: { kickoff: true } })
           .then((m) => (m ? parisDay(m.kickoff) : null))
       : null;
-  const matches = withPick ? all.filter((m) => glance[m.id]?.pick) : all;
+  const isUpcoming = (m: (typeof all)[number]) => m.status === "SCHEDULED" && m.kickoff > now;
+  const filterCounts = {
+    all: all.length,
+    upcoming: all.filter(isUpcoming).length,
+    live: all.filter((m) => m.status === "LIVE").length,
+    prono: all.filter((m) => glance[m.id]?.pick).length,
+  };
+  const matches =
+    filter === "prono" ? all.filter((m) => glance[m.id]?.pick) : filter === "upcoming" ? all.filter(isUpcoming) : filter === "live" ? all.filter((m) => m.status === "LIVE") : all;
 
   const href = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    const merged = { q, competition, day: dayParam, prono: withPick ? "1" : undefined, ...patch };
+    const merged = { q, competition, day: dayParam, f: filter, ...patch };
     for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/matches?${s}` : "/matches";
@@ -121,38 +131,72 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
         />
       </div>
 
-      {/* Dates */}
+      {/* Dates : pastilles jour / numéro */}
       <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {days.map((d) => {
           const date = new Date(`${d}T12:00:00Z`);
-          const [wd, dd] = formatDay(date).split(" ");
+          const wd = new Intl.DateTimeFormat("fr-FR", { weekday: "short", timeZone: "Europe/Paris" }).format(date);
+          const active = day === d;
           return (
-            <Chip key={d} href={href({ day: d })} active={day === d} strong>
-              {d === today ? "Aujourd'hui" : `${wd.charAt(0).toUpperCase()}${wd.slice(1).replace(".", "")} ${dd}`}
-            </Chip>
+            <Link
+              key={d}
+              href={href({ day: d })}
+              scroll={false}
+              aria-current={active ? "date" : undefined}
+              className={cn("flex w-[52px] shrink-0 flex-col items-center rounded-2xl py-1.5 transition-colors", active ? "bg-ink text-bg" : "bg-surface text-ink-3 hover:text-ink")}
+            >
+              <span className="text-[11px] leading-tight">{d === today ? "auj." : wd}</span>
+              <span className={cn("figure text-[17px] font-semibold leading-tight", !active && "text-ink-2")}>{Number(d.slice(8))}</span>
+            </Link>
           );
         })}
-        <Chip href={href({ day: "all" })} active={!day} strong>Toutes dates</Chip>
+        <Link
+          href={href({ day: "all" })}
+          scroll={false}
+          className={cn("flex shrink-0 items-center rounded-2xl px-3 text-[12px] font-medium transition-colors", !day ? "bg-ink text-bg" : "bg-surface text-ink-3 hover:text-ink")}
+        >
+          Toutes dates
+        </Link>
       </div>
 
-      {/* Filtres */}
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <Chip href={href({ prono: undefined })} active={!withPick}>Tous les matchs</Chip>
-        <Chip href={href({ prono: withPick ? undefined : "1" })} active={withPick} accent>
-          <span className="mr-1.5 inline-block size-1.5 rounded-full bg-current align-middle" aria-hidden />Avec prono
-        </Chip>
-        <Chip href="/live" active={false}>
-          <span className="mr-1.5 inline-block size-1.5 animate-pulse rounded-full bg-neg align-middle" aria-hidden />En direct
-        </Chip>
-        {selected && (
-          <Link href={`/classement?c=${encodeURIComponent(selected.id)}`} className="shrink-0 whitespace-nowrap rounded-full border border-line-strong px-3.5 py-1.5 text-[13px] font-medium text-ink-2 hover:text-ink">
-            Classement {selected.name} ›
-          </Link>
-        )}
+      {/* Filtres, avec le nombre de matchs de chacun */}
+      <div className="flex rounded-2xl border border-line bg-surface p-[3px] text-[12.5px] font-semibold" role="tablist" aria-label="Filtrer les matchs">
+        {(
+          [
+            [undefined, "Tout", filterCounts.all],
+            ["upcoming", "À venir", filterCounts.upcoming],
+            ["live", "Direct", filterCounts.live],
+            ["prono", "Prono", filterCounts.prono],
+          ] as const
+        ).map(([f, label, n]) => {
+          const active = filter === f;
+          return (
+            <Link
+              key={label}
+              href={href({ f, prono: undefined })}
+              scroll={false}
+              role="tab"
+              aria-selected={active}
+              className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-[13px] py-2 transition-colors", active ? "bg-surface-3 text-ink" : "text-ink-3 hover:text-ink")}
+            >
+              {label}
+              {f === "live" && n > 0 ? (
+                <span className="data rounded-full bg-neg px-1.5 text-[10px] leading-4 text-white">{n}</span>
+              ) : (
+                <span className={cn("data text-[11px] font-medium", active ? "text-ink-2" : "text-ink-3")}>{n}</span>
+              )}
+            </Link>
+          );
+        })}
       </div>
+      {selected && (
+        <Link href={`/classement?c=${encodeURIComponent(selected.id)}`} className="inline-block px-1 text-[13px] font-medium text-accent">
+          Classement {selected.name} ›
+        </Link>
+      )}
 
       {orderedGroups.length === 0 ? (
-        <EmptyState icon={q ? <SearchX className="size-4" /> : <CalendarDays className="size-4" />} title={q ? `Aucun résultat pour « ${q} »` : withPick ? "Pas encore de prono du Lab ce jour-là" : selected ? `Pas de match de ${selected.name} ce jour-là` : "Aucun match pour ces filtres"}>
+        <EmptyState icon={q ? <SearchX className="size-4" /> : <CalendarDays className="size-4" />} title={q ? `Aucun résultat pour « ${q} »` : withPick ? "Pas encore de prono du Lab ce jour-là" : filter === "live" ? "Aucun match en direct" : filter === "upcoming" ? "Plus de match à venir ce jour-là" : selected ? `Pas de match de ${selected.name} ce jour-là` : "Aucun match pour ces filtres"}>
           {withPick ? (
             "Le Lab analyse chaque match à venir : ses pronos apparaissent ici."
           ) : selected && nextDay ? (
@@ -176,12 +220,7 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
               {orderedGroups.length > 1 && <p className="px-1 pt-2 text-sm font-semibold capitalize">{d === today ? "Aujourd'hui" : formatDay(new Date(`${d}T12:00:00Z`))}</p>}
               {blocks.map(([comp, rows]) => (
                 <section key={comp}>
-                  {!selected && (
-                    <p className="mb-2 mt-3 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
-                      {rank(rows) < 2 && <Star className="size-3 fill-warn text-warn" aria-label="Suivie" />}
-                      {comp}
-                    </p>
-                  )}
+                  {!selected && <LeagueHeader competition={rows[0]!.competition} count={rows.length} followed={rank(rows) < 2} />}
                   <Card className="overflow-hidden">
                     <div className="divide-y divide-line">
                       {rows.map((m) => <MatchRow key={m.id} match={m} now={now} glance={glance[m.id]} />)}
@@ -197,19 +236,27 @@ async function MatchesContent({ searchParams }: { searchParams: SP }) {
   );
 }
 
-function Chip({ href, active, children, strong, accent }: { href: string; active: boolean; children: React.ReactNode; strong?: boolean; accent?: boolean }) {
+function LeagueHeader({ competition, count, followed }: { competition: { id: string; name: string }; count: number; followed: boolean }) {
+  const info = leagueInfo(competition);
   return (
-    <Link
-      href={href}
-      scroll={false}
-      className={cn(
-        "shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors",
-        strong
-          ? active ? "bg-ink font-semibold text-bg" : "bg-surface-2 text-ink-2 hover:text-ink"
-          : active ? (accent ? "border border-accent text-accent" : "border border-ink text-ink") : "border border-line-strong text-ink-2 hover:text-ink",
-      )}
-    >
-      {children}
-    </Link>
+    <div className="mb-2 mt-3 flex items-center gap-2.5 px-1">
+      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-white">
+        {info.logo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- logo distant, petit
+          <img src={info.logo} alt="" className="size-5 object-contain" />
+        ) : (
+          <span className="text-[8px] font-black text-[#111]">{info.code}</span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 truncate text-sm font-semibold">
+          {competition.name}
+          {followed && <Star className="size-3 shrink-0 fill-warn text-warn" aria-label="Suivie" />}
+        </span>
+      </span>
+      <span className="data text-xs text-ink-3">
+        {count} match{count > 1 ? "s" : ""}
+      </span>
+    </div>
   );
 }

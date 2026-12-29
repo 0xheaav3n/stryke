@@ -1,6 +1,6 @@
 import { TeamCrest } from "@/components/ui/team-crest";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { formatOdds, formatTime } from "@/lib/format";
 import type { Glance } from "@/server/services/glance";
 import { cn } from "@/lib/cn";
@@ -31,7 +31,8 @@ export function MatchRow({ match, now, glance }: { match: MatchListItem; now: Da
   const kickedOffNoLive = match.status === "SCHEDULED" && match.kickoff.getTime() < now.getTime();
   const probs = !finished && !live ? glance?.probs ?? null : null;
   const fav = probs ? (probs[0] >= probs[2] ? 0 : 2) : null;
-  const pick = glance?.pick;
+  // le résultat du prono ne compte qu'une fois le match terminé
+  const pick = glance?.pick ? { ...glance.pick, result: finished ? glance.pick.result : null } : undefined;
   return (
     <Link
       href={`/matches/${encodeURIComponent(match.id)}`}
@@ -68,13 +69,22 @@ export function MatchRow({ match, now, glance }: { match: MatchListItem; now: Da
           <ChevronRight className="size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" />
         )}
       </div>
-      {pick && !finished && (
-        <p className="ml-[60px] mt-2 flex items-center gap-1.5 text-xs font-medium text-accent">
-          <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
-          <span className="truncate">
-            Prono du Lab : {pick.label}
-            {pick.probability != null ? ` · ${Math.round(pick.probability * 100)} %` : ""} · {formatOdds(pick.odds)}
+      {pick && (
+        // prono du Lab : coché vert ou rouge une fois le match réglé
+        <p className="ml-[60px] mt-2 flex items-center gap-1.5 text-xs">
+          {pick.result === "WON" ? (
+            <Check className="size-3.5 shrink-0 rounded-full bg-pos p-[2px] text-bg" strokeWidth={4} aria-label="Prono validé" />
+          ) : pick.result === "LOST" ? (
+            <X className="size-3.5 shrink-0 rounded-full bg-neg p-[2px] text-white" strokeWidth={4} aria-label="Prono perdu" />
+          ) : (
+            <span className={cn("size-1.5 shrink-0 rounded-full", live ? "animate-pulse bg-neg" : "bg-accent")} aria-hidden />
+          )}
+          <span className={cn("font-semibold", pick.result === "WON" ? "text-pos" : pick.result === "LOST" ? "text-neg" : pick.result === "VOID" ? "text-ink-3" : "text-accent")}>Lab</span>
+          <span className={cn("min-w-0 flex-1 truncate", finished ? "text-ink-2" : "text-ink")}>
+            {pick.label}
+            {!finished && pick.probability != null ? ` · ${Math.round(pick.probability * 100)} %` : ""}
           </span>
+          <span className="data shrink-0 text-ink-3">{formatOdds(pick.odds)}</span>
         </p>
       )}
     </Link>

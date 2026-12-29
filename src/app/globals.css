@@ -125,8 +125,20 @@ h1 {
 /* ---------- Finitions ---------- */
 
 /* Cinématique d'ouverture : masquée d'emblée quand elle a déjà été vue (classe posée avant le rendu) */
+/* fond de l'écran de lancement (images de public/icons/splash), quel que soit le thème */
+.opening {
+  background-color: #0a0a0b;
+  transition: background-color 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.opening.opening-leave {
+  background-color: rgb(10 10 11 / 0);
+}
 .opening-done .opening {
   display: none;
+}
+/* pendant l'ouverture, l'emblème de l'en-tête attend celui qui vient s'y poser */
+html.opening-playing [data-brand-mark] {
+  visibility: hidden;
 }
 /* voile posé quand l'application installée passe en arrière-plan (launch-cover.tsx) : même fond que la cinématique */
 .launch-cover {
