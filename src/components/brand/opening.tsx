@@ -16,8 +16,13 @@ import { APP_NAME, APP_SLOGAN } from "@/lib/config";
  */
 
 export const OPENING_KEY = "stryke-opening";
-/** Exécuté avant l'affichage : cinématique déjà vue dans cette session, ou animations réduites → pas d'ouverture. */
-export const OPENING_GATE = `try{if(sessionStorage.getItem("${OPENING_KEY}")||matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("opening-done")}catch(e){document.documentElement.classList.add("opening-done")}`;
+/** Dernier moment où l'application était ouverte (ms), gardé d'une session à l'autre. */
+export const ACTIVE_KEY = "stryke-last-active";
+/** En deçà, un relancement est un simple retour : le téléphone vient de remontrer la dernière capture de l'écran,
+ *  rejouer la cinématique ferait apparaître l'accueil puis l'ouverture. */
+export const RETURN_MS = 30 * 60_000;
+/** Exécuté avant l'affichage : cinématique déjà vue dans cette session, retour récent, ou animations réduites → pas d'ouverture. */
+export const OPENING_GATE = `try{var r=+localStorage.getItem("${ACTIVE_KEY}")||0;if(sessionStorage.getItem("${OPENING_KEY}")||Date.now()-r<${RETURN_MS}||matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("opening-done")}catch(e){document.documentElement.classList.add("opening-done")}`;
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const PIECES = STRYKE_MARK_PATH.split(/(?=M)/);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { ACTIVE_KEY } from "./opening";
 
 /**
  * Application installée (écran d'accueil du téléphone) : quand elle passe en arrière-plan, le système garde une
@@ -10,6 +11,27 @@ import { useEffect } from "react";
  * aussitôt. Dans un onglet de navigateur : rien.
  */
 export function LaunchCover() {
+  // dernier moment d'activité : un relancement peu après n'est qu'un retour, sans cinématique (voir OPENING_GATE)
+  useEffect(() => {
+    const mark = () => {
+      try {
+        localStorage.setItem(ACTIVE_KEY, String(Date.now()));
+      } catch {
+        /* navigation privée */
+      }
+    };
+    mark();
+    const t = setInterval(() => document.visibilityState === "visible" && mark(), 60_000);
+    const onHide = () => document.visibilityState === "hidden" && mark();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", mark);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", mark);
+    };
+  }, []);
+
   useEffect(() => {
     const installed =
       matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;

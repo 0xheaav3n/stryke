@@ -151,6 +151,10 @@ function Viewer({ stories, trio, start, now, onClose }: { stories: MatchStory[];
   }, [go, index, onClose, total]);
 
   const s = index >= shift ? stories[index - shift]! : null;
+  // la fiche du match affiché se prépare pendant la story : « Voir le match » s'ouvre aussitôt
+  useEffect(() => {
+    if (s) router.prefetch(`/matches/${encodeURIComponent(s.id)}`);
+  }, [s, router]);
   const key = s ? s.id : "trio";
   const ids = [...(trio ? ["trio"] : []), ...stories.map((x) => x.id)];
   return createPortal(

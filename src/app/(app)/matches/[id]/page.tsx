@@ -66,10 +66,13 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   const kickedOffNoLive = m.status === "SCHEDULED" && m.kickoff < now;
   const home = m.lineups.filter((p) => p.side === "HOME");
   const away = m.lineups.filter((p) => p.side === "AWAY");
-  const h2h = await headToHead(m.id).catch(() => []);
-  const ctx = await getMatchContext({ id: m.id, competitionId: m.competitionId, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, kickoff: m.kickoff, source: m.source });
+  // lectures indépendantes : en même temps plutôt qu'à la suite
+  const [h2h, ctx, ins] = await Promise.all([
+    headToHead(m.id).catch(() => []),
+    getMatchContext({ id: m.id, competitionId: m.competitionId, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId, kickoff: m.kickoff, source: m.source }),
+    getMatchInsights(m),
+  ]);
   const showOdds = m.odds.length > 0 || (m.status === "SCHEDULED" && m.kickoff > now);
-  const ins = await getMatchInsights(m);
   const colors = displayColors(ins.colors.home, ins.colors.away);
   const teamOf = (t: typeof m.homeTeam, color: string) => ({ name: t.name, shortName: t.shortName, crestUrl: t.crestUrl, color });
   const homeT = teamOf(m.homeTeam, colors.home);
