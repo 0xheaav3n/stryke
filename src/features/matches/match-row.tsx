@@ -1,5 +1,5 @@
-import { TeamCrest } from "@/components/ui/team-crest";
-import Link from "next/link";
+import { FlyingCrest, MatchLink } from "@/features/matches/crest-flight";
+import { FlipScore } from "@/components/ui/flip-score";
 import { Check, ChevronRight, X } from "lucide-react";
 import { formatOdds, formatTime } from "@/lib/format";
 import type { Glance } from "@/server/services/glance";
@@ -14,12 +14,12 @@ export const STATUS_LABEL: Record<string, string> = {
   CANCELLED: "Annulé",
 };
 
-function TeamLine({ name, short, crest, score, winner, dim }: { name: string; short: string; crest: string | null; score: number | null; winner: boolean; dim: boolean }) {
+function TeamLine({ matchId, side, name, short, crest, score, winner, dim }: { matchId: string; side: "h" | "a"; name: string; short: string; crest: string | null; score: number | null; winner: boolean; dim: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <TeamCrest src={crest} short={short} name={name} />
+      <FlyingCrest matchId={matchId} side={side} crest={{ src: crest, short, name }} />
       <span className={cn("min-w-0 flex-1 truncate text-sm", dim ? "text-ink-2" : "text-ink", winner && "font-semibold text-ink")}>{name}</span>
-      <span className={cn("data w-5 text-right text-sm font-semibold", winner ? "text-ink" : "text-ink-2")}>{score ?? ""}</span>
+      <FlipScore value={score} className={cn("data w-5 text-right text-sm font-semibold", winner ? "text-ink" : "text-ink-2")} />
     </div>
   );
 }
@@ -34,8 +34,10 @@ export function MatchRow({ match, now, glance }: { match: MatchListItem; now: Da
   // le résultat du prono ne compte qu'une fois le match terminé
   const pick = glance?.pick ? { ...glance.pick, result: finished ? glance.pick.result : null } : undefined;
   return (
-    <Link
-      href={`/matches/${encodeURIComponent(match.id)}`}
+    <MatchLink
+      matchId={match.id}
+      home={{ src: match.homeTeam.crestUrl, short: match.homeTeam.shortName, name: match.homeTeam.name }}
+      away={{ src: match.awayTeam.crestUrl, short: match.awayTeam.shortName, name: match.awayTeam.name }}
       className={cn("group block px-4 py-3 transition-colors hover:bg-surface-2 active:bg-surface-2 sm:px-5", pick && !finished && "bg-[linear-gradient(90deg,color-mix(in_oklab,var(--color-accent)_7%,transparent),transparent_60%)]")}
     >
       <div className="flex items-center gap-3">
@@ -52,8 +54,8 @@ export function MatchRow({ match, now, glance }: { match: MatchListItem; now: Da
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
-          <TeamLine name={match.homeTeam.name} short={match.homeTeam.shortName} crest={match.homeTeam.crestUrl} score={h} winner={finished && h! > a!} dim={finished && h! < a!} />
-          <TeamLine name={match.awayTeam.name} short={match.awayTeam.shortName} crest={match.awayTeam.crestUrl} score={a} winner={finished && a! > h!} dim={finished && a! < h!} />
+          <TeamLine matchId={match.id} side="h" name={match.homeTeam.name} short={match.homeTeam.shortName} crest={match.homeTeam.crestUrl} score={h} winner={finished && h! > a!} dim={finished && h! < a!} />
+          <TeamLine matchId={match.id} side="a" name={match.awayTeam.name} short={match.awayTeam.shortName} crest={match.awayTeam.crestUrl} score={a} winner={finished && a! > h!} dim={finished && a! < h!} />
         </div>
         {probs && fav != null ? (
           <div className="w-[74px] shrink-0 text-right" title={`${Math.round(probs[0] * 100)} % · nul ${Math.round(probs[1] * 100)} % · ${Math.round(probs[2] * 100)} %`}>
@@ -87,6 +89,6 @@ export function MatchRow({ match, now, glance }: { match: MatchListItem; now: Da
           <span className="data shrink-0 text-ink-3">{formatOdds(pick.odds)}</span>
         </p>
       )}
-    </Link>
+    </MatchLink>
   );
 }

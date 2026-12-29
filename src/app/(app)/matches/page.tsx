@@ -5,7 +5,7 @@ import { getFavorites } from "@/server/services/favorites";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { MatchesSkeleton } from "@/components/ui/skeleton";
 import { Provenance } from "@/components/ui/provenance";
 import { FadeIn } from "@/components/ui/fade-in";
 import { MatchRow } from "@/features/matches/match-row";
@@ -33,17 +33,6 @@ export default function MatchesPage({ searchParams }: { searchParams: SP }) {
         <MatchesContent searchParams={searchParams} />
       </Reveal>
     </>
-  );
-}
-
-function MatchesSkeleton() {
-  return (
-    <div className="space-y-3">
-      <Skeleton className="h-11" />
-      <Skeleton className="h-9" />
-      <Skeleton className="h-14" />
-      <Skeleton className="h-72" />
-    </div>
   );
 }
 

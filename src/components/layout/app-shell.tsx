@@ -7,6 +7,7 @@ import { LogOut, Search } from "lucide-react";
 import { logoutAction } from "@/server/actions/auth";
 import { InstallApp } from "@/features/install/install-app";
 import { AutoRefresh } from "@/features/data/auto-refresh";
+import { PullRefresh } from "./pull-refresh";
 
 function LogoutButton({ withLabel = false }: { withLabel?: boolean }) {
   return (
@@ -31,6 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh lg:pl-64">
       <AutoRefresh />
+      <PullRefresh />
       {/* Ambiance : lumière lime très douce en haut de page et grain photographique (décor, jamais cliquable) */}
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[70vh] lg:left-64" style={{ background: "radial-gradient(60% 55% at 50% -10%, color-mix(in oklab, var(--color-accent) 7%, transparent), transparent 70%)" }} />
       <div aria-hidden className="grain pointer-events-none fixed inset-0 z-[60]" />

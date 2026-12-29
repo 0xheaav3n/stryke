@@ -7,7 +7,6 @@ import { CircleDot, Repeat2, Square } from "lucide-react";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Provenance } from "@/components/ui/provenance";
 import { FadeIn } from "@/components/ui/fade-in";
 import { STATUS_LABEL } from "@/features/matches/match-row";
@@ -18,10 +17,11 @@ import { ensureMatchOdds } from "@/server/data-sources/auto-refresh";
 import { headToHead } from "@/server/services/match-facts";
 import { BackButton } from "@/components/layout/back-button";
 import { HeadToHead } from "@/features/matches/match-context";
-import { TeamCrest } from "@/components/ui/team-crest";
+import { FlipScore } from "@/components/ui/flip-score";
+import { FlyingCrest, MatchPageSkeleton } from "@/features/matches/crest-flight";
 import { Reveal } from "@/components/ui/reveal";
 import { getMatchInsights } from "@/server/services/match-insights";
-import { displayColors } from "@/features/matches/crest-colors";
+import { displayColors, luminance } from "@/features/matches/crest-colors";
 import { MatchTabs } from "@/features/matches/match-tabs";
 import { ScenarioCard } from "@/features/matches/match-overview";
 import { LabAdviceCard } from "@/features/matches/lab-advice-card";
@@ -35,14 +35,7 @@ import { GoalLines, MatchStatsCard, MiniStandings, OddsStrip, RecentForm } from 
 export default function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
-      <Reveal
-        fallback={
-          <div className="space-y-4">
-            <Skeleton className="h-48" />
-            <Skeleton className="h-64" />
-          </div>
-        }
-      >
+      <Reveal fallback={<MatchPageSkeleton />}>
         <MatchContent params={params} />
       </Reveal>
     </>
@@ -91,11 +84,26 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
     />
   );
 
+  // couleur de l'équipe favorite (cotes) : onglet choisi ; texte sombre ou clair selon la couleur
+  const favSide = odds1x2["1"] && odds1x2["2"] && odds1x2["2"] < odds1x2["1"] ? "away" : "home";
+  const favColor = colors[favSide];
+  const tabAccent = { bg: favColor, fg: luminance(favColor) > 0.45 ? "#0a0a0b" : "#ffffff" };
+
   return (
-    <div className="space-y-4 lg:space-y-5">
+    <div className="relative space-y-4 lg:space-y-5">
+      {/* les couleurs des deux clubs descendent derrière les onglets, puis se fondent dans la page */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -inset-x-4 -top-5 -z-10 h-[620px] sm:inset-x-0 sm:top-0 sm:rounded-3xl"
+        style={{
+          background: `linear-gradient(115deg, color-mix(in oklab, ${colors.home} 30%, transparent) 0%, color-mix(in oklab, ${colors.home} 14%, transparent) 46%, color-mix(in oklab, ${colors.away} 14%, transparent) 54%, color-mix(in oklab, ${colors.away} 30%, transparent) 100%)`,
+          maskImage: "linear-gradient(180deg, black 0%, rgb(0 0 0 / 0.6) 45%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(180deg, black 0%, rgb(0 0 0 / 0.6) 45%, transparent 100%)",
+        }}
+      />
       <FadeIn>
         {/* en-tête « maillot » : diagonale aux couleurs des deux clubs, pleine largeur sur téléphone */}
-        <header className="relative -mx-4 -mt-5 overflow-hidden sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-line">
+        <header data-flash className="relative -mx-4 -mt-5 overflow-hidden sm:mx-0 sm:mt-0 sm:rounded-3xl sm:border sm:border-line">
           <DuoBackdrop home={colors.home} away={colors.away} />
           <div className="relative flex items-center justify-between gap-2 px-4 pt-3 sm:px-5">
             <BackButton fallback="/matches" label="Retour" className="size-9" />
@@ -110,11 +118,13 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
             </div>
           </div>
           <div className={cn("relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pt-7 sm:px-8", goals.length ? "pb-4" : "pb-9")}>
-            <TeamBlock id={m.homeTeamId} name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} rank={rankLabel(ctx.home)} />
+            <TeamBlock matchId={m.id} side="h" id={m.homeTeamId} name={m.homeTeam.name} short={m.homeTeam.shortName} crest={m.homeTeam.crestUrl} rank={rankLabel(ctx.home)} />
             <div className="text-center">
               {hasScore ? (
                 <p className={cn("figure text-5xl font-semibold tracking-tight", isLive && "text-accent")}>
-                  {m.homeScore}<span className="mx-2 text-ink/50">–</span>{m.awayScore}
+                  <FlipScore value={m.homeScore} />
+                  <span className="mx-2 text-ink/50">–</span>
+                  <FlipScore value={m.awayScore} />
                 </p>
               ) : (
                 <p className="figure text-5xl">{new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).format(m.kickoff)}</p>
@@ -124,7 +134,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
               {m.htHome != null && m.htAway != null && (finished || isLive) && <p className="data mt-0.5 text-[11px] text-ink/70">MT {m.htHome}–{m.htAway}</p>}
               {watch && <LiveRefresher matchId={m.id} signature={liveSignature(m)} />}
             </div>
-            <TeamBlock id={m.awayTeamId} name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} rank={rankLabel(ctx.away)} />
+            <TeamBlock matchId={m.id} side="a" id={m.awayTeamId} name={m.awayTeam.name} short={m.awayTeam.shortName} crest={m.awayTeam.crestUrl} rank={rankLabel(ctx.away)} />
           </div>
           <GoalLines goals={goals.map((g) => ({ side: g.side, minute: g.minute, player: g.player!, detail: g.detail }))} />
           <div className="relative flex items-center justify-between gap-3 px-4 pb-3 sm:px-5">
@@ -134,6 +144,7 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
       </FadeIn>
 
       <MatchTabs
+        accent={tabAccent}
         tabs={[
           {
             id: "apercu",
@@ -294,10 +305,10 @@ function rankLabel(s: { position: number; points: number } | null) {
   return s ? `${s.position}${s.position === 1 ? "er" : "e"} · ${s.points} pts` : null;
 }
 
-function TeamBlock({ id, name, short, crest, rank }: { id: string; name: string; short: string; crest: string | null; rank: string | null }) {
+function TeamBlock({ matchId, side, id, name, short, crest, rank }: { matchId: string; side: "h" | "a"; id: string; name: string; short: string; crest: string | null; rank: string | null }) {
   return (
     <Link href={`/classement/club/${encodeURIComponent(id)}`} className="flex min-w-0 flex-col items-center gap-2 text-center">
-      <TeamCrest src={crest} short={short} name={name} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
+      <FlyingCrest matchId={matchId} side={side} crest={{ src: crest, short, name }} size="xl" className="drop-shadow-[0_8px_18px_rgba(0,0,0,0.55)]" />
       <span className="line-clamp-2 text-[15px] font-semibold leading-tight">{name}</span>
       {rank && <span className="data -mt-1 text-[11px] text-ink/65">{rank}</span>}
     </Link>

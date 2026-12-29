@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
  * Onglets de la fiche match : tout est rendu par le serveur, l'onglet choisi est seulement affiché (sans attente).
  * L'onglet ouvert est gardé dans l'adresse (#series…) : un retour arrière ou un rafraîchissement le rouvre.
  */
-export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content: React.ReactNode }[] }) {
+export function MatchTabs({ tabs, accent }: { tabs: { id: string; label: string; content: React.ReactNode }[]; accent?: { bg: string; fg: string } }) {
   const [active, setActive] = useState(tabs[0]?.id ?? "");
   const reduce = useReducedMotion();
   const bar = useRef<HTMLDivElement>(null);
@@ -33,7 +33,7 @@ export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content
 
   return (
     <div>
-      <div className="sticky top-[calc(var(--safe-top)+60px)] z-20 -mx-4 -mt-3 bg-bg/80 py-2 backdrop-blur-xl sm:mx-0 lg:top-2">
+      <div className="sticky top-[calc(var(--safe-top)+60px)] z-20 -mx-4 -mt-3 bg-bg/70 py-2 backdrop-blur-xl sm:mx-0 lg:top-2">
         <div
           ref={bar}
           role="tablist"
@@ -49,13 +49,16 @@ export function MatchTabs({ tabs }: { tabs: { id: string; label: string; content
               aria-selected={active === t.id}
               aria-controls={`panel-${t.id}`}
               onClick={() => choose(t.id)}
-              className={cn("relative h-9 shrink-0 rounded-full px-4 text-[13px] font-medium transition-colors", active === t.id ? "text-bg" : "bg-surface-2 text-ink-2 hover:text-ink")}
+              className={cn("relative h-9 shrink-0 rounded-full px-4 text-[13px] font-medium transition-colors", active === t.id ? (accent ? "font-semibold" : "text-bg") : "bg-surface-2/80 text-ink-2 hover:text-ink")}
+              // onglet choisi : couleur de l'équipe favorite
+              style={active === t.id && accent ? { color: accent.fg } : undefined}
             >
               {active === t.id && (
                 <motion.span
                   layoutId="match-tab-indicator"
                   aria-hidden
                   className="absolute inset-0 rounded-full bg-ink"
+                  style={accent ? { background: accent.bg, boxShadow: `0 6px 18px -6px ${accent.bg}` } : undefined}
                   transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 40 }}
                 />
               )}

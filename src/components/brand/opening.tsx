@@ -6,27 +6,24 @@ import { STRYKE_MARK_PATH } from "./stryke-logo";
 import { APP_NAME } from "@/lib/config";
 
 /**
- * Cinématique d'ouverture (≈ 2,3 s), au premier lancement du jour :
+ * Cinématique d'ouverture (≈ 2,7 s), à chaque vrai lancement (pas en revenant moins de 30 min après) :
  *  1. elle part exactement de l'écran de lancement du téléphone (fond sombre, emblème lime au centre, même taille) ;
  *  2. l'emblème s'ouvre et se referme pendant que le terrain se trace autour ;
  *  3. il monte, le nom se resserre dessous, puis la phrase du jour (pronos validés la veille, matchs du jour) ;
  *  4. l'emblème file se poser à sa place dans l'en-tête pendant que le voile s'efface sur l'accueil.
- * Un toucher, un clic ou une touche la passe. Rien ne s'affiche si elle a déjà été jouée aujourd'hui, si l'on revient
+ * Seulement transformations et opacité (fluide sur iPhone). Un toucher, un clic ou une touche la passe. Rien ne s'affiche si elle a déjà été jouée, si l'on revient
  * dans l'application peu après l'avoir quittée, ou si l'appareil demande moins d'animations : le script
  * `OPENING_GATE` (dans <head>) marque <html> avant le premier rendu, sans aucun flash.
  */
 
 export const OPENING_KEY = "stryke-opening";
-/** Jour (heure de Paris) où la cinématique a été jouée pour la dernière fois. */
-export const OPENING_DAY_KEY = "stryke-opening-day";
 /** Dernier moment où l'application était ouverte (ms), gardé d'une session à l'autre. */
 export const ACTIVE_KEY = "stryke-last-active";
 /** En deçà, un relancement est un simple retour : le téléphone vient de remontrer la dernière capture de l'écran,
  *  rejouer la cinématique ferait apparaître l'accueil puis l'ouverture. */
 export const RETURN_MS = 30 * 60_000;
-const PARIS_DAY = `new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris"}).format(new Date())`;
-/** Exécuté avant l'affichage : déjà jouée (session ou jour), retour récent, ou animations réduites → pas d'ouverture. */
-export const OPENING_GATE = `try{var r=+localStorage.getItem("${ACTIVE_KEY}")||0;if(sessionStorage.getItem("${OPENING_KEY}")||localStorage.getItem("${OPENING_DAY_KEY}")===${PARIS_DAY}||Date.now()-r<${RETURN_MS}||matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("opening-done")}catch(e){document.documentElement.classList.add("opening-done")}`;
+/** Exécuté avant l'affichage : déjà jouée dans cette session, retour récent, ou animations réduites → pas d'ouverture. */
+export const OPENING_GATE = `try{var r=+localStorage.getItem("${ACTIVE_KEY}")||0;if(sessionStorage.getItem("${OPENING_KEY}")||Date.now()-r<${RETURN_MS}||matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("opening-done")}catch(e){document.documentElement.classList.add("opening-done")}`;
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const PIECES = STRYKE_MARK_PATH.split(/(?=M)/);
@@ -72,7 +69,6 @@ export function Opening() {
     root.classList.add("opening-playing");
     try {
       sessionStorage.setItem(OPENING_KEY, "1");
-      localStorage.setItem(OPENING_DAY_KEY, new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()));
     } catch {
       /* navigation privée : la cinématique sera rejouée, sans gravité */
     }
@@ -124,10 +120,10 @@ export function Opening() {
           {/* halo, grain et lignes du terrain */}
           <motion.div animate={{ opacity: leave ? 0 : 1 }} transition={{ duration: 0.35 }} className="pointer-events-none absolute inset-0">
             <motion.div
-              className="absolute left-1/2 top-1/2 size-[140vmax] -translate-x-1/2 -translate-y-1/2 rounded-full"
-              style={{ background: `radial-gradient(closest-side, color-mix(in oklab, ${LIME} 16%, transparent), transparent 70%)` }}
-              initial={{ opacity: 0, scale: 0.5 }}
-              animate={{ opacity: [0, 1, 0.75], scale: [0.5, 1, 0.95] }}
+              className="absolute left-1/2 top-1/2 size-[110vmax] -translate-x-1/2 -translate-y-1/2 rounded-full"
+              style={{ background: `radial-gradient(closest-side, rgb(197 243 104 / 0.16), transparent 70%)` }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: [0, 1, 0.75] }}
               transition={{ duration: 1.6, delay: 0.3, ease: EASE }}
             />
             <div className="grain grain-blend absolute inset-0" />
@@ -181,14 +177,14 @@ export function Opening() {
           <motion.div
             className="absolute inset-x-0 top-1/2 flex flex-col items-center px-6 text-center"
             style={{ marginTop: MARK_PX / 2 - LIFT + 22 }}
-            animate={leave ? { opacity: 0, y: -10, filter: "blur(4px)" } : { opacity: 1 }}
+            animate={leave ? { opacity: 0, y: -10 } : { opacity: 1 }}
             transition={{ duration: 0.3 }}
           >
             <motion.span
               className="font-display text-2xl font-semibold uppercase leading-none"
-              style={{ color: "#f4f4f5", marginRight: "-0.34em" }}
-              initial={{ opacity: 0, letterSpacing: "0.9em", filter: "blur(8px)" }}
-              animate={{ opacity: 1, letterSpacing: "0.34em", filter: "blur(0px)" }}
+              style={{ color: "#f4f4f5", letterSpacing: "0.34em", marginRight: "-0.34em" }}
+              initial={{ opacity: 0, y: 8, scaleX: 1.35 }}
+              animate={{ opacity: 1, y: 0, scaleX: 1 }}
               transition={{ duration: 0.85, delay: 1.1, ease: EASE }}
             >
               {APP_NAME}
@@ -204,8 +200,8 @@ export function Opening() {
               <motion.span
                 className="mt-4 text-[13px] font-semibold"
                 style={{ color: LIME }}
-                initial={{ opacity: 0, y: 6, filter: "blur(4px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 1.45, ease: EASE }}
               >
                 {line}

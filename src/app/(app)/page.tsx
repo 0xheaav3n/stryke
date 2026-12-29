@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { PageSkeleton } from "@/components/ui/skeleton";
+import { HomeSkeleton } from "@/components/ui/skeleton";
 import { getHome } from "@/server/services/home";
 import { getLiveBoard } from "@/server/services/live";
 import { matchGlance } from "@/server/services/glance";
@@ -28,7 +28,7 @@ import { SettledCelebration } from "@/features/home/settled-celebration";
 
 export default function HomePage() {
   return (
-    <Reveal fallback={<PageSkeleton />}>
+    <Reveal fallback={<HomeSkeleton />}>
       <HomeContent />
     </Reveal>
   );

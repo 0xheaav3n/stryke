@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { FlipScore } from "@/components/ui/flip-score";
 import { TeamCrest } from "@/components/ui/team-crest";
 import type { LiveBoardDto, LiveMatchDto } from "@/server/services/live";
 import { liveLabel } from "@/features/live/labels";
@@ -64,7 +65,7 @@ function Card({ m, g }: { m: LiveMatchDto; g?: Glance }) {
   const fav = probs ? (probs[0] >= probs[2] ? 0 : 2) : null;
   return (
     <li className="w-[168px] shrink-0 snap-start">
-      <Link href={`/matches/${encodeURIComponent(m.id)}`} className={cn("flex h-full flex-col rounded-2xl border bg-surface p-3 active:bg-surface-2", g?.pick && !done ? "border-accent/30" : "border-line")}>
+      <Link href={`/matches/${encodeURIComponent(m.id)}`} data-flash className={cn("flex h-full flex-col rounded-2xl border bg-surface p-3 active:bg-surface-2", g?.pick && !done ? "border-accent/30" : "border-line")}>
         <span className="flex items-center gap-1.5">
           <TeamCrest src={m.home.crest} short={m.home.short} name={m.home.name} />
           <TeamCrest src={m.away.crest} short={m.away.short} name={m.away.name} />
@@ -100,7 +101,7 @@ function Team({ name, short, crest, score, bold }: { name: string; short: string
     <span className="flex items-center gap-2">
       {crest && <TeamCrest src={crest} short={short} name={name} size="xs" />}
       <span className={cn("min-w-0 flex-1 truncate text-[13px]", bold ? "font-semibold text-ink" : "text-ink-2")}>{name}</span>
-      <span className={cn("data w-4 text-right text-[13px]", bold ? "font-semibold text-ink" : "text-ink-2")}>{score ?? ""}</span>
+      <FlipScore value={score} className={cn("data w-4 text-right text-[13px]", bold ? "font-semibold text-ink" : "text-ink-2")} />
     </span>
   );
 }

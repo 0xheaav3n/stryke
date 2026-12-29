@@ -47,7 +47,7 @@ export function dominantColors(rgba: ArrayLike<number>): string[] {
 }
 
 const rgbOf = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
-const luminance = (h: string) => {
+export const luminance = (h: string) => {
   const [r, g, b] = rgbOf(h).map((v) => v / 255);
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
